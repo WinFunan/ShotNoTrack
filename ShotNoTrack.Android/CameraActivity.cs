@@ -231,7 +231,13 @@ public class CameraActivity : AppCompatActivity
 
         public override void OnError(ImageCaptureException? exception)
         {
-            _onError(exception ?? new InvalidOperationException("Unknown camera error."));
+            if (exception is null)
+            {
+                _onError(new InvalidOperationException("Unknown camera error."));
+                return;
+            }
+
+            _onError(exception);
         }
     }
 }
