@@ -85,7 +85,7 @@
                        Opacity="0.6"
                        TextWrapping="Wrap"
                        Margin="0,10,0,0"
-                       Text="Prototype notes: RSA-2048-OAEP + AES-256-GCM + Argon2id. Writing only needs the base public key, so writing to a never-activated base silently loses the data. Activation is a re-key and wipes the base. This is not yet production deniable storage; see README for the threat model." />
+                       Text="Prototype notes: ML-KEM-768 + AES-256-GCM + Argon2id. Camera capture uses CameraX into memory. Writing only needs the base public key, so writing to a never-activated base silently loses the data. Activation is a re-key and wipes the base. This is not yet production deniable storage; see README for the threat model." />
         </StackPanel>
     </ScrollViewer>
 </UserControl>
