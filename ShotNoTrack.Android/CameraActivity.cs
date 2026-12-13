@@ -47,17 +47,17 @@ public class CameraActivity : AppCompatActivity
         var buttonParams = new FrameLayout.LayoutParams(
             420,
             140,
-            (int)(GravityFlags.Bottom | GravityFlags.CenterHorizontal));
+            GravityFlags.Bottom | GravityFlags.CenterHorizontal);
         buttonParams.BottomMargin = 96;
         root.AddView(captureButton, buttonParams);
 
         SetContentView(root);
 
-        if (ContextCompat.CheckSelfPermission(this, Android.Manifest.Permission.Camera) != Permission.Granted)
+        if (ContextCompat.CheckSelfPermission(this, global::Android.Manifest.Permission.Camera) != Permission.Granted)
         {
             ActivityCompat.RequestPermissions(
                 this,
-                new[] { Android.Manifest.Permission.Camera },
+                new[] { global::Android.Manifest.Permission.Camera },
                 CameraPermissionRequest);
         }
         else
@@ -104,22 +104,24 @@ public class CameraActivity : AppCompatActivity
         {
             // Both calls return the same singleton future; the listener is
             // invoked after it completes.
-            _cameraProvider = (ProcessCameraProvider?)ProcessCameraProvider.GetInstance(this).Get();
-            if (_cameraProvider is null)
-            {
-                throw new InvalidOperationException("Camera provider is unavailable.");
-            }
-
-            _cameraProvider.UnbindAll();
+            var cameraProvider = (ProcessCameraProvider?)ProcessCameraProvider.GetInstance(this).Get()
+                ?? throw new InvalidOperationException("Camera provider is unavailable.");
+            _cameraProvider = cameraProvider;
+            cameraProvider.UnbindAll();
 
             var preview = new Preview.Builder().Build();
-            _imageCapture = new ImageCapture.Builder()
+            var imageCapture = new ImageCapture.Builder()
                 .SetCaptureMode(ImageCapture.CaptureModeMinimizeLatency)
                 .Build();
+            _imageCapture = imageCapture;
 
-            var selector = CameraSelector.DefaultBackCamera;
-            _cameraProvider.BindToLifecycle(this, selector, preview, _imageCapture);
-            preview.SurfaceProvider = _previewView!.SurfaceProvider;
+            var selector = CameraSelector.DefaultBackCamera
+                ?? throw new InvalidOperationException("No back camera is available.");
+            var previewView = _previewView
+                ?? throw new InvalidOperationException("Preview view is unavailable.");
+
+            cameraProvider.BindToLifecycle(this, selector, preview, imageCapture);
+            preview.SurfaceProvider = previewView.SurfaceProvider;
         }
         catch (Exception ex)
         {
@@ -131,7 +133,8 @@ public class CameraActivity : AppCompatActivity
 
     private void Capture()
     {
-        if (_capturing || _imageCapture is null)
+        var imageCapture = _imageCapture;
+        if (_capturing || imageCapture is null)
         {
             return;
         }
@@ -139,7 +142,7 @@ public class CameraActivity : AppCompatActivity
         _capturing = true;
         try
         {
-            _imageCapture.TakePicture(
+            imageCapture.TakePicture(
                 ContextCompat.GetMainExecutor(this),
                 new CaptureCallback(OnCaptured, OnCaptureError));
         }
@@ -194,8 +197,14 @@ public class CameraActivity : AppCompatActivity
             _onError = onError;
         }
 
-        public override void OnCaptureSuccess(IImageProxy image)
+        public override void OnCaptureSuccess(IImageProxy? image)
         {
+            if (image is null)
+            {
+                _onError(new InvalidOperationException("Camera returned no image."));
+                return;
+            }
+
             try
             {
                 var plane = image.GetPlanes()?.FirstOrDefault();
@@ -220,9 +229,9 @@ public class CameraActivity : AppCompatActivity
             }
         }
 
-        public override void OnError(ImageCaptureException exception)
+        public override void OnError(ImageCaptureException? exception)
         {
-            _onError(exception);
+            _onError(exception ?? new InvalidOperationException("Unknown camera error."));
         }
     }
 }
