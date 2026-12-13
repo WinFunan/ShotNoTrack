@@ -1,4 +1,4 @@
-<Project>
+﻿<Project>
     <!-- https://learn.microsoft.com/en-us/nuget/consume-packages/central-package-management -->
     <PropertyGroup>
         <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
@@ -20,10 +20,10 @@
         <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0" />
 
         <PackageVersion Include="Xamarin.AndroidX.Core.SplashScreen" Version="1.2.0.2" />
-        <PackageVersion Include="Xamarin.AndroidX.Camera.Camera2" Version="1.7.0" />
-        <PackageVersion Include="Xamarin.AndroidX.Camera.Core" Version="1.7.0" />
-        <PackageVersion Include="Xamarin.AndroidX.Camera.Lifecycle" Version="1.7.0" />
-        <PackageVersion Include="Xamarin.AndroidX.Camera.View" Version="1.7.0" />
+        <PackageVersion Include="Xamarin.AndroidX.Camera.Camera2" Version="1.6.2" />
+        <PackageVersion Include="Xamarin.AndroidX.Camera.Core" Version="1.6.2" />
+        <PackageVersion Include="Xamarin.AndroidX.Camera.Lifecycle" Version="1.6.2" />
+        <PackageVersion Include="Xamarin.AndroidX.Camera.View" Version="1.6.2" />
 
         <!-- Test packages -->
         <PackageVersion Include="coverlet.collector" Version="6.0.4" />
