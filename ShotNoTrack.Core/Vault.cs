@@ -156,8 +156,10 @@ public sealed class Vault : IDisposable
             bodyTag.CopyTo(slotHeader.AsSpan(VaultLayout.S_BodyTag));
 
             var slotOffset = VaultLayout.SlotOffset(baseIndex, slotIndex);
-            // Body first, then header. A crash between the two leaves a random
-            // header, which reads as an unused slot instead of corrupt data.
+            // Body first, then header. For a previously unused slot, a crash
+            // between the two writes leaves a random header that reads as empty.
+            // Overwriting an existing slot is not crash-atomic yet; a journal is
+            // on the roadmap.
             WriteAt(bodyCiphertext, slotOffset + VaultLayout.SlotHeaderSize);
             _stream.Flush(true);
             WriteAt(slotHeader, slotOffset);
@@ -319,13 +321,24 @@ public sealed class Vault : IDisposable
             throw new InvalidDataException("Unsupported base layout.");
         }
 
+        var argonMemory = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_ArgonMemory));
+        var argonIterations = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_ArgonIterations));
+        var argonParallelism = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_ArgonParallelism));
+        if (argonMemory is < 8 * 1024 or > 256 * 1024 ||
+            argonIterations is < 1 or > 10 ||
+            argonParallelism is < 1 or > 16)
+        {
+            // Do not let a tampered header turn unlock into a memory/CPU DoS.
+            throw new InvalidDataException("Unsupported Argon2 parameters.");
+        }
+
         return new BaseHeader
         {
             PublicKey = buffer.AsSpan(VaultLayout.B_PublicKey, publicKeyLength).ToArray(),
             Salt = buffer.AsSpan(VaultLayout.B_Salt, 16).ToArray(),
-            ArgonMemoryKib = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_ArgonMemory)),
-            ArgonIterations = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_ArgonIterations)),
-            ArgonParallelism = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_ArgonParallelism)),
+            ArgonMemoryKib = argonMemory,
+            ArgonIterations = argonIterations,
+            ArgonParallelism = argonParallelism,
             PrivateNonce = buffer.AsSpan(VaultLayout.B_PrivateNonce, VaultLayout.AesNonceSize).ToArray(),
             PrivateCiphertext = buffer
                 .AsSpan(VaultLayout.B_PrivateCiphertext, privateKeyLength)
