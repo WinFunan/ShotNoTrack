@@ -48,6 +48,9 @@
                 <Button Content="Create vault"
                         Command="{Binding CreateVaultCommand}"
                         Margin="0,0,8,8" />
+                <Button Content="Capture photo"
+                        Command="{Binding CapturePhotoCommand}"
+                        Margin="0,0,8,8" />
                 <Button Content="Activate / re-key"
                         Command="{Binding ActivateBaseCommand}"
                         Margin="0,0,8,8" />

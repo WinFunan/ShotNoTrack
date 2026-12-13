@@ -18,17 +18,18 @@
 | 单容器文件（随机预填充） | ✅ |
 | 8 个 base × 16 个 slot × 64 KiB | ✅ |
 | Argon2id 解锁 base 私钥 | ✅ |
-| RSA-2048-OAEP 封装每个 slot 的 AES 密钥 | ✅ |
+| ML-KEM-768 封装每个 slot 的 AES 密钥 | ✅ 托管 BouncyCastle 2.7.0 |
 | AES-256-GCM 加密 slot 头与 body | ✅ |
 | 写入不需要密码（写入未激活 base 会静默丢失） | ✅ |
 | 激活 = 重新生成密钥并清空该 base | ✅ |
-| ML-KEM / 后量子 | ⏳ 待接入 |
-| 相机采集 / 视频 | ⏳ 待实现 |
+| 后量子 KEM | ✅ ML-KEM-768 |
+| 相机采集 | ✅ CameraX 单张 JPEG |
+| 视频 | ⏳ 待实现 |
 | 完整元数据对抗（ctime、块级写入模式） | ⏳ 设计阶段 |
 
-> 说明：原设计建议使用后量子 KEM。但 .NET 10 内置的 `MLKem` 在
-> Android/iOS/macOS 上**不受支持**（仅 Windows CNG 和 Linux OpenSSL 3.5+），
-> 因此雏形先用 RSA-2048-OAEP 把管线跑通。后续会接入全托管 ML-KEM 实现。
+> 说明：.NET 10 内置的 `MLKem` 在 Android/iOS/macOS 上**不受支持**
+> （仅 Windows CNG 和 Linux OpenSSL 3.5+），因此这里使用 BouncyCastle
+> 2.7.0 的**全托管 ML-KEM-768**，保证 Android 与 CI 行为一致。
 
 ---
 
@@ -38,10 +39,15 @@
 ShotNoTrack.Core/          核心容器、加密、会话
   VaultLayout.cs           固定布局与偏移量
   VaultCrypto.cs           Argon2id + AES-GCM
+  MlKem.cs                 BouncyCastle ML-KEM-768
   Vault.cs                 容器创建 / 激活 / 写入 / 解锁
   VaultSession.cs          已解锁 base 的扫描与读取
 ShotNoTrack/               Avalonia 共享 UI
+  Services/                平台相机接口
 ShotNoTrack.Android/       Android 宿主
+  CameraActivity.cs        CameraX 采集到内存
+  AndroidCameraCaptureLauncher.cs
+  CameraCaptureBridge.cs   进程内 JPEG 交接
 ShotNoTrack.Core.Tests/    xUnit 测试
 .github/workflows/         Android CI
 ```
@@ -83,12 +89,12 @@ artifact 中下载 APK。
 ```
 用户密码
   └─ Argon2id(salt, m=32MiB, t=3, p=4)
-       └─ KEK ──AES-256-GCM──> base 私钥 (RSA-2048 PKCS#8)
-                                   └─ RSA-OAEP ──> slot AES-256 key
-                                                     └─ AES-256-GCM ──> slot meta + body
+       └─ KEK ──AES-256-GCM──> base 私钥 (ML-KEM-768)
+                                   └─ ML-KEM 封装 ──> slot 共享密钥 (AES-256)
+                                                        └─ AES-256-GCM ──> slot meta + body
 ```
 
-- 每个 base 在创建时都生成合法 RSA 密钥对。
+- 每个 base 在创建时都生成合法的 ML-KEM-768 密钥对。
 - 已激活 base 的私钥用用户密码派生的 KEK 加密。
 - 未激活 base 的私钥用一个 **CSPRNG 生成后立即丢弃** 的 32 字节 key 加密。
   因此没有密码能解开它，但它的公钥仍然合法。
@@ -104,17 +110,31 @@ artifact 中下载 APK。
 ### slot 记录
 
 ```
-[0..256)    RSA-OAEP wrapped slot key
-[256..268)  meta nonce
-[268..316)  AES-GCM(meta) + tag
-[316..328)  body nonce
-[328..344)  body tag
-[344..384)  random padding
-[384..)     AES-GCM(body), 固定 64 KiB
+[0..1088)   ML-KEM-768 encapsulation (ciphertext)
+[1088..1100) meta nonce
+[1100..1148) AES-GCM(meta) + tag
+[1148..1160) body nonce
+[1160..1176) body tag
+[1176..1280) random padding
+[1280..)     AES-GCM(body), 固定 64 KiB
 ```
 
 未使用 slot 的整个记录是随机字节。对于没有 base 私钥的观察者，
-已用与未用 slot 在字节层面不可区分。
+已用与未用 slot 在字节层面不可区分。ML-KEM 的解封装使用隐式拒绝：
+对随机封装密文会返回一个伪随机密钥，随后 AES-GCM 的认证标签失败，
+因此“空槽”不会被误判为“已用槽”。
+
+### 相机采集
+
+Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
+
+1. `CameraActivity` 通过 `ImageCapture.OnImageCapturedCallback` 拿到 `ImageProxy`；
+2. 从 `PlaneProxy.Buffer` 复制出 JPEG 字节；
+3. 通过进程内静态桥把字节交给 Avalonia 活动（不写临时文件）；
+4. `MainViewModel` 调用 `Vault.SaveSlot` 加密写入所选 base/slot；
+5. 写入后 `CryptographicOperations.ZeroMemory` 清零 JPEG 缓冲。
+
+相机活动本身也设置了 `FLAG_SECURE`，避免预览与截图进入最近任务缩略图。
 
 ---
 
@@ -124,13 +144,15 @@ artifact 中下载 APK。
    但 ctime 仍会记录“何时写过”；块级前后镜像仍可定位变化的区域；
    APFS/Btrfs/ZFS 快照、NTFS USN、闪存 FTL 都可能保留旧数据。
 2. **闪存上无法安全删除。** 覆写 slot 只在逻辑上删除旧数据；物理旧块可能残留。
-3. **没有相机采集。** 当前通过文本 payload 演示加密管线；相机接入、
-   “采集到内存→立即加密→擦除”仍是待办。
+3. **相机只支持单张 JPEG。** 视频、连拍、缩略图缓存、前后台切换清屏仍是待办。
+   当前采集路径已经做到“内存 → 加密 → 清零”，但 CameraX 与系统相机栈本身可能
+   留下临时缓冲/日志，需要进一步审计。
 4. **没有封面流量 / 元数据归一。** 真实使用时需要定期 cover write、
    排除备份/索引/快照，并避免日志与临时文件。
 5. **覆写已有 slot 不是崩溃原子的。** 写入顺序是 body → header；如果进程在两步之间
    崩溃，旧 slot 可能不可读。日志/事务机制在路线图中。
-6. **RSA 不是后量子算法。** 仅用于把雏形跑通；生产应使用 ML-KEM-768（或混合）。
+6. **ML-KEM 使用 BouncyCastle 托管实现。** 这是为了在 Android 上可用；
+   生产前需要审计其实现、常量时间属性和性能。
 7. **Argon2id 参数是公开的。** 这是刻意的：把迭代数当秘密会带来时序泄露、
    参数暴力尝试和用户遗忘风险。需要额外因子时，用独立 keyfile/pepper。
 8. **应用层威胁模型。** 它主要对抗“拿到设备但没有密码/只能看文件”的对手；
@@ -140,8 +162,9 @@ artifact 中下载 APK。
 
 ## 路线图
 
-- [ ] 全托管 ML-KEM-768（或 X25519 + ML-KEM 混合）替换 RSA
-- [ ] Android 相机采集：CameraX → 内存 → 立即加密 → 擦除
+- [x] 全托管 ML-KEM-768（BouncyCastle）替换 RSA
+- [x] Android 相机采集：CameraX → 内存 → 立即加密 → 擦除
+- [ ] 视频采集与多 slot 分片
 - [ ] 图片/视频分片到多个 slot，加密索引
 - [ ] 单容器内的日志结构随机放置 + 加密索引，降低块级定位
 - [ ] cover traffic / mtime 归一 / 备份与索引排除

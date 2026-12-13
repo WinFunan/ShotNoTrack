@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using Org.BouncyCastle.Crypto.Parameters;
 
 namespace ShotNoTrack.Core;
 
@@ -113,20 +114,16 @@ public sealed class Vault : IDisposable
         }
 
         var baseHeader = ReadBaseHeader(baseIndex);
-        using var rsa = RSA.Create();
-        rsa.ImportSubjectPublicKeyInfo(baseHeader.PublicKey, out _);
+        var (encapsulation, slotKey) = MlKem.Encapsulate(baseHeader.PublicKey);
+        if (encapsulation.Length != VaultLayout.EncapsulationSize)
+        {
+            throw new CryptographicException($"Unexpected ML-KEM ciphertext size: {encapsulation.Length}.");
+        }
 
-        var slotKey = RandomNumberGenerator.GetBytes(VaultLayout.AesKeySize);
         var meta = new byte[VaultLayout.SlotMetaSize];
         var body = new byte[VaultLayout.SlotBodySize];
         try
         {
-            var wrapped = rsa.Encrypt(slotKey, RSAEncryptionPadding.OaepSHA256);
-            if (wrapped.Length != VaultLayout.WrappedKeySize)
-            {
-                throw new CryptographicException($"Unexpected RSA ciphertext size: {wrapped.Length}.");
-            }
-
             RandomNumberGenerator.Fill(meta);
             SlotMagic.CopyTo(meta.AsSpan(0, 8));
             BinaryPrimitives.WriteUInt32LittleEndian(meta.AsSpan(8), 1);
@@ -148,7 +145,7 @@ public sealed class Vault : IDisposable
 
             var slotHeader = new byte[VaultLayout.SlotHeaderSize];
             RandomNumberGenerator.Fill(slotHeader);
-            wrapped.CopyTo(slotHeader.AsSpan(VaultLayout.S_WrappedKey));
+            encapsulation.CopyTo(slotHeader.AsSpan(VaultLayout.S_Encapsulation));
             metaNonce.CopyTo(slotHeader.AsSpan(VaultLayout.S_MetaNonce));
             metaCiphertext.CopyTo(slotHeader.AsSpan(VaultLayout.S_MetaCiphertext));
             metaTag.CopyTo(slotHeader.AsSpan(VaultLayout.S_MetaCiphertext + metaCiphertext.Length));
@@ -203,18 +200,22 @@ public sealed class Vault : IDisposable
                 throw new InvalidPasswordException("The password does not unlock this base.");
             }
 
-            var rsa = RSA.Create();
+            MLKemPrivateKeyParameters privateKeyParameters;
             try
             {
-                rsa.ImportPkcs8PrivateKey(privateKey, out _);
+                privateKeyParameters = MlKem.ImportPrivateKey(privateKey);
             }
-            catch (CryptographicException)
+            catch (Exception ex) when (ex is CryptographicException or ArgumentException or InvalidOperationException)
             {
-                rsa.Dispose();
                 throw new InvalidPasswordException("The base key material is invalid.");
             }
 
-            return new VaultSession(this, baseIndex, rsa, header.SlotCount, header.SlotSize);
+            return new VaultSession(
+                this,
+                baseIndex,
+                privateKeyParameters,
+                header.SlotCount,
+                header.SlotSize);
         }
         finally
         {
@@ -234,9 +235,7 @@ public sealed class Vault : IDisposable
 
     private void InitializeBase(int baseIndex, string? password)
     {
-        using var rsa = RSA.Create(2048);
-        var publicKey = rsa.ExportSubjectPublicKeyInfo();
-        var privateKey = rsa.ExportPkcs8PrivateKey();
+        var (publicKey, privateKey) = MlKem.GenerateKeyPair();
         if (publicKey.Length > VaultLayout.MaxPublicKeySize)
         {
             throw new CryptographicException("Public key does not fit in the base header.");

@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
+using System.Security.Cryptography;
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ShotNoTrack.Core;
+using ShotNoTrack.Services;
 
 namespace ShotNoTrack.ViewModels;
 
@@ -279,6 +281,71 @@ public partial class MainViewModel : ViewModelBase
         }
         finally
         {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task CapturePhotoAsync()
+    {
+        if (IsBusy || _vault is null)
+        {
+            Status = "Create or open a vault first.";
+            return;
+        }
+
+        if (PlatformServices.Camera is not { IsSupported: true } camera)
+        {
+            Status = "Camera capture is not available on this platform.";
+            return;
+        }
+
+        if (!int.TryParse(SlotIndexText, out var slotIndex) ||
+            slotIndex < 0 ||
+            slotIndex >= VaultLayout.SlotsPerBase)
+        {
+            Status = $"Slot index must be between 0 and {VaultLayout.SlotsPerBase - 1}.";
+            return;
+        }
+
+        IsBusy = true;
+        byte[]? photo = null;
+        try
+        {
+            photo = await camera.CaptureAsync();
+            if (photo is null || photo.Length == 0)
+            {
+                Status = "Photo capture was cancelled.";
+                return;
+            }
+
+            var vault = _vault!;
+            var baseIndex = SelectedBaseIndex;
+            await _gate.WaitAsync();
+            try
+            {
+                var bytes = photo;
+                await Task.Run(() => vault.SaveSlot(baseIndex, slotIndex, bytes, SlotMediaType.Photo));
+                Status =
+                    $"Captured {bytes.Length} bytes and wrote them to base {baseIndex:00}, " +
+                    $"slot {slotIndex:00}. The JPEG buffer was zeroed after the write.";
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        catch (Exception ex)
+        {
+            Status = $"Capture failed: {ex.Message}";
+        }
+        finally
+        {
+            if (photo is not null)
+            {
+                CryptographicOperations.ZeroMemory(photo);
+            }
+
             IsBusy = false;
         }
     }

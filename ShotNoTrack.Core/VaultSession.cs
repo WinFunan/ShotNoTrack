@@ -1,27 +1,33 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using Org.BouncyCastle.Crypto.Parameters;
 
 namespace ShotNoTrack.Core;
 
 /// <summary>
-/// An unlocked view of one base. The private key lives only in this object's
-/// memory and is released on Dispose.
+/// An unlocked view of one base. The ML-KEM private key lives only in this
+/// object's memory and is released on Dispose.
 /// </summary>
 public sealed class VaultSession : IDisposable
 {
     private static readonly byte[] SlotMagic = "SNTSLOT1"u8.ToArray();
 
     private readonly Vault _vault;
-    private readonly RSA _rsa;
+    private readonly MLKemPrivateKeyParameters _privateKey;
     private readonly int _slotCount;
     private readonly int _slotSize;
     private bool _disposed;
 
-    internal VaultSession(Vault vault, int baseIndex, RSA rsa, int slotCount, int slotSize)
+    internal VaultSession(
+        Vault vault,
+        int baseIndex,
+        MLKemPrivateKeyParameters privateKey,
+        int slotCount,
+        int slotSize)
     {
         _vault = vault;
         BaseIndex = baseIndex;
-        _rsa = rsa;
+        _privateKey = privateKey;
         _slotCount = slotCount;
         _slotSize = slotSize;
     }
@@ -94,12 +100,14 @@ public sealed class VaultSession : IDisposable
     {
         meta = default;
         slotKey = Array.Empty<byte>();
+
         byte[]? key = null;
         try
         {
-            key = _rsa.Decrypt(
-                slotHeader.Slice(VaultLayout.S_WrappedKey, VaultLayout.WrappedKeySize).ToArray(),
-                RSAEncryptionPadding.OaepSHA256);
+            var encapsulation = slotHeader.Slice(
+                VaultLayout.S_Encapsulation,
+                VaultLayout.EncapsulationSize);
+            key = MlKem.Decapsulate(_privateKey, encapsulation);
 
             var plaintext = VaultCrypto.Decrypt(
                 key,
@@ -169,7 +177,6 @@ public sealed class VaultSession : IDisposable
         }
 
         _disposed = true;
-        _rsa.Dispose();
     }
 
     private readonly record struct SlotMeta(uint Length, uint Type);
