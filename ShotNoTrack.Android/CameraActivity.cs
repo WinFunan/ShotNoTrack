@@ -112,7 +112,7 @@ public class CameraActivity : AppCompatActivity
             var preview = new Preview.Builder().Build();
             var imageCapture = new ImageCapture.Builder()
                 .SetCaptureMode(ImageCapture.CaptureModeMinimizeLatency)
-                .SetTargetResolution(new Android.Util.Size(1280, 720))
+                .SetTargetResolution(new global::Android.Util.Size(1280, 720))
                 .SetJpegQuality(80)
                 .Build();
             _imageCapture = imageCapture;
