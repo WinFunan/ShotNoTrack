@@ -16,7 +16,7 @@
 | Avalonia 12 | ✅ |
 | Android APK | ✅ GitHub Actions 构建 |
 | 单容器文件（随机预填充） | ✅ |
-| 8 个 base × 16 个 slot × 64 KiB | ✅ |
+| 8 个 base × 16 个 slot × 512 KiB | ✅ 约 64 MiB 容器 |
 | Argon2id 解锁 base 私钥 | ✅ |
 | ML-KEM-768 封装每个 slot 的 AES 密钥 | ✅ 托管 BouncyCastle 2.7.0 |
 | AES-256-GCM 加密 slot 头与 body | ✅ |
@@ -116,7 +116,7 @@ artifact 中下载 APK。
 [1148..1160) body nonce
 [1160..1176) body tag
 [1176..1280) random padding
-[1280..)     AES-GCM(body), 固定 64 KiB
+[1280..)     AES-GCM(body), 固定 512 KiB
 ```
 
 未使用 slot 的整个记录是随机字节。对于没有 base 私钥的观察者，

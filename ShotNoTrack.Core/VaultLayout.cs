@@ -13,7 +13,7 @@ public static class VaultLayout
 {
     public const int BaseCount = 8;
     public const int SlotsPerBase = 16;
-    public const int SlotBodySize = 64 * 1024;
+    public const int SlotBodySize = 512 * 1024;
 
     // ML-KEM-768: 1184-byte public key, 1088-byte ciphertext, 32-byte secret.
     // The base header leaves room for ML-KEM-1024 as well.
