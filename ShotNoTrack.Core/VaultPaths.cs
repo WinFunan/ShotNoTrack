@@ -1,0 +1,20 @@
+namespace ShotNoTrack.Core;
+
+public static class VaultPaths
+{
+    public static string DefaultVaultPath
+    {
+        get
+        {
+            var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                root = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
+            }
+
+            var dir = Path.Combine(root, "ShotNoTrack");
+            Directory.CreateDirectory(dir);
+            return Path.Combine(dir, "vault.snt");
+        }
+    }
+}

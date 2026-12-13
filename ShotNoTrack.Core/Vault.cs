@@ -1,0 +1,461 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace ShotNoTrack.Core;
+
+/// <summary>
+/// A single pre-allocated, random-filled container. Bases are logical regions
+/// inside the different offsets. A base's public key is stored in the clear so
+/// the app can write into it without knowing the password; the private key is
+/// encrypted with Argon2id(password).
+/// </summary>
+public sealed class Vault : IDisposable
+{
+    private static readonly byte[] SlotMagic = "SNTSLOT1"u8.ToArray();
+
+    private readonly FileStream _stream;
+    private bool _disposed;
+
+    public string Path { get; }
+
+    private Vault(string path, FileStream stream)
+    {
+        Path = path;
+        _stream = stream;
+    }
+
+    public static Vault Create(string path, string? activatedPassword = null, int activatedBaseIndex = 0)
+    {
+        var fullPath = System.IO.Path.GetFullPath(path);
+        var directory = System.IO.Path.GetDirectoryName(fullPath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        var stream = new FileStream(fullPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, 1 << 16);
+        try
+        {
+            stream.SetLength(VaultLayout.TotalSize);
+            FillRandom(stream, VaultLayout.TotalSize);
+
+            var vault = new Vault(fullPath, stream);
+            for (var i = 0; i < VaultLayout.BaseCount; i++)
+            {
+                var activate = activatedPassword is not null && i == activatedBaseIndex;
+                vault.InitializeBase(i, activate ? activatedPassword : null);
+            }
+
+            stream.Flush(true);
+            return vault;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+    }
+
+    public static Vault Open(string path)
+    {
+        var fullPath = System.IO.Path.GetFullPath(path);
+        var stream = new FileStream(fullPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        if (stream.Length < VaultLayout.TotalSize)
+        {
+            stream.Dispose();
+            throw new InvalidDataException(
+                $"Vault is too small: expected at least {VaultLayout.TotalSize} bytes.");
+        }
+
+        return new Vault(fullPath, stream);
+    }
+
+    /// <summary>
+    /// Activation is a re-key operation. The old private key is discarded and
+    /// every slot in the base is overwritten with random bytes. Any content
+    /// written to this base before activation becomes unrecoverable.
+    /// </summary>
+    public void ActivateBase(int baseIndex, string password)
+    {
+        ThrowIfDisposed();
+        ValidateBaseIndex(baseIndex);
+        ArgumentException.ThrowIfNullOrEmpty(password);
+
+        var random = new byte[VaultLayout.SlotRecordSize];
+        for (var slot = 0; slot < VaultLayout.SlotsPerBase; slot++)
+        {
+            RandomNumberGenerator.Fill(random);
+            WriteAt(random, VaultLayout.SlotOffset(baseIndex, slot));
+        }
+
+        _stream.Flush(true);
+        InitializeBase(baseIndex, password);
+        _stream.Flush(true);
+    }
+
+    /// <summary>
+    /// Writes a payload to a slot using only the base public key. No password
+    /// is required. If the base was never activated, the payload is now
+    /// permanently unrecoverable, and the app cannot tell.
+    /// </summary>
+    public void SaveSlot(int baseIndex, int slotIndex, byte[] plaintext, SlotMediaType type)
+    {
+        ThrowIfDisposed();
+        ValidateBaseIndex(baseIndex);
+        ValidateSlotIndex(slotIndex);
+        ArgumentNullException.ThrowIfNull(plaintext);
+        if (plaintext.Length > VaultLayout.SlotBodySize)
+        {
+            throw new ArgumentException(
+                $"Payload is {plaintext.Length} bytes; maximum is {VaultLayout.SlotBodySize}.",
+                nameof(plaintext));
+        }
+
+        var baseHeader = ReadBaseHeader(baseIndex);
+        using var rsa = RSA.Create();
+        rsa.ImportSubjectPublicKeyInfo(baseHeader.PublicKey, out _);
+
+        var slotKey = RandomNumberGenerator.GetBytes(VaultLayout.AesKeySize);
+        var meta = new byte[VaultLayout.SlotMetaSize];
+        var body = new byte[VaultLayout.SlotBodySize];
+        try
+        {
+            var wrapped = rsa.Encrypt(slotKey, RSAEncryptionPadding.OaepSHA256);
+            if (wrapped.Length != VaultLayout.WrappedKeySize)
+            {
+                throw new CryptographicException($"Unexpected RSA ciphertext size: {wrapped.Length}.");
+            }
+
+            RandomNumberGenerator.Fill(meta);
+            SlotMagic.CopyTo(meta.AsSpan(0, 8));
+            BinaryPrimitives.WriteUInt32LittleEndian(meta.AsSpan(8), 1);
+            BinaryPrimitives.WriteUInt32LittleEndian(meta.AsSpan(12), (uint)plaintext.Length);
+            BinaryPrimitives.WriteUInt32LittleEndian(meta.AsSpan(16), (uint)type);
+
+            var metaNonce = RandomNumberGenerator.GetBytes(VaultLayout.AesNonceSize);
+            var metaCiphertext = new byte[meta.Length];
+            var metaTag = new byte[VaultLayout.AesTagSize];
+            VaultCrypto.Encrypt(slotKey, metaNonce, meta, metaCiphertext, metaTag);
+
+            RandomNumberGenerator.Fill(body);
+            plaintext.AsSpan().CopyTo(body);
+
+            var bodyNonce = RandomNumberGenerator.GetBytes(VaultLayout.AesNonceSize);
+            var bodyCiphertext = new byte[VaultLayout.SlotBodySize];
+            var bodyTag = new byte[VaultLayout.AesTagSize];
+            VaultCrypto.Encrypt(slotKey, bodyNonce, body, bodyCiphertext, bodyTag);
+
+            var slotHeader = new byte[VaultLayout.SlotHeaderSize];
+            RandomNumberGenerator.Fill(slotHeader);
+            wrapped.CopyTo(slotHeader.AsSpan(VaultLayout.S_WrappedKey));
+            metaNonce.CopyTo(slotHeader.AsSpan(VaultLayout.S_MetaNonce));
+            metaCiphertext.CopyTo(slotHeader.AsSpan(VaultLayout.S_MetaCiphertext));
+            metaTag.CopyTo(slotHeader.AsSpan(VaultLayout.S_MetaCiphertext + metaCiphertext.Length));
+            bodyNonce.CopyTo(slotHeader.AsSpan(VaultLayout.S_BodyNonce));
+            bodyTag.CopyTo(slotHeader.AsSpan(VaultLayout.S_BodyTag));
+
+            var slotOffset = VaultLayout.SlotOffset(baseIndex, slotIndex);
+            // Body first, then header. A crash between the two leaves a random
+            // header, which reads as an unused slot instead of corrupt data.
+            WriteAt(bodyCiphertext, slotOffset + VaultLayout.SlotHeaderSize);
+            _stream.Flush(true);
+            WriteAt(slotHeader, slotOffset);
+            _stream.Flush(true);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(slotKey);
+            CryptographicOperations.ZeroMemory(meta);
+            CryptographicOperations.ZeroMemory(body);
+        }
+    }
+
+    public VaultSession UnlockBase(int baseIndex, string password)
+    {
+        ThrowIfDisposed();
+        ValidateBaseIndex(baseIndex);
+        ArgumentNullException.ThrowIfNull(password);
+
+        var header = ReadBaseHeader(baseIndex);
+        var key = VaultCrypto.DeriveKey(
+            password,
+            header.Salt,
+            header.ArgonMemoryKib,
+            header.ArgonIterations,
+            header.ArgonParallelism);
+
+        byte[]? privateKey = null;
+        try
+        {
+            try
+            {
+                privateKey = VaultCrypto.Decrypt(
+                    key,
+                    header.PrivateNonce,
+                    header.PrivateCiphertext,
+                    header.PrivateTag);
+            }
+            catch (CryptographicException)
+            {
+                throw new InvalidPasswordException("The password does not unlock this base.");
+            }
+
+            var rsa = RSA.Create();
+            try
+            {
+                rsa.ImportPkcs8PrivateKey(privateKey, out _);
+            }
+            catch (CryptographicException)
+            {
+                rsa.Dispose();
+                throw new InvalidPasswordException("The base key material is invalid.");
+            }
+
+            return new VaultSession(this, baseIndex, rsa, header.SlotCount, header.SlotSize);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+            if (privateKey is not null)
+            {
+                CryptographicOperations.ZeroMemory(privateKey);
+            }
+        }
+    }
+
+    internal void ReadSlotHeader(int baseIndex, int slotIndex, Span<byte> buffer)
+        => ReadExactly(buffer, VaultLayout.SlotOffset(baseIndex, slotIndex));
+
+    internal void ReadSlotBody(int baseIndex, int slotIndex, Span<byte> buffer)
+        => ReadExactly(buffer, VaultLayout.SlotOffset(baseIndex, slotIndex) + VaultLayout.SlotHeaderSize);
+
+    private void InitializeBase(int baseIndex, string? password)
+    {
+        using var rsa = RSA.Create(2048);
+        var publicKey = rsa.ExportSubjectPublicKeyInfo();
+        var privateKey = rsa.ExportPkcs8PrivateKey();
+        if (publicKey.Length > VaultLayout.MaxPublicKeySize)
+        {
+            throw new CryptographicException("Public key does not fit in the base header.");
+        }
+
+        if (privateKey.Length + VaultLayout.AesTagSize > VaultLayout.MaxPrivateKeySize)
+        {
+            throw new CryptographicException("Private key does not fit in the base header.");
+        }
+
+        var salt = RandomNumberGenerator.GetBytes(16);
+        byte[] key;
+        if (password is not null)
+        {
+            key = VaultCrypto.DeriveKey(
+                password,
+                salt,
+                VaultLayout.DefaultArgonMemoryKib,
+                VaultLayout.DefaultArgonIterations,
+                VaultLayout.DefaultArgonParallelism);
+        }
+        else
+        {
+            // A discarded CSPRNG key. This is the "not activated" state: the
+            // private key exists and is well-formed, but nobody holds the key.
+            key = RandomNumberGenerator.GetBytes(VaultLayout.AesKeySize);
+        }
+
+        try
+        {
+            var nonce = RandomNumberGenerator.GetBytes(VaultLayout.AesNonceSize);
+            var ciphertext = new byte[privateKey.Length];
+            var tag = new byte[VaultLayout.AesTagSize];
+            VaultCrypto.Encrypt(key, nonce, privateKey, ciphertext, tag);
+
+            var header = new BaseHeader
+            {
+                PublicKey = publicKey,
+                Salt = salt,
+                ArgonMemoryKib = VaultLayout.DefaultArgonMemoryKib,
+                ArgonIterations = VaultLayout.DefaultArgonIterations,
+                ArgonParallelism = VaultLayout.DefaultArgonParallelism,
+                PrivateNonce = nonce,
+                PrivateCiphertext = ciphertext,
+                PrivateTag = tag,
+                Flags = 0,
+                SlotCount = VaultLayout.SlotsPerBase,
+                SlotSize = VaultLayout.SlotBodySize,
+            };
+
+            WriteBaseHeader(baseIndex, header);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+            CryptographicOperations.ZeroMemory(privateKey);
+        }
+    }
+
+    private BaseHeader ReadBaseHeader(int baseIndex)
+    {
+        var buffer = new byte[VaultLayout.BaseHeaderSize];
+        ReadExactly(buffer, VaultLayout.BaseOffset(baseIndex));
+
+        var publicKeyLength = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_PublicKeyLength));
+        var privateKeyLength = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_PrivateLength));
+        if (publicKeyLength <= 0 || publicKeyLength > VaultLayout.MaxPublicKeySize)
+        {
+            throw new InvalidDataException("Invalid public key length in base header.");
+        }
+
+        if (privateKeyLength <= 0 ||
+            privateKeyLength + VaultLayout.AesTagSize > VaultLayout.MaxPrivateKeySize)
+        {
+            throw new InvalidDataException("Invalid private key length in base header.");
+        }
+
+        var slotCount = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_SlotCount));
+        var slotSize = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_SlotSize));
+        if (slotCount != VaultLayout.SlotsPerBase || slotSize != VaultLayout.SlotBodySize)
+        {
+            throw new InvalidDataException("Unsupported base layout.");
+        }
+
+        return new BaseHeader
+        {
+            PublicKey = buffer.AsSpan(VaultLayout.B_PublicKey, publicKeyLength).ToArray(),
+            Salt = buffer.AsSpan(VaultLayout.B_Salt, 16).ToArray(),
+            ArgonMemoryKib = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_ArgonMemory)),
+            ArgonIterations = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_ArgonIterations)),
+            ArgonParallelism = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_ArgonParallelism)),
+            PrivateNonce = buffer.AsSpan(VaultLayout.B_PrivateNonce, VaultLayout.AesNonceSize).ToArray(),
+            PrivateCiphertext = buffer
+                .AsSpan(VaultLayout.B_PrivateCiphertext, privateKeyLength)
+                .ToArray(),
+            PrivateTag = buffer
+                .AsSpan(VaultLayout.B_PrivateCiphertext + privateKeyLength, VaultLayout.AesTagSize)
+                .ToArray(),
+            Flags = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_Flags)),
+            SlotCount = slotCount,
+            SlotSize = slotSize,
+        };
+    }
+
+    private void WriteBaseHeader(int baseIndex, BaseHeader header)
+    {
+        var buffer = new byte[VaultLayout.BaseHeaderSize];
+        RandomNumberGenerator.Fill(buffer);
+        BinaryPrimitives.WriteInt32LittleEndian(
+            buffer.AsSpan(VaultLayout.B_PublicKeyLength),
+            header.PublicKey.Length);
+        header.PublicKey.CopyTo(buffer.AsSpan(VaultLayout.B_PublicKey));
+        header.Salt.CopyTo(buffer.AsSpan(VaultLayout.B_Salt));
+        BinaryPrimitives.WriteInt32LittleEndian(
+            buffer.AsSpan(VaultLayout.B_ArgonMemory),
+            header.ArgonMemoryKib);
+        BinaryPrimitives.WriteInt32LittleEndian(
+            buffer.AsSpan(VaultLayout.B_ArgonIterations),
+            header.ArgonIterations);
+        BinaryPrimitives.WriteInt32LittleEndian(
+            buffer.AsSpan(VaultLayout.B_ArgonParallelism),
+            header.ArgonParallelism);
+        header.PrivateNonce.CopyTo(buffer.AsSpan(VaultLayout.B_PrivateNonce));
+        BinaryPrimitives.WriteInt32LittleEndian(
+            buffer.AsSpan(VaultLayout.B_PrivateLength),
+            header.PrivateCiphertext.Length);
+        header.PrivateCiphertext.CopyTo(buffer.AsSpan(VaultLayout.B_PrivateCiphertext));
+        header.PrivateTag.CopyTo(
+            buffer.AsSpan(VaultLayout.B_PrivateCiphertext + header.PrivateCiphertext.Length));
+        BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(VaultLayout.B_Flags), header.Flags);
+        BinaryPrimitives.WriteInt32LittleEndian(
+            buffer.AsSpan(VaultLayout.B_SlotCount),
+            header.SlotCount);
+        BinaryPrimitives.WriteInt32LittleEndian(
+            buffer.AsSpan(VaultLayout.B_SlotSize),
+            header.SlotSize);
+
+        WriteAt(buffer, VaultLayout.BaseOffset(baseIndex));
+    }
+
+    private void ReadExactly(Span<byte> buffer, long offset)
+    {
+        _stream.Position = offset;
+        var read = 0;
+        while (read < buffer.Length)
+        {
+            var count = _stream.Read(buffer[read..]);
+            if (count <= 0)
+            {
+                throw new EndOfStreamException("Unexpected end of vault container.");
+            }
+
+            read += count;
+        }
+    }
+
+    private void WriteAt(ReadOnlySpan<byte> data, long offset)
+    {
+        _stream.Position = offset;
+        _stream.Write(data);
+    }
+
+    private static void FillRandom(FileStream stream, long length)
+    {
+        const int chunkSize = 1 << 20;
+        var buffer = new byte[chunkSize];
+        long offset = 0;
+        while (offset < length)
+        {
+            var count = (int)Math.Min(chunkSize, length - offset);
+            RandomNumberGenerator.Fill(buffer.AsSpan(0, count));
+            stream.Position = offset;
+            stream.Write(buffer, 0, count);
+            offset += count;
+        }
+    }
+
+    private static void ValidateBaseIndex(int baseIndex)
+    {
+        if (baseIndex < 0 || baseIndex >= VaultLayout.BaseCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(baseIndex));
+        }
+    }
+
+    private static void ValidateSlotIndex(int slotIndex)
+    {
+        if (slotIndex < 0 || slotIndex >= VaultLayout.SlotsPerBase)
+        {
+            throw new ArgumentOutOfRangeException(nameof(slotIndex));
+        }
+    }
+
+    private void ThrowIfDisposed()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _stream.Dispose();
+    }
+
+    private sealed class BaseHeader
+    {
+        public required byte[] PublicKey { get; init; }
+        public required byte[] Salt { get; init; }
+        public required int ArgonMemoryKib { get; init; }
+        public required int ArgonIterations { get; init; }
+        public required int ArgonParallelism { get; init; }
+        public required byte[] PrivateNonce { get; init; }
+        public required byte[] PrivateCiphertext { get; init; }
+        public required byte[] PrivateTag { get; init; }
+        public required int Flags { get; init; }
+        public required int SlotCount { get; init; }
+        public required int SlotSize { get; init; }
+    }
+}
