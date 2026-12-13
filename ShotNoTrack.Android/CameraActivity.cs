@@ -119,7 +119,7 @@ public class CameraActivity : AppCompatActivity
 
             var selector = CameraSelector.DefaultBackCamera;
             _cameraProvider.BindToLifecycle(this, selector, preview, _imageCapture);
-            preview.SetSurfaceProvider(_previewView!.SurfaceProvider);
+            preview.SurfaceProvider = _previewView!.SurfaceProvider;
         }
         catch (Exception ex)
         {
@@ -194,11 +194,11 @@ public class CameraActivity : AppCompatActivity
             _onError = onError;
         }
 
-        public override void OnCaptureSuccess(ImageProxy image)
+        public override void OnCaptureSuccess(IImageProxy image)
         {
             try
             {
-                var plane = image.Planes?.FirstOrDefault();
+                var plane = image.GetPlanes()?.FirstOrDefault();
                 var buffer = plane?.Buffer;
                 if (buffer is null)
                 {
