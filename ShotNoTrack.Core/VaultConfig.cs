@@ -4,14 +4,34 @@ using System.Security.Cryptography;
 namespace ShotNoTrack.Core;
 
 /// <summary>
+/// Manifest flags at offset 24. Bits other than the ones listed here are
+/// reserved and must be zero. Bit 0 is reserved for the automatic mtime
+/// obfuscation operation; the current prototype stores and round-trips the
+/// flag but does not yet implement the operation.
+/// </summary>
+[Flags]
+public enum VaultFlags : uint
+{
+    None = 0,
+    AutoMtimeObfuscation = 1u << 0,
+}
+
+/// <summary>
 /// Per-vault geometry. Stored in the plaintext manifest at offset 0.
 /// </summary>
-public sealed record VaultConfig(int BaseCount, int SlotsPerBase, int SlotBodySize)
+public sealed record VaultConfig(
+    int BaseCount,
+    int SlotsPerBase,
+    int SlotBodySize,
+    VaultFlags Flags = VaultFlags.None)
 {
     public static VaultConfig Default { get; } = new(
         VaultLayout.DefaultBaseCount,
         VaultLayout.DefaultSlotsPerBase,
         VaultLayout.DefaultSlotBodySize);
+
+    public bool AutoMtimeObfuscation
+        => (Flags & VaultFlags.AutoMtimeObfuscation) != 0;
 
     public int SlotRecordSize => checked(VaultLayout.SlotHeaderSize + SlotBodySize);
 
@@ -54,6 +74,14 @@ public sealed record VaultConfig(int BaseCount, int SlotsPerBase, int SlotBodySi
                 nameof(BaseCount),
                 $"Vault would be {TotalSize} bytes; the maximum is {VaultLayout.MaxTotalSize} bytes.");
         }
+
+        const VaultFlags knownFlags = VaultFlags.AutoMtimeObfuscation;
+        if ((Flags & ~knownFlags) != 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(Flags),
+                $"Unknown vault flag bits: 0x{(uint)(Flags & ~knownFlags):X8}.");
+        }
     }
 
     public byte[] ToManifest()
@@ -73,6 +101,9 @@ public sealed record VaultConfig(int BaseCount, int SlotsPerBase, int SlotBodySi
         BinaryPrimitives.WriteInt32LittleEndian(
             manifest.AsSpan(VaultLayout.ManifestSlotBodySizeOffset),
             SlotBodySize);
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            manifest.AsSpan(VaultLayout.ManifestFlagsOffset),
+            (uint)Flags);
         return manifest;
     }
 
@@ -99,7 +130,9 @@ public sealed record VaultConfig(int BaseCount, int SlotsPerBase, int SlotBodySi
         var config = new VaultConfig(
             BinaryPrimitives.ReadInt32LittleEndian(manifest[VaultLayout.ManifestBaseCountOffset..]),
             BinaryPrimitives.ReadInt32LittleEndian(manifest[VaultLayout.ManifestSlotsPerBaseOffset..]),
-            BinaryPrimitives.ReadInt32LittleEndian(manifest[VaultLayout.ManifestSlotBodySizeOffset..]));
+            BinaryPrimitives.ReadInt32LittleEndian(manifest[VaultLayout.ManifestSlotBodySizeOffset..]),
+            (VaultFlags)BinaryPrimitives.ReadUInt32LittleEndian(
+                manifest[VaultLayout.ManifestFlagsOffset..]));
         config.Validate();
         return config;
     }

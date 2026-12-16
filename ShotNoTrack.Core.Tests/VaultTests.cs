@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using ShotNoTrack.Core;
 
@@ -80,7 +81,11 @@ public sealed class VaultTests : IDisposable
     [Fact]
     public void CustomLayout_RoundTripsAndPersists()
     {
-        var config = new VaultConfig(BaseCount: 3, SlotsPerBase: 4, SlotBodySize: 32 * 1024);
+        var config = new VaultConfig(
+            BaseCount: 3,
+            SlotsPerBase: 4,
+            SlotBodySize: 32 * 1024,
+            Flags: VaultFlags.AutoMtimeObfuscation);
         var payload = new byte[config.SlotBodySize];
         Random.Shared.NextBytes(payload);
 
@@ -89,8 +94,19 @@ public sealed class VaultTests : IDisposable
             Assert.Equal(3, vault.Config.BaseCount);
             Assert.Equal(4, vault.Config.SlotsPerBase);
             Assert.Equal(32 * 1024, vault.Config.SlotBodySize);
+            Assert.True(vault.Config.AutoMtimeObfuscation);
             vault.SaveSlot(2, 3, payload, SlotMediaType.Photo);
         }
+
+        var manifest = new byte[VaultLayout.ManifestSize];
+        using (var stream = File.OpenRead(_path))
+        {
+            stream.ReadExactly(manifest);
+        }
+
+        Assert.Equal(
+            1u,
+            BinaryPrimitives.ReadUInt32LittleEndian(manifest.AsSpan(VaultLayout.ManifestFlagsOffset)));
 
         using (var vault = Vault.Open(_path))
         {
@@ -112,6 +128,14 @@ public sealed class VaultTests : IDisposable
     public void InvalidLayout_IsRejected(int baseCount, int slotsPerBase, int slotBodySize)
     {
         var config = new VaultConfig(baseCount, slotsPerBase, slotBodySize);
+        Assert.Throws<ArgumentOutOfRangeException>(() => config.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() => Vault.Create(_path, "pw", 0, config));
+    }
+
+    [Fact]
+    public void UnknownVaultFlags_AreRejected()
+    {
+        var config = new VaultConfig(8, 16, 512 * 1024, (VaultFlags)(1u << 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => config.Validate());
         Assert.Throws<ArgumentOutOfRangeException>(() => Vault.Create(_path, "pw", 0, config));
     }

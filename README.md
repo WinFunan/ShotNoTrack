@@ -16,7 +16,7 @@
 | Avalonia 12 | ✅ |
 | Android APK | ✅ GitHub Actions 构建 |
 | 单容器文件（随机预填充） | ✅ |
-| base 数量 / 每 base slot 数 / slot 容量可自定义（默认 8 × 16 × 512 KiB） | ✅ v2 布局清单 |
+| base 数量 / 每 base slot 数 / slot 容量可自定义（默认 8 × 16 × 512 KiB） | ✅ v2 清单 + flags 保留位 |
 | Argon2id 解锁 base 私钥 | ✅ |
 | ML-KEM-768 封装每个 slot 的 AES 密钥 | ✅ 托管 BouncyCastle 2.7.0 |
 | AES-256-GCM 加密 slot 头与 body | ✅ |
@@ -93,12 +93,17 @@ artifact 中下载 APK。
 [12..16) baseCount        (1..32)
 [16..20) slotsPerBase     (1..128)
 [20..24) slotBodySize     (16 KiB..8 MiB)
-[24..64) random padding
+[24..28) flags             (uint32 LE；bit 0 = AutoMtimeObfuscation 预留；其余位必须为 0)
+[28..64) random padding
 ```
 
 清单用于在输入密码前定位 base；这是原型阶段的折中，布局本身是可观测元数据。
 总容器大小上限为 512 MiB。界面里可设置 base 数量、每 base 的 slot 数以及 slot 容量；
-已有 vault 打开后以自身清单为准。**v1（无清单）旧 vault 不再兼容。**
+已有 vault 打开后以自身清单为准。**旧开发版 vault（包括无 flags 字段的旧 v2 清单）
+不再兼容。**
+
+`flags` 的第 0 位预留给**自动 mtime 混淆操作**。当前版本只实现该位的写入、读取和校验
+（`VaultFlags.AutoMtimeObfuscation`）；真正的 mtime 混淆行为尚未实现。
 
 ### 布局示例
 
@@ -184,6 +189,8 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 9. **布局清单是明文元数据。** v2 文件开头的 base 数量、slot 数、slot 容量可被读取；
    这是为了让自定义布局在输入密码前可定位。后续可考虑更隐蔽的布局编码。
 10. **v1 vault 不兼容。** 之前的固定布局文件没有 v2 清单，当前版本无法打开。
+11. **自动 mtime 混淆只预留了标志位。** v2 清单 `flags` 的 bit 0 已定义并读写校验，
+    但写入后的 mtime 归一/随机化行为尚未实现。
 
 ---
 
@@ -195,7 +202,7 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 - [ ] 视频采集与多 slot 分片
 - [ ] 图片/视频分片到多个 slot，加密索引
 - [ ] 单容器内的日志结构随机放置 + 加密索引，降低块级定位
-- [ ] cover traffic / mtime 归一 / 备份与索引排除
+- [ ] cover traffic / 自动 mtime 混淆（清单 flags bit 0 已预留，行为待实现）/ 备份与索引排除
 - [ ] 屏幕遮罩、后台切换清屏、禁截图（已加 `FLAG_SECURE`）
 - [ ] 安全内存：pinned buffer、`ZeroMemory`、避免 `string` 保存密码
 - [ ] 集成测试与模糊测试

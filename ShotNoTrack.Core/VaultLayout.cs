@@ -33,6 +33,7 @@ public static class VaultLayout
     public const int ManifestBaseCountOffset = 12;
     public const int ManifestSlotsPerBaseOffset = 16;
     public const int ManifestSlotBodySizeOffset = 20;
+    public const int ManifestFlagsOffset = 24;
     public const int ManifestVersion = 2;
     public static ReadOnlySpan<byte> ManifestMagic => "SNTVAULT"u8;
 
