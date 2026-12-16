@@ -73,6 +73,33 @@ APK 输出在 `ShotNoTrack.Android/bin/Debug/net10.0-android/`。
 推送到 `main` 或手动触发 Actions 后，可在 CI 的 `ShotNoTrack-android-debug`
 artifact 中下载 APK。
 
+### 手动发布签名 APK
+
+只有在 **Actions → Android CI → Run workflow** 手动触发（`workflow_dispatch`）时，
+才会显示“发布版本”勾选框；`push` / `pull_request` 永远只构建 Debug APK，不读取签名 Secrets。
+
+勾选“发布版本”后，工作流会从仓库 Secrets 读取以下值，构建 Release 并签发 APK：
+
+| Secret | 内容 |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | 签名 keystore（`.jks`）的 Base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore 密码 |
+| `ANDROID_KEY_ALIAS` | key alias |
+| `ANDROID_KEY_PASSWORD` | key 密码 |
+
+生成的签名 APK 作为 `ShotNoTrack-android-release-signed` artifact 上传，并用
+`apksigner verify --print-certs` 校验。缺少任一 Secret、签名失败或产物缺失都会让步骤失败。
+
+生成 keystore 示例（不要把 keystore 提交到仓库）：
+
+```bash
+keytool -genkeypair -v -keystore shotnotrack-release.jks -alias shotnotrack \
+  -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 shotnotrack-release.jks > shotnotrack-release.b64
+```
+
+把 `.b64` 内容填入 `ANDROID_KEYSTORE_BASE64`，密码/alias 填入对应 Secrets。
+
 > 本机 NuGet 如果配置了失效代理，请先清除 `HTTPS_PROXY`/`HTTP_PROXY`，
 > 或确保代理可用。
 

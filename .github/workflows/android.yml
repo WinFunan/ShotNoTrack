@@ -5,6 +5,12 @@ on:
     branches: [ main ]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: '发布版本（从 Secrets 读取签名私钥并签发 Release APK）'
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   build:
@@ -49,16 +55,88 @@ jobs:
           -p:JavaSdkDirectory="$JAVA_HOME"
           -p:AcceptAndroidSDKLicenses=true
 
-      - name: Build Android APK
+      - name: Validate release signing secrets
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing repository secret: $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Prepare signing keystore
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/shotnotrack-release.keystore"
+          chmod 600 "$RUNNER_TEMP/shotnotrack-release.keystore"
+
+      - name: Build Android APK (debug)
+        if: github.event_name != 'workflow_dispatch' || inputs.release != true
         run: >
           dotnet build ShotNoTrack.Android/ShotNoTrack.Android.csproj
           -c Debug
           -f net10.0-android
           -p:AndroidPackageFormat=apk
 
-      - name: Upload APK
+      - name: Build signed release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: >
+          dotnet publish ShotNoTrack.Android/ShotNoTrack.Android.csproj
+          -c Release
+          -f net10.0-android
+          -p:AndroidPackageFormat=apk
+          -p:AndroidKeyStore=true
+          -p:AndroidSigningKeyStore="$RUNNER_TEMP/shotnotrack-release.keystore"
+          -p:AndroidSigningStorePass="$ANDROID_KEYSTORE_PASSWORD"
+          -p:AndroidSigningKeyAlias="$ANDROID_KEY_ALIAS"
+          -p:AndroidSigningKeyPass="$ANDROID_KEY_PASSWORD"
+
+      - name: Verify signed release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true
+        run: |
+          set -euo pipefail
+          APK=$(find ShotNoTrack.Android/bin/Release/net10.0-android -maxdepth 1 -name '*-Signed.apk' | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "::error::No signed release APK was produced."
+            exit 1
+          fi
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner was not found in the Android SDK."
+            exit 1
+          fi
+          "$APKSIGNER" verify --print-certs "$APK"
+
+      - name: Upload debug APK
+        if: github.event_name != 'workflow_dispatch' || inputs.release != true
         uses: actions/upload-artifact@v4
         with:
           name: ShotNoTrack-android-debug
           path: ShotNoTrack.Android/bin/Debug/net10.0-android/*.apk
           if-no-files-found: error
+
+      - name: Upload signed release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShotNoTrack-android-release-signed
+          path: ShotNoTrack.Android/bin/Release/net10.0-android/*-Signed.apk
+          if-no-files-found: error
+
+      - name: Remove signing keystore
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.release == true
+        run: rm -f "$RUNNER_TEMP/shotnotrack-release.keystore"
