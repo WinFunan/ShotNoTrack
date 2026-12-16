@@ -24,6 +24,10 @@ namespace ShotNoTrack.Android
                 .With(new FontManagerOptions
                 {
                     DefaultFamilyName = "fonts:Inter#Inter",
+                    FontFallbacks = new[]
+                    {
+                        new FontFallback { FontFamily = new FontFamily("sans-serif") },
+                    },
                 });
         }
     }
