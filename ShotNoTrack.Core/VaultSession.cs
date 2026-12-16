@@ -132,7 +132,7 @@ public sealed class VaultSession : IDisposable
                 var version = BinaryPrimitives.ReadUInt32LittleEndian(plaintext.AsSpan(8));
                 var length = BinaryPrimitives.ReadUInt32LittleEndian(plaintext.AsSpan(12));
                 var type = BinaryPrimitives.ReadUInt32LittleEndian(plaintext.AsSpan(16));
-                if (version != 1 || length > VaultLayout.SlotBodySize)
+                if (version != 1 || length > _slotSize)
                 {
                     return false;
                 }

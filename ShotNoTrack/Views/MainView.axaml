@@ -26,6 +26,26 @@
                        Opacity="0.45"
                        TextWrapping="Wrap" />
 
+            <TextBlock Text="Vault layout (used for a new vault; existing vaults keep their stored layout)"
+                       FontWeight="SemiBold"
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Margin="0,10,0,0" />
+            <Grid ColumnDefinitions="*,*,*">
+                <StackPanel Grid.Column="0" Spacing="2" Margin="0,0,6,0">
+                    <TextBlock Text="Bases (1-32)" FontSize="11" Opacity="0.7" />
+                    <TextBox Text="{Binding BaseCountText}" PlaceholderText="8" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,6,0">
+                    <TextBlock Text="Slots/base (1-128)" FontSize="11" Opacity="0.7" />
+                    <TextBox Text="{Binding SlotsPerBaseText}" PlaceholderText="16" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="2">
+                    <TextBlock Text="Slot KiB (16-8192)" FontSize="11" Opacity="0.7" />
+                    <TextBox Text="{Binding SlotSizeKibText}" PlaceholderText="512" />
+                </StackPanel>
+            </Grid>
+
             <TextBlock Text="Bases" FontWeight="SemiBold" Margin="0,10,0,0" />
             <ListBox ItemsSource="{Binding Bases}"
                      SelectedIndex="{Binding SelectedBaseIndex}"
@@ -36,7 +56,7 @@
                      PasswordChar="*" />
 
             <TextBox Text="{Binding SlotIndexText}"
-                     PlaceholderText="Slot index (0-15)" />
+                     PlaceholderText="Slot index" />
 
             <TextBox Text="{Binding Payload}"
                      PlaceholderText="Payload for Write slot"

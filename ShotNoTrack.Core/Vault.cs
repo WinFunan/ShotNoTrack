@@ -20,14 +20,29 @@ public sealed class Vault : IDisposable
 
     public string Path { get; }
 
-    private Vault(string path, FileStream stream)
+    public VaultConfig Config { get; }
+
+    private Vault(string path, FileStream stream, VaultConfig config)
     {
         Path = path;
         _stream = stream;
+        Config = config;
     }
 
-    public static Vault Create(string path, string? activatedPassword = null, int activatedBaseIndex = 0)
+    public static Vault Create(
+        string path,
+        string? activatedPassword = null,
+        int activatedBaseIndex = 0,
+        VaultConfig? config = null)
     {
+        var vaultConfig = config ?? VaultConfig.Default;
+        vaultConfig.Validate();
+        if (activatedPassword is not null &&
+            (activatedBaseIndex < 0 || activatedBaseIndex >= vaultConfig.BaseCount))
+        {
+            throw new ArgumentOutOfRangeException(nameof(activatedBaseIndex));
+        }
+
         var fullPath = System.IO.Path.GetFullPath(path);
         var directory = System.IO.Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrEmpty(directory))
@@ -38,11 +53,16 @@ public sealed class Vault : IDisposable
         var stream = new FileStream(fullPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, 1 << 16);
         try
         {
-            stream.SetLength(VaultLayout.TotalSize);
-            FillRandom(stream, VaultLayout.TotalSize);
+            var totalSize = vaultConfig.TotalSize;
+            stream.SetLength(totalSize);
+            FillRandom(stream, totalSize);
 
-            var vault = new Vault(fullPath, stream);
-            for (var i = 0; i < VaultLayout.BaseCount; i++)
+            var manifest = vaultConfig.ToManifest();
+            stream.Position = 0;
+            stream.Write(manifest, 0, manifest.Length);
+
+            var vault = new Vault(fullPath, stream, vaultConfig);
+            for (var i = 0; i < vaultConfig.BaseCount; i++)
             {
                 var activate = activatedPassword is not null && i == activatedBaseIndex;
                 vault.InitializeBase(i, activate ? activatedPassword : null);
@@ -62,14 +82,26 @@ public sealed class Vault : IDisposable
     {
         var fullPath = System.IO.Path.GetFullPath(path);
         var stream = new FileStream(fullPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        if (stream.Length < VaultLayout.TotalSize)
+        try
+        {
+            var manifest = new byte[VaultLayout.ManifestSize];
+            stream.Position = 0;
+            stream.ReadExactly(manifest);
+
+            var config = VaultConfig.Parse(manifest);
+            if (stream.Length < config.TotalSize)
+            {
+                throw new InvalidDataException(
+                    $"Vault is too small: expected at least {config.TotalSize} bytes, found {stream.Length}.");
+            }
+
+            return new Vault(fullPath, stream, config);
+        }
+        catch
         {
             stream.Dispose();
-            throw new InvalidDataException(
-                $"Vault is too small: expected at least {VaultLayout.TotalSize} bytes.");
+            throw;
         }
-
-        return new Vault(fullPath, stream);
     }
 
     /// <summary>
@@ -83,11 +115,11 @@ public sealed class Vault : IDisposable
         ValidateBaseIndex(baseIndex);
         ArgumentException.ThrowIfNullOrEmpty(password);
 
-        var random = new byte[VaultLayout.SlotRecordSize];
-        for (var slot = 0; slot < VaultLayout.SlotsPerBase; slot++)
+        var random = new byte[Config.SlotRecordSize];
+        for (var slot = 0; slot < Config.SlotsPerBase; slot++)
         {
             RandomNumberGenerator.Fill(random);
-            WriteAt(random, VaultLayout.SlotOffset(baseIndex, slot));
+            WriteAt(random, Config.SlotOffset(baseIndex, slot));
         }
 
         _stream.Flush(true);
@@ -106,10 +138,10 @@ public sealed class Vault : IDisposable
         ValidateBaseIndex(baseIndex);
         ValidateSlotIndex(slotIndex);
         ArgumentNullException.ThrowIfNull(plaintext);
-        if (plaintext.Length > VaultLayout.SlotBodySize)
+        if (plaintext.Length > Config.SlotBodySize)
         {
             throw new ArgumentException(
-                $"Payload is {plaintext.Length} bytes; maximum is {VaultLayout.SlotBodySize}.",
+                $"Payload is {plaintext.Length} bytes; maximum is {Config.SlotBodySize}.",
                 nameof(plaintext));
         }
 
@@ -121,7 +153,7 @@ public sealed class Vault : IDisposable
         }
 
         var meta = new byte[VaultLayout.SlotMetaSize];
-        var body = new byte[VaultLayout.SlotBodySize];
+        var body = new byte[Config.SlotBodySize];
         try
         {
             RandomNumberGenerator.Fill(meta);
@@ -139,7 +171,7 @@ public sealed class Vault : IDisposable
             plaintext.AsSpan().CopyTo(body);
 
             var bodyNonce = RandomNumberGenerator.GetBytes(VaultLayout.AesNonceSize);
-            var bodyCiphertext = new byte[VaultLayout.SlotBodySize];
+            var bodyCiphertext = new byte[Config.SlotBodySize];
             var bodyTag = new byte[VaultLayout.AesTagSize];
             VaultCrypto.Encrypt(slotKey, bodyNonce, body, bodyCiphertext, bodyTag);
 
@@ -152,7 +184,7 @@ public sealed class Vault : IDisposable
             bodyNonce.CopyTo(slotHeader.AsSpan(VaultLayout.S_BodyNonce));
             bodyTag.CopyTo(slotHeader.AsSpan(VaultLayout.S_BodyTag));
 
-            var slotOffset = VaultLayout.SlotOffset(baseIndex, slotIndex);
+            var slotOffset = Config.SlotOffset(baseIndex, slotIndex);
             // Body first, then header. For a previously unused slot, a crash
             // between the two writes leaves a random header that reads as empty.
             // Overwriting an existing slot is not crash-atomic yet; a journal is
@@ -228,10 +260,10 @@ public sealed class Vault : IDisposable
     }
 
     internal void ReadSlotHeader(int baseIndex, int slotIndex, Span<byte> buffer)
-        => ReadExactly(buffer, VaultLayout.SlotOffset(baseIndex, slotIndex));
+        => ReadExactly(buffer, Config.SlotOffset(baseIndex, slotIndex));
 
     internal void ReadSlotBody(int baseIndex, int slotIndex, Span<byte> buffer)
-        => ReadExactly(buffer, VaultLayout.SlotOffset(baseIndex, slotIndex) + VaultLayout.SlotHeaderSize);
+        => ReadExactly(buffer, Config.SlotOffset(baseIndex, slotIndex) + VaultLayout.SlotHeaderSize);
 
     private void InitializeBase(int baseIndex, string? password)
     {
@@ -282,8 +314,8 @@ public sealed class Vault : IDisposable
                 PrivateCiphertext = ciphertext,
                 PrivateTag = tag,
                 Flags = 0,
-                SlotCount = VaultLayout.SlotsPerBase,
-                SlotSize = VaultLayout.SlotBodySize,
+                SlotCount = Config.SlotsPerBase,
+                SlotSize = Config.SlotBodySize,
             };
 
             WriteBaseHeader(baseIndex, header);
@@ -298,7 +330,7 @@ public sealed class Vault : IDisposable
     private BaseHeader ReadBaseHeader(int baseIndex)
     {
         var buffer = new byte[VaultLayout.BaseHeaderSize];
-        ReadExactly(buffer, VaultLayout.BaseOffset(baseIndex));
+        ReadExactly(buffer, Config.BaseOffset(baseIndex));
 
         var publicKeyLength = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_PublicKeyLength));
         var privateKeyLength = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_PrivateLength));
@@ -315,7 +347,7 @@ public sealed class Vault : IDisposable
 
         var slotCount = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_SlotCount));
         var slotSize = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_SlotSize));
-        if (slotCount != VaultLayout.SlotsPerBase || slotSize != VaultLayout.SlotBodySize)
+        if (slotCount != Config.SlotsPerBase || slotSize != Config.SlotBodySize)
         {
             throw new InvalidDataException("Unsupported base layout.");
         }
@@ -384,7 +416,7 @@ public sealed class Vault : IDisposable
             buffer.AsSpan(VaultLayout.B_SlotSize),
             header.SlotSize);
 
-        WriteAt(buffer, VaultLayout.BaseOffset(baseIndex));
+        WriteAt(buffer, Config.BaseOffset(baseIndex));
     }
 
     private void ReadExactly(Span<byte> buffer, long offset)
@@ -424,17 +456,17 @@ public sealed class Vault : IDisposable
         }
     }
 
-    private static void ValidateBaseIndex(int baseIndex)
+    private void ValidateBaseIndex(int baseIndex)
     {
-        if (baseIndex < 0 || baseIndex >= VaultLayout.BaseCount)
+        if (baseIndex < 0 || baseIndex >= Config.BaseCount)
         {
             throw new ArgumentOutOfRangeException(nameof(baseIndex));
         }
     }
 
-    private static void ValidateSlotIndex(int slotIndex)
+    private void ValidateSlotIndex(int slotIndex)
     {
-        if (slotIndex < 0 || slotIndex >= VaultLayout.SlotsPerBase)
+        if (slotIndex < 0 || slotIndex >= Config.SlotsPerBase)
         {
             throw new ArgumentOutOfRangeException(nameof(slotIndex));
         }

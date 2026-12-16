@@ -77,6 +77,45 @@ public sealed class VaultTests : IDisposable
         Assert.Empty(session.ScanSlots());
     }
 
+    [Fact]
+    public void CustomLayout_RoundTripsAndPersists()
+    {
+        var config = new VaultConfig(BaseCount: 3, SlotsPerBase: 4, SlotBodySize: 32 * 1024);
+        var payload = new byte[config.SlotBodySize];
+        Random.Shared.NextBytes(payload);
+
+        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 2, config))
+        {
+            Assert.Equal(3, vault.Config.BaseCount);
+            Assert.Equal(4, vault.Config.SlotsPerBase);
+            Assert.Equal(32 * 1024, vault.Config.SlotBodySize);
+            vault.SaveSlot(2, 3, payload, SlotMediaType.Photo);
+        }
+
+        using (var vault = Vault.Open(_path))
+        {
+            Assert.Equal(config, vault.Config);
+            using var session = vault.UnlockBase(2, "pw");
+            var slots = session.ScanSlots();
+            Assert.Single(slots);
+            Assert.Equal(3, slots[0].Index);
+            Assert.Equal(SlotMediaType.Photo, slots[0].Type);
+            Assert.Equal(payload, session.ReadSlot(3));
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 16, 512 * 1024)]
+    [InlineData(8, 0, 512 * 1024)]
+    [InlineData(8, 16, 8 * 1024)]
+    [InlineData(32, 128, 8 * 1024 * 1024)]
+    public void InvalidLayout_IsRejected(int baseCount, int slotsPerBase, int slotBodySize)
+    {
+        var config = new VaultConfig(baseCount, slotsPerBase, slotBodySize);
+        Assert.Throws<ArgumentOutOfRangeException>(() => config.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() => Vault.Create(_path, "pw", 0, config));
+    }
+
     public void Dispose()
     {
         if (File.Exists(_path))

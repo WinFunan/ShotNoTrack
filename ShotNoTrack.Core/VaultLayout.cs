@@ -1,27 +1,45 @@
 namespace ShotNoTrack.Core;
 
 /// <summary>
-/// Fixed, pre-allocated container layout.
+/// Container layout constants. Per-vault values (base count, slots per base,
+/// slot body size) live in <see cref="VaultConfig"/> and in the 64-byte
+/// manifest at the start of the container.
 ///
-/// The whole container is filled with CSPRNG bytes at creation. A base is a
-/// logical region inside the container. Its header contains the base ML-KEM
-/// public key and an encrypted ML-KEM private key. Slots are fixed-size
-/// records; unused slots are left as random bytes, so there is no on-disk
-/// "used" bitmap.
+/// The remainder of the container is filled with CSPRNG bytes at creation.
+/// A base is a logical region inside the container. Its header contains the
+/// base ML-KEM public key and an encrypted ML-KEM private key. Slots are
+/// fixed-size records; unused slots are left as random bytes, so there is no
+/// on-disk "used" bitmap.
 /// </summary>
 public static class VaultLayout
 {
-    public const int BaseCount = 8;
-    public const int SlotsPerBase = 16;
-    public const int SlotBodySize = 512 * 1024;
+    public const int DefaultBaseCount = 8;
+    public const int DefaultSlotsPerBase = 16;
+    public const int DefaultSlotBodySize = 512 * 1024;
+
+    public const int MinBaseCount = 1;
+    public const int MaxBaseCount = 32;
+    public const int MinSlotsPerBase = 1;
+    public const int MaxSlotsPerBase = 128;
+    public const int MinSlotBodySize = 16 * 1024;
+    public const int MaxSlotBodySize = 8 * 1024 * 1024;
+    public const long MaxTotalSize = 512L * 1024 * 1024;
+
+    // v2 manifest at offset 0. The manifest is plaintext so the app can locate
+    // bases before any password is entered; this is a deliberate prototype
+    // trade-off (the layout is observable metadata).
+    public const int ManifestSize = 64;
+    public const int ManifestVersionOffset = 8;
+    public const int ManifestBaseCountOffset = 12;
+    public const int ManifestSlotsPerBaseOffset = 16;
+    public const int ManifestSlotBodySizeOffset = 20;
+    public const int ManifestVersion = 2;
+    public static ReadOnlySpan<byte> ManifestMagic => "SNTVAULT"u8;
 
     // ML-KEM-768: 1184-byte public key, 1088-byte ciphertext, 32-byte secret.
     // The base header leaves room for ML-KEM-1024 as well.
     public const int BaseHeaderSize = 8192;
     public const int SlotHeaderSize = 1280;
-    public const int SlotRecordSize = SlotHeaderSize + SlotBodySize;
-    public const int BaseStride = BaseHeaderSize + SlotsPerBase * SlotRecordSize;
-    public const long TotalSize = (long)BaseCount * BaseStride;
 
     // Base header offsets.
     public const int B_PublicKeyLength = 0;
@@ -55,9 +73,4 @@ public static class VaultLayout
     public const int DefaultArgonMemoryKib = 32 * 1024;
     public const int DefaultArgonIterations = 3;
     public const int DefaultArgonParallelism = 4;
-
-    public static long BaseOffset(int baseIndex) => (long)baseIndex * BaseStride;
-
-    public static long SlotOffset(int baseIndex, int slotIndex)
-        => BaseOffset(baseIndex) + BaseHeaderSize + (long)slotIndex * SlotRecordSize;
 }

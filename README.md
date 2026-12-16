@@ -16,7 +16,7 @@
 | Avalonia 12 | ✅ |
 | Android APK | ✅ GitHub Actions 构建 |
 | 单容器文件（随机预填充） | ✅ |
-| 8 个 base × 16 个 slot × 512 KiB | ✅ 约 64 MiB 容器 |
+| base 数量 / 每 base slot 数 / slot 容量可自定义（默认 8 × 16 × 512 KiB） | ✅ v2 布局清单 |
 | Argon2id 解锁 base 私钥 | ✅ |
 | ML-KEM-768 封装每个 slot 的 AES 密钥 | ✅ 托管 BouncyCastle 2.7.0 |
 | AES-256-GCM 加密 slot 头与 body | ✅ |
@@ -37,7 +37,8 @@
 
 ```
 ShotNoTrack.Core/          核心容器、加密、会话
-  VaultLayout.cs           固定布局与偏移量
+  VaultLayout.cs           容器常量与默认布局
+  VaultConfig.cs           每 vault 布局清单（base / slot / 容量）
   VaultCrypto.cs           Argon2id + AES-GCM
   MlKem.cs                 BouncyCastle ML-KEM-768
   Vault.cs                 容器创建 / 激活 / 写入 / 解锁
@@ -84,6 +85,29 @@ artifact 中下载 APK。
 整个 vault 是一个**预分配、随机填充**的单文件。每个 base 是文件中的一个逻辑区域，
 每个 slot 是固定大小的记录。未使用的 slot 保持随机字节，没有“已用/未用”标记。
 
+文件开头有一个 64 字节的 **v2 布局清单**（明文）：
+
+```
+[0..8)   magic "SNTVAULT"
+[8..12)  version = 2
+[12..16) baseCount        (1..32)
+[16..20) slotsPerBase     (1..128)
+[20..24) slotBodySize     (16 KiB..8 MiB)
+[24..64) random padding
+```
+
+清单用于在输入密码前定位 base；这是原型阶段的折中，布局本身是可观测元数据。
+总容器大小上限为 512 MiB。界面里可设置 base 数量、每 base 的 slot 数以及 slot 容量；
+已有 vault 打开后以自身清单为准。**v1（无清单）旧 vault 不再兼容。**
+
+### 布局示例
+
+```
+Vault = [Manifest 64 B][Base 00][Base 01]...[Base N-1]
+Base  = [BaseHeader 8 KiB][Slot 0][Slot 1]...[Slot M-1]
+Slot  = [SlotHeader 1280 B][SlotBody: slotBodySize]
+```
+
 ### 密钥层级
 
 ```
@@ -116,7 +140,7 @@ artifact 中下载 APK。
 [1148..1160) body nonce
 [1160..1176) body tag
 [1176..1280) random padding
-[1280..)     AES-GCM(body), 固定 512 KiB
+[1280..)     AES-GCM(body), 固定为 slot 容量（可配置）
 ```
 
 未使用 slot 的整个记录是随机字节。对于没有 base 私钥的观察者，
@@ -157,6 +181,9 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
    参数暴力尝试和用户遗忘风险。需要额外因子时，用独立 keyfile/pepper。
 8. **应用层威胁模型。** 它主要对抗“拿到设备但没有密码/只能看文件”的对手；
    不承诺对抗能镜像存储、录屏、键盘记录或强制交出所有密码的对手。
+9. **布局清单是明文元数据。** v2 文件开头的 base 数量、slot 数、slot 容量可被读取；
+   这是为了让自定义布局在输入密码前可定位。后续可考虑更隐蔽的布局编码。
+10. **v1 vault 不兼容。** 之前的固定布局文件没有 v2 清单，当前版本无法打开。
 
 ---
 
@@ -164,6 +191,7 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 
 - [x] 全托管 ML-KEM-768（BouncyCastle）替换 RSA
 - [x] Android 相机采集：CameraX → 内存 → 立即加密 → 擦除
+- [x] base 数量 / 每 base slot 数 / slot 容量可自定义（v2 清单）
 - [ ] 视频采集与多 slot 分片
 - [ ] 图片/视频分片到多个 slot，加密索引
 - [ ] 单容器内的日志结构随机放置 + 加密索引，降低块级定位
@@ -171,6 +199,24 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 - [ ] 屏幕遮罩、后台切换清屏、禁截图（已加 `FLAG_SECURE`）
 - [ ] 安全内存：pinned buffer、`ZeroMemory`、避免 `string` 保存密码
 - [ ] 集成测试与模糊测试
+
+### 悬浮窗拍摄（前台服务）
+
+- [ ] 使用 `foregroundServiceType="camera"` 的前台服务承载 CameraX，悬浮窗显示预览/快门
+- [ ] 权限与合规：`FOREGROUND_SERVICE_CAMERA`、`POST_NOTIFICATIONS`、`SYSTEM_ALERT_WINDOW`；仅从可见 Activity 启动
+- [ ] Activity 结束后由 Service 继续持有相机与 vault；停止/关闭时移除悬浮窗与通知
+- [ ] 验证 Android 15/16 的后台启动限制、FGS 通知、相机绿点/Privacy Dashboard、OEM 后台策略
+- [ ] 定位为“不离开当前 App 的快捷拍摄”；不承诺绕过屏幕时间或隐藏相机使用痕迹
+
+### 隐写 / 隐藏卷（VeraCrypt 风格）
+
+- [ ] 每个 base 固定保留 32 MiB 默认随机填充区作为隐藏卷（使用与否在字节层不可区分）
+- [ ] 隐藏区使用随机 256-bit `K_region` 加密；`K_region` 不写入 base，也不从 base 密码派生
+- [ ] 用户另持独立 `K_stego`（口令或独立密钥）；由 `HKDF(K_stego, imageId)` 派生采样/置换位置
+- [ ] 将 `K_region` 以低嵌入率隐写进真实图片（JPEG DCT / 无损 PNG；MAC + ECC；避免重压缩）
+- [ ] 图片存放策略（诱饵 base / 系统相册）与备份；可选 Shamir 分片到多张图片
+- [ ] 隐藏卷 header/body 格式、挂载流程与“保留区永不参与 slot 分配”的约束
+- [ ] 评估块级前后镜像、ctime、重压缩/丢失、胁迫场景；不把隐写当作核心推诿边界
 
 ---
 

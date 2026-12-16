@@ -33,6 +33,15 @@ public partial class MainViewModel : ViewModelBase
     private string _slotIndexText = "0";
 
     [ObservableProperty]
+    private string _baseCountText = VaultLayout.DefaultBaseCount.ToString();
+
+    [ObservableProperty]
+    private string _slotsPerBaseText = VaultLayout.DefaultSlotsPerBase.ToString();
+
+    [ObservableProperty]
+    private string _slotSizeKibText = (VaultLayout.DefaultSlotBodySize / 1024).ToString();
+
+    [ObservableProperty]
     private string _payload = "Hello from Shot No Track";
 
     [ObservableProperty]
@@ -53,12 +62,58 @@ public partial class MainViewModel : ViewModelBase
             Status = $"Vault path unavailable: {ex.Message}";
         }
 
-        for (var i = 0; i < VaultLayout.BaseCount; i++)
+        RebuildBases(VaultLayout.DefaultBaseCount);
+        TryOpenExisting();
+    }
+
+    private void RebuildBases(int count)
+    {
+        Bases.Clear();
+        for (var i = 0; i < count; i++)
         {
             Bases.Add($"Base {i:00}");
         }
 
-        TryOpenExisting();
+        SelectedBaseIndex = 0;
+    }
+
+    private void ApplyVaultConfig(VaultConfig config)
+    {
+        BaseCountText = config.BaseCount.ToString();
+        SlotsPerBaseText = config.SlotsPerBase.ToString();
+        SlotSizeKibText = (config.SlotBodySize / 1024).ToString();
+        RebuildBases(config.BaseCount);
+        Slots.Clear();
+        Details = string.Empty;
+    }
+
+    private bool TryReadConfigFromText(out VaultConfig config)
+    {
+        config = VaultConfig.Default;
+        if (!int.TryParse(BaseCountText, out var baseCount) ||
+            !int.TryParse(SlotsPerBaseText, out var slotsPerBase) ||
+            !int.TryParse(SlotSizeKibText, out var slotSizeKib) ||
+            slotSizeKib <= 0)
+        {
+            Status = "Base count, slots per base and slot size must be integers.";
+            return false;
+        }
+
+        try
+        {
+            var parsed = new VaultConfig(
+                baseCount,
+                slotsPerBase,
+                checked(slotSizeKib * 1024));
+            parsed.Validate();
+            config = parsed;
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentOutOfRangeException or OverflowException)
+        {
+            Status = $"Invalid vault layout: {ex.Message}";
+            return false;
+        }
     }
 
     private void TryOpenExisting()
@@ -77,7 +132,11 @@ public partial class MainViewModel : ViewModelBase
         try
         {
             _vault = Vault.Open(VaultPath);
-            Status = "Existing vault opened. Select a base and enter its password.";
+            ApplyVaultConfig(_vault.Config);
+            Status =
+                $"Existing vault opened: {_vault.Config.BaseCount} bases x " +
+                $"{_vault.Config.SlotsPerBase} slots x {_vault.Config.SlotBodySize / 1024} KiB. " +
+                "Select a base and enter its password.";
         }
         catch (Exception ex)
         {
@@ -99,6 +158,11 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
+        if (!TryReadConfigFromText(out var config))
+        {
+            return;
+        }
+
         IsBusy = true;
         try
         {
@@ -111,12 +175,12 @@ public partial class MainViewModel : ViewModelBase
                 _vault = null;
 
                 var password = Password;
-                _vault = await Task.Run(() => Vault.Create(VaultPath, password, 0));
-                Slots.Clear();
-                Details = string.Empty;
+                var vault = await Task.Run(() => Vault.Create(VaultPath, password, 0, config));
+                _vault = vault;
+                ApplyVaultConfig(vault.Config);
                 Status =
-                    $"Created {VaultLayout.BaseCount} bases x {VaultLayout.SlotsPerBase} slots x " +
-                    $"{VaultLayout.SlotBodySize / 1024} KiB. Base 00 is activated with your password; " +
+                    $"Created {vault.Config.BaseCount} bases x {vault.Config.SlotsPerBase} slots x " +
+                    $"{vault.Config.SlotBodySize / 1024} KiB. Base 00 is activated with your password; " +
                     "the other bases use discarded keys.";
             }
             finally
@@ -251,7 +315,8 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private async Task WriteSlotAsync()
     {
-        if (IsBusy || _vault is null)
+        var vault = _vault;
+        if (IsBusy || vault is null)
         {
             Status = "Create or open a vault first.";
             return;
@@ -259,16 +324,16 @@ public partial class MainViewModel : ViewModelBase
 
         if (!int.TryParse(SlotIndexText, out var slotIndex) ||
             slotIndex < 0 ||
-            slotIndex >= VaultLayout.SlotsPerBase)
+            slotIndex >= vault.Config.SlotsPerBase)
         {
-            Status = $"Slot index must be between 0 and {VaultLayout.SlotsPerBase - 1}.";
+            Status = $"Slot index must be between 0 and {vault.Config.SlotsPerBase - 1}.";
             return;
         }
 
         var bytes = Encoding.UTF8.GetBytes(Payload);
-        if (bytes.Length > VaultLayout.SlotBodySize)
+        if (bytes.Length > vault.Config.SlotBodySize)
         {
-            Status = $"Payload is too large ({bytes.Length} bytes).";
+            Status = $"Payload is too large ({bytes.Length} bytes); this vault's slot capacity is {vault.Config.SlotBodySize} bytes.";
             return;
         }
 
@@ -279,7 +344,7 @@ public partial class MainViewModel : ViewModelBase
             try
             {
                 var baseIndex = SelectedBaseIndex;
-                await Task.Run(() => _vault.SaveSlot(baseIndex, slotIndex, bytes, SlotMediaType.Text));
+                await Task.Run(() => vault.SaveSlot(baseIndex, slotIndex, bytes, SlotMediaType.Text));
                 Status =
                     $"Wrote {bytes.Length} bytes to base {baseIndex:00}, slot {slotIndex:00}, " +
                     "without a password. If this base was never activated, the data is now " +
@@ -303,7 +368,8 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private async Task CapturePhotoAsync()
     {
-        if (IsBusy || _vault is null)
+        var vault = _vault;
+        if (IsBusy || vault is null)
         {
             Status = "Create or open a vault first.";
             return;
@@ -317,9 +383,9 @@ public partial class MainViewModel : ViewModelBase
 
         if (!int.TryParse(SlotIndexText, out var slotIndex) ||
             slotIndex < 0 ||
-            slotIndex >= VaultLayout.SlotsPerBase)
+            slotIndex >= vault.Config.SlotsPerBase)
         {
-            Status = $"Slot index must be between 0 and {VaultLayout.SlotsPerBase - 1}.";
+            Status = $"Slot index must be between 0 and {vault.Config.SlotsPerBase - 1}.";
             return;
         }
 
@@ -334,7 +400,12 @@ public partial class MainViewModel : ViewModelBase
                 return;
             }
 
-            var vault = _vault!;
+            if (photo.Length > vault.Config.SlotBodySize)
+            {
+                Status = $"Photo is {photo.Length} bytes; this vault's slot capacity is {vault.Config.SlotBodySize} bytes.";
+                return;
+            }
+
             var baseIndex = SelectedBaseIndex;
             await _gate.WaitAsync();
             try
@@ -368,7 +439,9 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private async Task ReadSlotAsync()
     {
-        if (IsBusy || _session is null)
+        var vault = _vault;
+        var session = _session;
+        if (IsBusy || vault is null || session is null)
         {
             Status = "Unlock the selected base first.";
             return;
@@ -376,9 +449,9 @@ public partial class MainViewModel : ViewModelBase
 
         if (!int.TryParse(SlotIndexText, out var slotIndex) ||
             slotIndex < 0 ||
-            slotIndex >= VaultLayout.SlotsPerBase)
+            slotIndex >= vault.Config.SlotsPerBase)
         {
-            Status = $"Slot index must be between 0 and {VaultLayout.SlotsPerBase - 1}.";
+            Status = $"Slot index must be between 0 and {vault.Config.SlotsPerBase - 1}.";
             return;
         }
 
@@ -388,7 +461,7 @@ public partial class MainViewModel : ViewModelBase
             await _gate.WaitAsync();
             try
             {
-                var bytes = await Task.Run(() => _session.ReadSlot(slotIndex));
+                var bytes = await Task.Run(() => session.ReadSlot(slotIndex));
                 Details = Encoding.UTF8.GetString(bytes);
                 Status = $"Read {bytes.Length} bytes from slot {slotIndex:00}.";
             }
