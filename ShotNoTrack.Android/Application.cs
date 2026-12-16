@@ -2,6 +2,7 @@
 using Android.Runtime;
 using Avalonia;
 using Avalonia.Android;
+using Avalonia.Media;
 
 namespace ShotNoTrack.Android
 {
@@ -14,8 +15,16 @@ namespace ShotNoTrack.Android
 
         protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
         {
+            // Avalonia 12 can crash on Android before the first view is shown
+            // if the compositor's diagnostic text renderer falls back to the
+            // unresolved "$Default" family. Point the default at Inter, which
+            // WithInterFont registers as "fonts:Inter".
             return base.CustomizeAppBuilder(builder)
-            .WithInterFont();
+                .WithInterFont()
+                .With(new FontManagerOptions
+                {
+                    DefaultFamilyName = "fonts:Inter#Inter",
+                });
         }
     }
 }

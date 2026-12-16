@@ -15,7 +15,7 @@ public partial class MainViewModel : ViewModelBase
     private VaultSession? _session;
     private bool _disposed;
 
-    public string VaultPath { get; } = VaultPaths.DefaultVaultPath;
+    public string VaultPath { get; }
 
     public ObservableCollection<string> Bases { get; } = new();
     public ObservableCollection<string> Slots { get; } = new();
@@ -43,6 +43,16 @@ public partial class MainViewModel : ViewModelBase
 
     public MainViewModel()
     {
+        try
+        {
+            VaultPath = VaultPaths.DefaultVaultPath;
+        }
+        catch (Exception ex)
+        {
+            VaultPath = string.Empty;
+            Status = $"Vault path unavailable: {ex.Message}";
+        }
+
         for (var i = 0; i < VaultLayout.BaseCount; i++)
         {
             Bases.Add($"Base {i:00}");
@@ -53,6 +63,11 @@ public partial class MainViewModel : ViewModelBase
 
     private void TryOpenExisting()
     {
+        if (string.IsNullOrEmpty(VaultPath))
+        {
+            return;
+        }
+
         if (!File.Exists(VaultPath))
         {
             Status = "No vault yet. Create one to begin.";

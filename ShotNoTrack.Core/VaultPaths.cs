@@ -12,6 +12,16 @@ public static class VaultPaths
                 root = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
             }
 
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                root = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            }
+
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                root = Path.GetTempPath();
+            }
+
             var dir = Path.Combine(root, "ShotNoTrack");
             Directory.CreateDirectory(dir);
             return Path.Combine(dir, "vault.snt");
