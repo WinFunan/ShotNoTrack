@@ -176,4 +176,8 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 
 ## 许可
 
-尚未添加许可证。默认保留所有权利。
+本项目原创部分采用 **WinFunan Partial Licence v1.0**，全文见 [LICENSE](LICENSE)。
+
+- 这不是 OSI 批准的开源许可证；商业性使用、修改以及修改版本的分发需要事先取得书面明确许可。
+- 许可证正文为中文。
+- 第三方组件不适用本许可证，仍受其各自许可证约束；详见 [NOTICE](NOTICE)。

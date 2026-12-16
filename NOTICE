@@ -1,0 +1,41 @@
+Shot No Track
+Copyright (c) 2026 WinFunan and contributors.
+
+Scope
+-----
+Unless otherwise stated in this repository, the original source code,
+documentation, assets and the Android package (APK) produced from this
+repository are licensed under the WinFunan Partial Licence v1.0.
+See the LICENSE file for the full text.
+
+This is not an OSI-approved open-source licence. It restricts commercial
+use and restricts modification and distribution of modified versions
+without prior written explicit permission.
+
+Third-party components
+----------------------
+This project depends on third-party components that remain under their
+own licences. The WinFunan Partial Licence does not change, replace or
+relicense those components. If this licence conflicts with the licence
+of a third-party component, that component's licence governs for that
+component.
+
+Direct dependencies (see NuGet package metadata and upstream projects for
+the exact terms and full licence texts):
+
+- Avalonia UI, Avalonia.Android, Avalonia.Themes.Fluent2,
+  Avalonia.Fonts.Inter - MIT
+- Inter font (bundled via Avalonia.Fonts.Inter) - SIL Open Font License 1.1
+- SkiaSharp, HarfBuzzSharp (via Avalonia) - MIT
+- BouncyCastle.Cryptography - MIT
+- Konscious.Security.Cryptography.Argon2 - MIT
+- CommunityToolkit.Mvvm - MIT
+- Xamarin.AndroidX.* and Xamarin.Google.* binding packages - MIT
+  (the upstream AndroidX and Guava libraries are Apache-2.0)
+- Xamarin.AndroidX.Camera.* binding packages - MIT
+  (the upstream AndroidX Camera libraries are Apache-2.0)
+- xUnit and xunit.runner.visualstudio - Apache-2.0
+- Microsoft.NET.Test.Sdk and coverlet.collector - MIT
+- .NET runtime - MIT
+
+The list above is provided for convenience and is not exhaustive.
