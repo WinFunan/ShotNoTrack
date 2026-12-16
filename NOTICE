@@ -1,11 +1,17 @@
 Shot No Track
-Copyright (c) 2026 WinFunan and contributors.
+Copyright (c) 2026 WinFunan.
+
+Project home / licensing contact:
+https://github.com/WinFunan/ShotNoTrack
 
 Scope
 -----
+This NOTICE and the README form the "specific description" for the purpose
+of the licence.
+
 Unless otherwise stated in this repository, the original source code,
 documentation, assets and the Android package (APK) produced from this
-repository are licensed under the WinFunan Partial Licence v1.0.
+repository are licensed under the WinFunan Partial Licence v1.1.
 See the LICENSE file for the full text.
 
 This is not an OSI-approved open-source licence. It restricts commercial
@@ -18,7 +24,8 @@ This project depends on third-party components that remain under their
 own licences. The WinFunan Partial Licence does not change, replace or
 relicense those components. If this licence conflicts with the licence
 of a third-party component, that component's licence governs for that
-component.
+component. Third-party components are not part of the "Licensed Subject
+Matter" under the WinFunan Partial Licence.
 
 Direct dependencies (see NuGet package metadata and upstream projects for
 the exact terms and full licence texts):
