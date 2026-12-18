@@ -158,12 +158,12 @@ public class MainActivity : AvaloniaMainActivity
                 return;
             }
 
-            if (!AppPreferences.CoverTrafficOnScreenOff)
+            if (!AppPreferences.CoverTrafficOnScreenOff && !AppPreferences.FlipMtimeOnScreenOff)
             {
                 return;
             }
 
-            var handler = PlatformServices.CoverTrafficHandler;
+            var handler = PlatformServices.ScreenOffMaintenanceHandler;
             if (handler is null)
             {
                 return;
@@ -177,7 +177,7 @@ public class MainActivity : AvaloniaMainActivity
                 }
                 catch
                 {
-                    // Cover traffic is best-effort on screen-off.
+                    // Screen-off maintenance is best-effort.
                 }
             });
         }

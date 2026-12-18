@@ -21,7 +21,7 @@ public sealed class Vault : IDisposable
 
     public string Path { get; }
 
-    public VaultConfig Config { get; }
+    public VaultConfig Config { get; private set; }
 
     private Vault(string path, FileStream stream, VaultConfig config)
     {
@@ -122,7 +122,7 @@ public sealed class Vault : IDisposable
             var vault = new Vault(fullPath, stream, config);
             if (vault.RecoverJournal())
             {
-                vault.ApplyMtimeObfuscationIfEnabled();
+                vault.ApplyMtimeObfuscation();
             }
 
             return vault;
@@ -571,6 +571,7 @@ public sealed class Vault : IDisposable
         {
             JournalTransactionType.SlotWrite => Config.SlotRecordSize,
             JournalTransactionType.BaseActivation => VaultLayout.BaseHeaderSize,
+            JournalTransactionType.ManifestFlags => sizeof(uint),
             _ => -1,
         };
         if (payloadLength != expectedLength)
@@ -600,7 +601,7 @@ public sealed class Vault : IDisposable
                 ValidateBaseIndex(baseIndex);
                 ValidateSlotIndex(slotIndex);
             }
-            else
+            else if (type == JournalTransactionType.BaseActivation)
             {
                 ValidateBaseIndex(baseIndex);
             }
@@ -661,6 +662,22 @@ public sealed class Vault : IDisposable
         ApplyMtimeObfuscationIfEnabled();
     }
 
+    /// <summary>
+    /// Flips bit 0 (AutoMtimeObfuscation) in the manifest flags via the journal,
+    /// updates the in-memory config, and randomizes the file mtime. Used for
+    /// screen-off mtime masking; the commit is crash-safe like slot writes.
+    /// </summary>
+    public void FlipMtimeObfuscationFlag()
+    {
+        ThrowIfDisposed();
+
+        var newFlags = Config.Flags ^ VaultFlags.AutoMtimeObfuscation;
+        Span<byte> payload = stackalloc byte[sizeof(uint)];
+        BinaryPrimitives.WriteUInt32LittleEndian(payload, (uint)newFlags);
+        CommitJournalTransaction(JournalTransactionType.ManifestFlags, -1, -1, payload);
+        ApplyMtimeObfuscation();
+    }
+
     private void ApplyMtimeObfuscationIfEnabled()
     {
         if (!Config.AutoMtimeObfuscation)
@@ -668,6 +685,11 @@ public sealed class Vault : IDisposable
             return;
         }
 
+        ApplyMtimeObfuscation();
+    }
+
+    private void ApplyMtimeObfuscation()
+    {
         var daysBack = RandomNumberGenerator.GetInt32(2, 366);
         var extraSeconds = RandomNumberGenerator.GetInt32(0, 86400);
         var obscured = DateTime.UtcNow - TimeSpan.FromDays(daysBack) - TimeSpan.FromSeconds(extraSeconds);
@@ -719,6 +741,25 @@ public sealed class Vault : IDisposable
                 _stream.Flush(true);
                 FaultHook?.Invoke("BeforeBaseWipe");
                 WipeBaseSlots(baseIndex);
+                break;
+            }
+
+            case JournalTransactionType.ManifestFlags:
+            {
+                if (payload.Length != sizeof(uint))
+                {
+                    throw new InvalidDataException("Unexpected manifest flags payload size.");
+                }
+
+                var newFlags = (VaultFlags)BinaryPrimitives.ReadUInt32LittleEndian(payload);
+                if ((newFlags & ~VaultFlags.AutoMtimeObfuscation) != 0)
+                {
+                    throw new InvalidDataException("Unknown vault flags in journal.");
+                }
+
+                WriteAt(payload, VaultLayout.ManifestFlagsOffset);
+                _stream.Flush(true);
+                Config = Config with { Flags = newFlags };
                 break;
             }
 

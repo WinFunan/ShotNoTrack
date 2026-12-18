@@ -30,7 +30,7 @@
 | Android APK | ✅ GitHub Actions 构建 |
 | 单容器文件（随机预填充） | ✅ |
 | base 数量 / 每 base slot 数 / slot 容量可自定义（界面默认随机：8–20 个 base、每 base 16 个 slot、slot 512 KiB–4 MiB） | ✅ v3 清单 + WAL + mtime 混淆（bit 0 默认开启） |
-| OOBE 与封面流量 | ✅ 必须勾选隐私政策才能进入；息屏自动封面流量默认启用 |
+| OOBE 与息屏维护 | ✅ 必须勾选隐私政策才能进入；息屏自动封面流量、息屏反转 mtime 混淆位均在 OOBE 询问并默认启用 |
 | 创建前空间确认 | ✅ 弹窗提示预计占用空间 |
 | Argon2id 解锁 base 私钥 | ✅ |
 | ML-KEM-768 封装每个 slot 的 AES 密钥 | ✅ 托管 BouncyCastle 2.7.0 |
@@ -157,10 +157,13 @@ base64 -w0 shotnotrack-release.jks > shotnotrack-release.b64
 每个 slot 容量 512 KiB–4 MiB），并在创建前弹窗提示预计占用空间。
 **旧开发版 vault（包括无 flags 字段的旧 v3 清单）不再兼容。**
 
-`flags` 的第 0 位启用**自动 mtime 混淆**（`VaultFlags.AutoMtimeObfuscation`），
+`flags` 的第 0 位是 **mtime 混淆位**（`VaultFlags.AutoMtimeObfuscation`），
 新建 Vault 默认置位。启用后，每次 Slot 写入、Base 激活、WAL 恢复以及息屏封面流量后，
 应用会通过打开的文件句柄把文件 mtime 随机设置为过去 2–365 天内的某个时间（best-effort），
 以降低写入时间痕迹。旧 Vault 若该位为 0 则保持不混淆。
+如果启用“在息屏时反转 mtime 混淆位”（OOBE 默认询问并默认选中），应用运行期间
+（包括后台）检测到息屏时会通过 WAL 事务翻转清单中的该位（1↔0），再随机化 mtime；
+因此该位本身也作为息屏时的 cover write 标记。
 
 #### 布局示例
 
@@ -388,7 +391,7 @@ installable Android Debug APKs with GitHub Actions.
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |
 | Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v3 manifest + WAL + mtime obfuscation (bit 0 enabled by default) |
-| OOBE & cover traffic | ✅ Privacy policy checkbox required before continuing; automatic cover traffic on screen-off enabled by default |
+| OOBE & screen-off maintenance | ✅ Privacy policy checkbox required before continuing; automatic cover traffic and screen-off mtime-bit flip are both asked in OOBE and enabled by default |
 | New-vault confirmation | ✅ Shows estimated disk usage before creation |
 | Argon2id unlocks the base private key | ✅ |
 | ML-KEM-768 encapsulates each slot's AES key | ✅ Managed BouncyCastle 2.7.0 |
@@ -528,12 +531,16 @@ slot) and shows a confirmation dialog with the estimated disk usage before creat
 **Old development vaults (including older v3 manifests without the flags field)
 are no longer compatible.**
 
-Bit 0 of `flags` enables **automatic mtime obfuscation**
+Bit 0 of `flags` is the **mtime obfuscation bit**
 (`VaultFlags.AutoMtimeObfuscation`) and is set by default on new vaults. When
 enabled, after every slot write, base activation, WAL recovery, and screen-off
 cover traffic the app sets the file mtime (best-effort via the open file handle)
 to a random time 2–365 days in the past to reduce write-time traces. Older
 vaults with this bit cleared keep their mtime untouched.
+If "flip the mtime obfuscation bit when the screen turns off" is enabled (asked
+in OOBE and selected by default), screen-off while the app runs (including in
+the background) flips this manifest bit (1↔0) through a WAL transaction and then
+re-randomizes mtime; the bit itself thus also acts as a screen-off cover write.
 
 #### Layout example
 

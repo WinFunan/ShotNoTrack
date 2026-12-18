@@ -100,4 +100,5 @@ public enum JournalTransactionType : uint
 {
     SlotWrite = 1,
     BaseActivation = 2,
+    ManifestFlags = 3,
 }

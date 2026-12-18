@@ -27,7 +27,7 @@ installable Android Debug APKs with GitHub Actions.
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |
 | Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v3 manifest + WAL + mtime obfuscation (bit 0 enabled by default) |
-| OOBE & cover traffic | ✅ Privacy policy checkbox required before continuing; automatic cover traffic on screen-off enabled by default |
+| OOBE & screen-off maintenance | ✅ Privacy policy checkbox required before continuing; automatic cover traffic and screen-off mtime-bit flip are both asked in OOBE and enabled by default |
 | New-vault confirmation | ✅ Shows estimated disk usage before creation |
 | Argon2id unlocks the base private key | ✅ |
 | ML-KEM-768 encapsulates each slot's AES key | ✅ Managed BouncyCastle 2.7.0 |
@@ -167,12 +167,16 @@ slot) and shows a confirmation dialog with the estimated disk usage before creat
 **Old development vaults (including older v3 manifests without the flags field)
 are no longer compatible.**
 
-Bit 0 of `flags` enables **automatic mtime obfuscation**
+Bit 0 of `flags` is the **mtime obfuscation bit**
 (`VaultFlags.AutoMtimeObfuscation`) and is set by default on new vaults. When
 enabled, after every slot write, base activation, WAL recovery, and screen-off
 cover traffic the app sets the file mtime (best-effort via the open file handle)
 to a random time 2–365 days in the past to reduce write-time traces. Older
 vaults with this bit cleared keep their mtime untouched.
+If "flip the mtime obfuscation bit when the screen turns off" is enabled (asked
+in OOBE and selected by default), screen-off while the app runs (including in
+the background) flips this manifest bit (1↔0) through a WAL transaction and then
+re-randomizes mtime; the bit itself thus also acts as a screen-off cover write.
 
 ### Layout example
 

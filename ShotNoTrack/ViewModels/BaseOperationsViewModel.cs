@@ -20,7 +20,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
     private byte[]? _loadedSlotBytes;
     private SlotMediaType _loadedSlotType;
     private int _loadedSlotIndex = -1;
-    private Func<Task>? _coverTrafficHandler;
+    private Func<Task>? _screenOffMaintenanceHandler;
 
     public Localization L => Localization.Current;
 
@@ -69,8 +69,8 @@ public partial class BaseOperationsViewModel : ViewModelBase
         _context = context;
         _closeAction = closeAction;
         Localization.Current.PropertyChanged += OnLocalizationChanged;
-        _coverTrafficHandler = ApplyCoverTrafficAsync;
-        PlatformServices.CoverTrafficHandler = _coverTrafficHandler;
+        _screenOffMaintenanceHandler = ApplyScreenOffMaintenanceAsync;
+        PlatformServices.ScreenOffMaintenanceHandler = _screenOffMaintenanceHandler;
 
         if (context is null)
         {
@@ -438,10 +438,11 @@ public partial class BaseOperationsViewModel : ViewModelBase
         _loadedSlotIndex = -1;
     }
 
-    public async Task ApplyCoverTrafficAsync()
+    public async Task ApplyScreenOffMaintenanceAsync()
     {
         var context = _context;
-        if (_disposed || context is null || !AppPreferences.CoverTrafficOnScreenOff)
+        if (_disposed || context is null ||
+            (!AppPreferences.CoverTrafficOnScreenOff && !AppPreferences.FlipMtimeOnScreenOff))
         {
             return;
         }
@@ -456,7 +457,25 @@ public partial class BaseOperationsViewModel : ViewModelBase
                     return;
                 }
 
-                await Task.Run(context.Vault.ApplyCoverTraffic);
+                var coverTraffic = AppPreferences.CoverTrafficOnScreenOff;
+                var flipMtime = AppPreferences.FlipMtimeOnScreenOff;
+                if (!coverTraffic && !flipMtime)
+                {
+                    return;
+                }
+
+                await Task.Run(() =>
+                {
+                    if (coverTraffic)
+                    {
+                        context.Vault.ApplyCoverTraffic();
+                    }
+
+                    if (flipMtime)
+                    {
+                        context.Vault.FlipMtimeObfuscationFlag();
+                    }
+                });
             }
             finally
             {
@@ -465,7 +484,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
         }
         catch
         {
-            // Cover traffic is best-effort on screen-off and must never crash the app.
+            // Screen-off maintenance is best-effort and must never crash the app.
         }
     }
 
@@ -508,9 +527,9 @@ public partial class BaseOperationsViewModel : ViewModelBase
         ClearLoadedSlot();
         _disposed = true;
         Localization.Current.PropertyChanged -= OnLocalizationChanged;
-        if (ReferenceEquals(PlatformServices.CoverTrafficHandler, _coverTrafficHandler))
+        if (ReferenceEquals(PlatformServices.ScreenOffMaintenanceHandler, _screenOffMaintenanceHandler))
         {
-            PlatformServices.CoverTrafficHandler = null;
+            PlatformServices.ScreenOffMaintenanceHandler = null;
         }
 
         _context?.Dispose();

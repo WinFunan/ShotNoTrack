@@ -18,10 +18,27 @@ public static class AppPreferences
     private const string StartupFileName = "startup.txt";
     private const string SecureKeyboardFileName = "secure_keyboard.txt";
     private const string CoverTrafficFileName = "cover_traffic.txt";
+    private const string FlipMtimeFileName = "mtime_flip.txt";
 
     private static StartupScreenKind? _startupScreen;
     private static bool? _secureKeyboardEnabled;
     private static bool? _coverTrafficOnScreenOff;
+    private static bool? _flipMtimeOnScreenOff;
+
+    public static bool FlipMtimeOnScreenOff
+    {
+        get => _flipMtimeOnScreenOff ??= TryLoadBool(FlipMtimeFileName) ?? true;
+        set
+        {
+            if (_flipMtimeOnScreenOff == value)
+            {
+                return;
+            }
+
+            _flipMtimeOnScreenOff = value;
+            TrySaveBool(FlipMtimeFileName, value);
+        }
+    }
 
     public static bool CoverTrafficOnScreenOff
     {

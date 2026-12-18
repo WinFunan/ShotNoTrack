@@ -40,6 +40,7 @@ public static class PlatformServices
     /// <summary>
     /// Registered by the active vault view model; invoked in the background
     /// when the screen turns off (unless Danger Mode exits the app first).
+    /// Applies cover traffic and/or flips the mtime obfuscation bit.
     /// </summary>
-    public static Func<Task>? CoverTrafficHandler { get; set; }
+    public static Func<Task>? ScreenOffMaintenanceHandler { get; set; }
 }

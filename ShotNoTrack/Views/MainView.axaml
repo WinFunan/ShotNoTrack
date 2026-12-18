@@ -172,6 +172,13 @@
                                Foreground="#B0B0B0"
                                FontSize="12"
                                TextWrapping="Wrap" />
+                    <CheckBox Content="{Binding L.MtimeFlipLabel}"
+                              IsChecked="{Binding FlipMtimeOnScreenOff, Mode=TwoWay}"
+                              Foreground="White" />
+                    <TextBlock Text="{Binding L.MtimeFlipHint}"
+                               Foreground="#B0B0B0"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
                     <Button Content="{Binding L.OobeStartButton}"
                             Command="{Binding CompleteOobeCommand}"
                             IsEnabled="{Binding IsPrivacyPolicyAccepted}"
@@ -294,6 +301,14 @@
                                   Foreground="White"
                                   Margin="0,8,0,0" />
                         <TextBlock Text="{Binding L.CoverTrafficHint}"
+                                   Foreground="#B0B0B0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <CheckBox Content="{Binding L.MtimeFlipLabel}"
+                                  IsChecked="{Binding FlipMtimeOnScreenOff, Mode=TwoWay}"
+                                  Foreground="White"
+                                  Margin="0,8,0,0" />
+                        <TextBlock Text="{Binding L.MtimeFlipHint}"
                                    Foreground="#B0B0B0"
                                    FontSize="12"
                                    TextWrapping="Wrap" />

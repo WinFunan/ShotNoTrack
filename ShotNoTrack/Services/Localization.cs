@@ -234,6 +234,14 @@ public sealed class Localization : INotifyPropertyChanged
         "默认启用。息屏时会随机改写 Vault 中的填充/随机区域并混淆文件修改时间，以降低写入痕迹的可辨识度。",
         "Enabled by default. On screen-off this randomizes padding/random areas in the vault and obfuscates file modification time to reduce write-pattern leakage.");
 
+    public string MtimeFlipLabel => Pick(
+        "在息屏时反转 mtime 混淆位",
+        "Flip the mtime obfuscation bit when the screen turns off");
+
+    public string MtimeFlipHint => Pick(
+        "默认启用。软件运行期间（包括后台）检测到息屏时，会通过 WAL 翻转 Vault 清单中的 mtime 混淆位，并重新随机化文件修改时间，以掩盖真实写入时间。",
+        "Enabled by default. While the app is running (including in the background), screen-off flips the mtime obfuscation bit in the vault manifest via the WAL and re-randomizes the file modification time to mask real write times.");
+
     public string OobeStartButton => Pick("开始使用", "Get started");
 
     // About.

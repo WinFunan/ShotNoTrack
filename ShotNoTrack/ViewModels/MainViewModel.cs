@@ -26,7 +26,7 @@ public partial class MainViewModel : ViewModelBase
     private bool _keyboardSymbols;
     private string? _pendingExternalUrl;
     private VaultConfig? _pendingCreateConfig;
-    private Func<Task>? _coverTrafficHandler;
+    private Func<Task>? _screenOffMaintenanceHandler;
 
     public string VaultPath { get; }
 
@@ -59,6 +59,14 @@ public partial class MainViewModel : ViewModelBase
     partial void OnAutoCoverTrafficOnScreenOffChanged(bool value)
     {
         AppPreferences.CoverTrafficOnScreenOff = value;
+    }
+
+    [ObservableProperty]
+    private bool _flipMtimeOnScreenOff = AppPreferences.FlipMtimeOnScreenOff;
+
+    partial void OnFlipMtimeOnScreenOffChanged(bool value)
+    {
+        AppPreferences.FlipMtimeOnScreenOff = value;
     }
 
     [ObservableProperty]
@@ -153,8 +161,8 @@ public partial class MainViewModel : ViewModelBase
         DangerModeState.IsEnabled = false;
         Localization.Current.PropertyChanged += OnLocalizationChanged;
         BaseOperationsEvents.Closed += OnBaseOperationsClosed;
-        _coverTrafficHandler = ApplyCoverTrafficAsync;
-        PlatformServices.CoverTrafficHandler = _coverTrafficHandler;
+        _screenOffMaintenanceHandler = ApplyScreenOffMaintenanceAsync;
+        PlatformServices.ScreenOffMaintenanceHandler = _screenOffMaintenanceHandler;
 
         try
         {
@@ -896,16 +904,17 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        PlatformServices.CoverTrafficHandler = _coverTrafficHandler;
+        PlatformServices.ScreenOffMaintenanceHandler = _screenOffMaintenanceHandler;
         _vault?.Dispose();
         _vault = null;
         ResetUiFields();
         TryOpenExisting();
     }
 
-    public async Task ApplyCoverTrafficAsync()
+    public async Task ApplyScreenOffMaintenanceAsync()
     {
-        if (_disposed || !AutoCoverTrafficOnScreenOff || _vault is null)
+        if (_disposed || _vault is null ||
+            (!AutoCoverTrafficOnScreenOff && !FlipMtimeOnScreenOff))
         {
             return;
         }
@@ -915,12 +924,31 @@ public partial class MainViewModel : ViewModelBase
             await _gate.WaitAsync();
             try
             {
-                if (_disposed || !AutoCoverTrafficOnScreenOff || _vault is null)
+                if (_disposed || _vault is null)
                 {
                     return;
                 }
 
-                await Task.Run(_vault.ApplyCoverTraffic);
+                var vault = _vault;
+                var coverTraffic = AutoCoverTrafficOnScreenOff;
+                var flipMtime = FlipMtimeOnScreenOff;
+                if (!coverTraffic && !flipMtime)
+                {
+                    return;
+                }
+
+                await Task.Run(() =>
+                {
+                    if (coverTraffic)
+                    {
+                        vault.ApplyCoverTraffic();
+                    }
+
+                    if (flipMtime)
+                    {
+                        vault.FlipMtimeObfuscationFlag();
+                    }
+                });
             }
             finally
             {
@@ -929,7 +957,7 @@ public partial class MainViewModel : ViewModelBase
         }
         catch
         {
-            // Cover traffic is best-effort on screen-off and must never crash the app.
+            // Screen-off maintenance is best-effort and must never crash the app.
         }
     }
 
@@ -952,9 +980,9 @@ public partial class MainViewModel : ViewModelBase
         DangerModeState.IsEnabled = false;
         Localization.Current.PropertyChanged -= OnLocalizationChanged;
         BaseOperationsEvents.Closed -= OnBaseOperationsClosed;
-        if (ReferenceEquals(PlatformServices.CoverTrafficHandler, _coverTrafficHandler))
+        if (ReferenceEquals(PlatformServices.ScreenOffMaintenanceHandler, _screenOffMaintenanceHandler))
         {
-            PlatformServices.CoverTrafficHandler = null;
+            PlatformServices.ScreenOffMaintenanceHandler = null;
         }
 
         _vault?.Dispose();

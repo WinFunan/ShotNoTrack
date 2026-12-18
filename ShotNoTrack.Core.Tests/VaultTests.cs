@@ -449,6 +449,71 @@ public sealed class VaultTests : IDisposable
         }
     }
 
+    [Fact]
+    public void FlipMtimeFlag_TogglesManifestBitAndObfuscatesMtime()
+    {
+        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 0))
+        {
+            Assert.True(vault.Config.AutoMtimeObfuscation);
+        }
+
+        File.SetLastWriteTimeUtc(_path, DateTime.UtcNow);
+
+        using (var vault = Vault.Open(_path))
+        {
+            vault.FlipMtimeObfuscationFlag();
+            Assert.False(vault.Config.AutoMtimeObfuscation);
+        }
+
+        var manifest = new byte[VaultLayout.ManifestSize];
+        using (var stream = File.OpenRead(_path))
+        {
+            stream.ReadExactly(manifest);
+        }
+
+        Assert.Equal(
+            0u,
+            BinaryPrimitives.ReadUInt32LittleEndian(manifest.AsSpan(VaultLayout.ManifestFlagsOffset)));
+        Assert.True((DateTime.UtcNow - File.GetLastWriteTimeUtc(_path)).TotalDays >= 1.0);
+
+        using (var vault = Vault.Open(_path))
+        {
+            vault.FlipMtimeObfuscationFlag();
+            Assert.True(vault.Config.AutoMtimeObfuscation);
+        }
+    }
+
+    [Fact]
+    public void FlipMtimeFlag_CrashAfterCommit_RecoversToggledBit()
+    {
+        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 0))
+        {
+            Assert.True(vault.Config.AutoMtimeObfuscation);
+        }
+
+        Vault.FaultHook = point =>
+        {
+            if (point == "AfterJournalCommit")
+            {
+                throw new IOException("simulated power loss after flag commit");
+            }
+        };
+
+        var crashed = Vault.Open(_path);
+        try
+        {
+            Assert.Throws<IOException>(() => crashed.FlipMtimeObfuscationFlag());
+        }
+        finally
+        {
+            crashed.Dispose();
+            Vault.FaultHook = null;
+        }
+
+        using var reopened = Vault.Open(_path);
+        Assert.False(reopened.Config.AutoMtimeObfuscation);
+    }
+
     public void Dispose()
     {
         Vault.FaultHook = null;
