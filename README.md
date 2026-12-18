@@ -25,6 +25,7 @@
 | 危险模式 | ✅ 仅本次运行（不持久化）；拍摄结束清空敏感界面并锁定已解锁会话；息屏直接退出应用 |
 | 安全键盘与密码强度 | ✅ 可选应用内安全键盘（不唤起系统输入法）；密码框带轻量强度指示 |
 | 解密后操作子页面 | ✅ 解锁 Base 后进入独立子 Activity；主界面在跳转前重置，返回后重新锁定并刷新 Vault 状态 |
+| 解密内容查看/导出 | ✅ 照片 Slot 提供应用内预览和全屏查看；Android 10+ 通过 MediaStore 导出到 Pictures/ShotNoTrack（文本/其他导出到 Download/ShotNoTrack） |
 | 崩溃安全事务（WAL） | ✅ 固定预写日志区；Slot 写入 / Base 激活断电可恢复；Vault 创建使用临时文件 + 原子重命名 |
 | Android APK | ✅ GitHub Actions 构建 |
 | 单容器文件（随机预填充） | ✅ |
@@ -374,6 +375,7 @@ installable Android Debug APKs with GitHub Actions.
 | Danger mode | ✅ Session-only (not persisted); clears sensitive UI and locks the unlocked session after capture; exits the app on screen-off |
 | Secure keyboard & password strength | ✅ Optional in-app secure keyboard (no system IME); lightweight password strength indicator |
 | Post-unlock operations screen | ✅ Unlocking opens a child Activity; the main Activity resets before navigation and reloads a locked vault state on return |
+| Decrypted viewing/export | ✅ Photo slots show an in-app preview and full-screen viewer; export saves to Pictures/ShotNoTrack via MediaStore on Android 10+ (text/other to Download/ShotNoTrack) |
 | Crash-safe transactions (WAL) | ✅ Fixed write-ahead journal; slot writes / base activation survive power loss; vault creation uses temp file + atomic rename |
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |

@@ -12,7 +12,7 @@ The current version is a local-first prototype. It does not create accounts and 
 
 ## 2. Camera and Photos
 
-The App requests and uses the camera permission only when you actively initiate capture. Captured JPEGs are encrypted in memory and written to a vault in the App's private directory; the App does not upload photos to any server and does not write them to the system gallery.
+The App requests and uses the camera permission only when you actively initiate capture. Captured JPEGs are encrypted in memory and written to a vault in the App's private directory; the App does not upload photos to any server and does not automatically write them to the system gallery. Only when you explicitly tap "Export" on the unlocked base operations screen is decrypted content written to the system gallery (`Pictures/ShotNoTrack`) or downloads (`Download/ShotNoTrack`); exported files are no longer protected by the vault.
 
 ## 3. Local Storage
 

@@ -19,6 +19,7 @@ public class BaseOperationsActivity : AvaloniaMainActivity
 {
     private const string LogTag = "ShotNoTrack";
     private BaseOperationsViewModel? _viewModel;
+    private AndroidSlotExporter? _slotExporter;
     private bool _closedRaised;
 
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -44,6 +45,8 @@ public class BaseOperationsActivity : AvaloniaMainActivity
         // Keep unlocked slot content out of the recent-apps thumbnail and screenshots.
         Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
         Title = Localization.Current.BaseOperationsTitle;
+        _slotExporter = new AndroidSlotExporter(this);
+        PlatformServices.SlotExporter = _slotExporter;
         global::Android.Util.Log.Info(LogTag, "BaseOperationsActivity.OnCreate end");
     }
 
@@ -62,6 +65,11 @@ public class BaseOperationsActivity : AvaloniaMainActivity
         base.OnDestroy();
         _viewModel?.Dispose();
         _viewModel = null;
+
+        if (ReferenceEquals(PlatformServices.SlotExporter, _slotExporter))
+        {
+            PlatformServices.SlotExporter = null;
+        }
 
         if (!_closedRaised)
         {

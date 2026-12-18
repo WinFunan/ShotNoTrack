@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1
+using Android.Content;
+using Android.Provider;
+using ShotNoTrack.Core;
+using ShotNoTrack.Services;
+
+namespace ShotNoTrack.Android;
+
+/// <summary>
+/// Exports decrypted slot content to a user-visible location. On Android 10+
+/// this uses MediaStore (Pictures/ShotNoTrack or Download/ShotNoTrack) without
+/// requiring legacy storage permissions; older versions fall back to the app's
+/// external files directory.
+/// </summary>
+public sealed class AndroidSlotExporter : ISlotExporter
+{
+    private readonly Context _context;
+
+    public AndroidSlotExporter(Context context)
+    {
+        _context = context;
+    }
+
+    public bool IsSupported => true;
+
+    public Task<string?> ExportAsync(byte[] data, SlotMediaType type, int slotIndex)
+        => Task.Run(() => ExportCore(data, type, slotIndex));
+
+    private string ExportCore(byte[] data, SlotMediaType type, int slotIndex)
+    {
+        var (extension, mimeType, isImage) = type switch
+        {
+            SlotMediaType.Photo => (".jpg", "image/jpeg", true),
+            SlotMediaType.Text => (".txt", "text/plain", false),
+            _ => (".bin", "application/octet-stream", false),
+        };
+
+        var fileName = $"ShotNoTrack_slot{slotIndex:00}_{DateTime.Now:yyyyMMdd_HHmmss_fff}{extension}";
+
+        if (OperatingSystem.IsAndroidVersionAtLeast(29))
+        {
+            return ExportViaMediaStore(data, fileName, mimeType, isImage);
+        }
+
+        var baseDir = _context.GetExternalFilesDir(isImage ? "Pictures" : "Download")?.AbsolutePath
+            ?? _context.FilesDir?.AbsolutePath
+            ?? Path.GetTempPath();
+        Directory.CreateDirectory(baseDir);
+        var path = Path.Combine(baseDir, fileName);
+        File.WriteAllBytes(path, data);
+        return path;
+    }
+
+    private string ExportViaMediaStore(byte[] data, string fileName, string mimeType, bool isImage)
+    {
+        var resolver = _context.ContentResolver
+            ?? throw new InvalidOperationException("Content resolver is unavailable.");
+        var relativeDirectory = isImage ? "Pictures/ShotNoTrack" : "Download/ShotNoTrack";
+        var values = new ContentValues();
+        values.Put(MediaStore.IMediaColumns.DisplayName, fileName);
+        values.Put(MediaStore.IMediaColumns.MimeType, mimeType);
+        values.Put(MediaStore.IMediaColumns.RelativePath, relativeDirectory);
+        values.Put(MediaStore.IMediaColumns.IsPending, 1);
+
+        var collection = isImage
+            ? MediaStore.Images.Media.GetContentUri(MediaStore.VolumeExternalPrimary)
+            : MediaStore.Downloads.GetContentUri(MediaStore.VolumeExternalPrimary);
+        var uri = resolver.Insert(collection, values)
+            ?? throw new IOException("Could not create a MediaStore entry.");
+        try
+        {
+            using (var output = resolver.OpenOutputStream(uri)
+                ?? throw new IOException("Could not open the export stream."))
+            {
+                output.Write(data, 0, data.Length);
+                output.Flush();
+            }
+
+            values.Clear();
+            values.Put(MediaStore.IMediaColumns.IsPending, 0);
+            resolver.Update(uri, values, null, null);
+            return relativeDirectory + "/" + fileName;
+        }
+        catch
+        {
+            try
+            {
+                resolver.Delete(uri, null, null);
+            }
+            catch
+            {
+                // Best-effort cleanup of the half-written MediaStore entry.
+            }
+
+            throw;
+        }
+    }
+}

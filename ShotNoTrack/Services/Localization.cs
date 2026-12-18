@@ -151,6 +151,34 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string BaseOperationsCloseButton => Pick("锁定并返回", "Lock & back");
 
+    public string ViewImageButton => Pick("查看图片", "View image");
+
+    public string ExportSlotButton => Pick("导出", "Export");
+
+    public string ImageViewerTitle => Pick("图片预览", "Image preview");
+
+    public string ImagePreviewUnavailable => Pick(
+        "图片无法在应用内预览，可尝试导出后查看。",
+        "The image cannot be previewed in the app; try exporting it.");
+
+    public string NoSlotLoadedForExport => Pick(
+        "请先读取一个 Slot 再导出。",
+        "Read a slot before exporting.");
+
+    public string ExportUnavailable => Pick(
+        "当前平台不支持导出。",
+        "Export is not available on this platform.");
+
+    public string ExportCancelled => Pick("已取消导出。", "Export cancelled.");
+
+    public string ExportSucceeded(string path) => Pick(
+        $"已导出：{path}",
+        $"Exported: {path}");
+
+    public string ExportFailed(string message) => Pick(
+        $"导出失败：{message}",
+        $"Export failed: {message}");
+
     public string SlotIndexLabel(int slotsPerBase) => Pick(
         $"Slot 索引（0-{slotsPerBase - 1}）",
         $"Slot index (0-{slotsPerBase - 1})");

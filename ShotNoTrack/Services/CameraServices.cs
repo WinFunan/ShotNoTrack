@@ -35,4 +35,5 @@ public static class PlatformServices
     public static ICameraCaptureLauncher? Camera { get; set; }
     public static IExternalBrowserLauncher? Browser { get; set; }
     public static IBaseOperationsLauncher? BaseOperations { get; set; }
+    public static ISlotExporter? SlotExporter { get; set; }
 }

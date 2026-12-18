@@ -22,6 +22,7 @@ installable Android Debug APKs with GitHub Actions.
 | Danger mode | ✅ Session-only (not persisted); clears sensitive UI and locks the unlocked session after capture; exits the app on screen-off |
 | Secure keyboard & password strength | ✅ Optional in-app secure keyboard (no system IME); lightweight password strength indicator |
 | Post-unlock operations screen | ✅ Unlocking opens a child Activity; the main Activity resets before navigation and reloads a locked vault state on return |
+| Decrypted viewing/export | ✅ Photo slots show an in-app preview and full-screen viewer; export saves to Pictures/ShotNoTrack via MediaStore on Android 10+ (text/other to Download/ShotNoTrack) |
 | Crash-safe transactions (WAL) | ✅ Fixed write-ahead journal; slot writes / base activation survive power loss; vault creation uses temp file + atomic rename |
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |

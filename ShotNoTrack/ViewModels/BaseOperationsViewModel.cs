@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ShotNoTrack.Core;
@@ -16,6 +17,9 @@ public partial class BaseOperationsViewModel : ViewModelBase
     private readonly BaseOperationsContext? _context;
     private readonly Action? _closeAction;
     private bool _disposed;
+    private byte[]? _loadedSlotBytes;
+    private SlotMediaType _loadedSlotType;
+    private int _loadedSlotIndex = -1;
 
     public Localization L => Localization.Current;
 
@@ -46,6 +50,18 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
     [ObservableProperty]
     private bool _isBusy;
+
+    [ObservableProperty]
+    private Bitmap? _previewImage;
+
+    [ObservableProperty]
+    private bool _hasPreviewImage;
+
+    [ObservableProperty]
+    private bool _hasLoadedSlot;
+
+    [ObservableProperty]
+    private bool _isImageViewerVisible;
 
     public BaseOperationsViewModel(BaseOperationsContext? context, Action? closeAction)
     {
@@ -140,6 +156,8 @@ public partial class BaseOperationsViewModel : ViewModelBase
             return;
         }
 
+        ClearLoadedSlot();
+        Details = string.Empty;
         IsBusy = true;
         try
         {
@@ -148,6 +166,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
             {
                 var result = await Task.Run(() => context.Session.ReadSlotWithInfo(slotIndex));
                 var bytes = result.Data;
+                var retained = false;
                 try
                 {
                     if (_disposed)
@@ -177,10 +196,15 @@ public partial class BaseOperationsViewModel : ViewModelBase
                     }
 
                     Status = L.ReadStatus(bytes.Length, result.Info.Type, slotIndex);
+                    SetLoadedSlot(result.Info.Type, slotIndex, bytes);
+                    retained = true;
                 }
                 finally
                 {
-                    CryptographicOperations.ZeroMemory(bytes);
+                    if (!retained)
+                    {
+                        CryptographicOperations.ZeroMemory(bytes);
+                    }
                 }
             }
             finally
@@ -200,6 +224,85 @@ public partial class BaseOperationsViewModel : ViewModelBase
             if (!_disposed)
             {
                 Status = L.ReadFailed(ex.Message);
+            }
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                IsBusy = false;
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void OpenImageViewer()
+    {
+        if (HasPreviewImage && PreviewImage is not null)
+        {
+            IsImageViewerVisible = true;
+        }
+    }
+
+    [RelayCommand]
+    private void CloseImageViewer()
+    {
+        IsImageViewerVisible = false;
+    }
+
+    [RelayCommand]
+    private async Task ExportSlotAsync()
+    {
+        var context = _context;
+        if (context is null)
+        {
+            Status = L.BaseOperationsNoSession;
+            return;
+        }
+
+        if (IsBusy)
+        {
+            return;
+        }
+
+        var bytes = _loadedSlotBytes;
+        if (bytes is null || bytes.Length == 0)
+        {
+            Status = L.NoSlotLoadedForExport;
+            return;
+        }
+
+        if (PlatformServices.SlotExporter is not { IsSupported: true } exporter)
+        {
+            Status = L.ExportUnavailable;
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var path = await exporter.ExportAsync(bytes, _loadedSlotType, _loadedSlotIndex);
+            if (_disposed)
+            {
+                return;
+            }
+
+            Status = string.IsNullOrWhiteSpace(path)
+                ? L.ExportCancelled
+                : L.ExportSucceeded(path);
+        }
+        catch (ObjectDisposedException)
+        {
+            if (!_disposed)
+            {
+                Status = L.BaseOperationsNoSession;
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                Status = L.ExportFailed(ex.Message);
             }
         }
         finally
@@ -256,6 +359,8 @@ public partial class BaseOperationsViewModel : ViewModelBase
                 }
 
                 ApplySlots(found);
+                ClearLoadedSlot();
+                Details = string.Empty;
                 Status = L.UnlockedSlotWritten(bytes.Length, slotIndex);
             }
             finally
@@ -284,6 +389,50 @@ public partial class BaseOperationsViewModel : ViewModelBase
                 IsBusy = false;
             }
         }
+    }
+
+    private void SetLoadedSlot(SlotMediaType type, int slotIndex, byte[] bytes)
+    {
+        _loadedSlotBytes = bytes;
+        _loadedSlotType = type;
+        _loadedSlotIndex = slotIndex;
+        HasLoadedSlot = true;
+
+        if (type != SlotMediaType.Photo)
+        {
+            return;
+        }
+
+        try
+        {
+            using var stream = new MemoryStream(bytes, writable: false);
+            PreviewImage = new Bitmap(stream);
+            HasPreviewImage = true;
+        }
+        catch
+        {
+            HasPreviewImage = false;
+            Status = L.ImagePreviewUnavailable;
+        }
+    }
+
+    private void ClearLoadedSlot()
+    {
+        IsImageViewerVisible = false;
+        var image = PreviewImage;
+        PreviewImage = null;
+        HasPreviewImage = false;
+        HasLoadedSlot = false;
+        image?.Dispose();
+
+        if (_loadedSlotBytes is not null)
+        {
+            CryptographicOperations.ZeroMemory(_loadedSlotBytes);
+            _loadedSlotBytes = null;
+        }
+
+        _loadedSlotType = default;
+        _loadedSlotIndex = -1;
     }
 
     [RelayCommand]
@@ -322,6 +471,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
             return;
         }
 
+        ClearLoadedSlot();
         _disposed = true;
         Localization.Current.PropertyChanged -= OnLocalizationChanged;
         _context?.Dispose();

@@ -9,61 +9,114 @@
              d:DesignHeight="900"
              x:Class="ShotNoTrack.Views.BaseOperationsView"
              x:DataType="vm:BaseOperationsViewModel">
-    <ScrollViewer>
-        <StackPanel Margin="20" Spacing="10">
-            <TextBlock Text="{Binding Header}"
-                       FontSize="22"
-                       FontWeight="Bold"
-                       TextWrapping="Wrap" />
-            <TextBlock Text="{Binding L.BaseOperationsSubtitle}"
-                       FontSize="12"
-                       Opacity="0.65"
-                       TextWrapping="Wrap" />
+    <Grid>
+        <ScrollViewer>
+            <StackPanel Margin="20" Spacing="10">
+                <TextBlock Text="{Binding Header}"
+                           FontSize="22"
+                           FontWeight="Bold"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{Binding L.BaseOperationsSubtitle}"
+                           FontSize="12"
+                           Opacity="0.65"
+                           TextWrapping="Wrap" />
 
-            <TextBlock Text="{Binding L.UsedSlotsLabel}"
-                       FontWeight="SemiBold"
-                       Margin="0,10,0,0" />
-            <ListBox ItemsSource="{Binding Slots}" Height="150" />
+                <TextBlock Text="{Binding L.UsedSlotsLabel}"
+                           FontWeight="SemiBold"
+                           Margin="0,10,0,0" />
+                <ListBox ItemsSource="{Binding Slots}" Height="150" />
 
-            <TextBlock Text="{Binding SlotIndexLabel}"
-                       FontSize="11"
-                       Opacity="0.7" />
-            <TextBox Text="{Binding SlotIndexText, Mode=TwoWay}"
-                     PlaceholderText="{Binding L.SlotIndexPlaceholder}" />
+                <TextBlock Text="{Binding SlotIndexLabel}"
+                           FontSize="11"
+                           Opacity="0.7" />
+                <TextBox Text="{Binding SlotIndexText, Mode=TwoWay}"
+                         PlaceholderText="{Binding L.SlotIndexPlaceholder}" />
 
-            <TextBlock Text="{Binding L.PayloadPlaceholder}"
-                       FontSize="11"
-                       Opacity="0.7" />
-            <TextBox Text="{Binding Payload, Mode=TwoWay}"
-                     PlaceholderText="{Binding L.PayloadPlaceholder}"
-                     AcceptsReturn="True"
-                     TextWrapping="Wrap"
-                     Height="90" />
+                <TextBlock Text="{Binding L.PayloadPlaceholder}"
+                           FontSize="11"
+                           Opacity="0.7" />
+                <TextBox Text="{Binding Payload, Mode=TwoWay}"
+                         PlaceholderText="{Binding L.PayloadPlaceholder}"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         Height="90" />
 
-            <WrapPanel>
-                <Button Content="{Binding L.ReadSlotButton}"
-                        Command="{Binding ReadSlotCommand}"
-                        Margin="0,0,8,8" />
-                <Button Content="{Binding L.WriteSlotButton}"
-                        Command="{Binding WriteSlotCommand}"
-                        Margin="0,0,8,8" />
-                <Button Content="{Binding L.BaseOperationsCloseButton}"
-                        Command="{Binding CloseCommand}"
-                        Margin="0,0,8,8" />
-            </WrapPanel>
+                <WrapPanel>
+                    <Button Content="{Binding L.ReadSlotButton}"
+                            Command="{Binding ReadSlotCommand}"
+                            Margin="0,0,8,8" />
+                    <Button Content="{Binding L.WriteSlotButton}"
+                            Command="{Binding WriteSlotCommand}"
+                            Margin="0,0,8,8" />
+                    <Button Content="{Binding L.ViewImageButton}"
+                            Command="{Binding OpenImageViewerCommand}"
+                            IsEnabled="{Binding HasPreviewImage}"
+                            Margin="0,0,8,8" />
+                    <Button Content="{Binding L.ExportSlotButton}"
+                            Command="{Binding ExportSlotCommand}"
+                            IsEnabled="{Binding HasLoadedSlot}"
+                            Margin="0,0,8,8" />
+                    <Button Content="{Binding L.BaseOperationsCloseButton}"
+                            Command="{Binding CloseCommand}"
+                            Margin="0,0,8,8" />
+                </WrapPanel>
 
-            <TextBlock Text="{Binding Status}"
-                       TextWrapping="Wrap"
-                       FontWeight="SemiBold" />
-
-            <TextBlock Text="{Binding L.DecryptedPayloadLabel}"
-                       FontWeight="SemiBold"
-                       Margin="0,10,0,0" />
-            <Border Background="#20808080" Padding="10" CornerRadius="6">
-                <TextBlock Text="{Binding Details}"
+                <TextBlock Text="{Binding Status}"
                            TextWrapping="Wrap"
-                           MinHeight="40" />
-            </Border>
-        </StackPanel>
-    </ScrollViewer>
+                           FontWeight="SemiBold" />
+
+                <TextBlock Text="{Binding L.DecryptedPayloadLabel}"
+                           FontWeight="SemiBold"
+                           Margin="0,10,0,0" />
+                <Border Background="#20808080" Padding="10" CornerRadius="6">
+                    <TextBlock Text="{Binding Details}"
+                               TextWrapping="Wrap"
+                               MinHeight="40" />
+                </Border>
+
+                <Border IsVisible="{Binding HasPreviewImage}"
+                        Background="#20808080"
+                        Padding="6"
+                        CornerRadius="6"
+                        Margin="0,8,0,0">
+                    <Image Source="{Binding PreviewImage}"
+                           MaxHeight="240"
+                           Stretch="Uniform" />
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Full-screen image viewer -->
+        <Border IsVisible="{Binding IsImageViewerVisible}" Background="#EE000000">
+            <Grid Margin="12" RowDefinitions="Auto,*,Auto">
+                <TextBlock Grid.Row="0"
+                           Text="{Binding L.ImageViewerTitle}"
+                           Foreground="White"
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           Margin="0,0,0,8" />
+                <Image Grid.Row="1"
+                       Source="{Binding PreviewImage}"
+                       Stretch="Uniform" />
+                <StackPanel Grid.Row="2" Spacing="8" Margin="0,8,0,0">
+                    <TextBlock Text="{Binding Status}"
+                               Foreground="#D0D0D0"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal"
+                                Spacing="8"
+                                HorizontalAlignment="Right">
+                        <Button Content="{Binding L.ExportSlotButton}"
+                                Command="{Binding ExportSlotCommand}"
+                                Background="#33FFFFFF"
+                                Foreground="White" />
+                        <Button Content="{Binding L.CloseButton}"
+                                Command="{Binding CloseImageViewerCommand}"
+                                Background="#33FFFFFF"
+                                Foreground="White" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
 </UserControl>
