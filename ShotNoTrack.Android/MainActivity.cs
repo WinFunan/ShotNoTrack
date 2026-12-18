@@ -20,6 +20,8 @@ public class MainActivity : AvaloniaMainActivity
     private const string LogTag = "ShotNoTrack";
     private AndroidCameraCaptureLauncher? _cameraLauncher;
 
+    internal bool RelaunchOnNextResume { get; set; }
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate begin");
@@ -33,6 +35,19 @@ public class MainActivity : AvaloniaMainActivity
         PlatformServices.Camera = _cameraLauncher;
         PlatformServices.Browser = new AndroidBrowserLauncher(this);
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate end");
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        global::Android.Util.Log.Info(LogTag, "MainActivity.OnResume");
+
+        if (RelaunchOnNextResume)
+        {
+            RelaunchOnNextResume = false;
+            global::Android.Util.Log.Info(LogTag, "MainActivity.OnResume: recreating after external browser");
+            Recreate();
+        }
     }
 
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)

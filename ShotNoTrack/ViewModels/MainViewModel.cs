@@ -537,6 +537,7 @@ public partial class MainViewModel : ViewModelBase
         try
         {
             browser.Open(url);
+            IsAboutVisible = false;
             Status = "Opened privacy policy in the browser.";
         }
         catch (Exception ex)
