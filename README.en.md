@@ -105,6 +105,15 @@ The signed APK is uploaded as the `ShotNoTrack-android-release-signed` artifact
 and verified with `apksigner verify --print-certs`. A missing secret, signing
 failure, or missing output file fails the step.
 
+The workflow then creates a **GitHub Draft Release** containing the signed APK,
+the APK SHA-256, the signing certificate SHA-256, and links to the commit and CI
+run. The release is not published automatically: review it on the repository's
+**Releases** page and click **Publish release** when ready. The optional
+`release_tag` dispatch input sets the tag (for example `v0.1.0`; letters, digits,
+`.`, `_`, and `-` only). Leave it empty to auto-generate
+`v<ApplicationDisplayVersion>-run<run_number>` (for example `v0.1.0-run123`).
+Creating the draft requires the workflow to have `contents: write` permission.
+
 Example keystore generation (never commit the keystore to the repository):
 
 ```bash

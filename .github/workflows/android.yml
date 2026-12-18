@@ -11,10 +11,18 @@ on:
         type: boolean
         required: false
         default: false
+      release_tag:
+        description: '草稿 Release 的 tag（例如 v0.1.0；留空自动生成 v<版本>-run<run_number>）'
+        type: string
+        required: false
+        default: ''
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Needed for creating the draft GitHub Release in manual release builds.
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
@@ -120,7 +128,7 @@ jobs:
             echo "::error::apksigner was not found in the Android SDK."
             exit 1
           fi
-          "$APKSIGNER" verify --print-certs "$APK"
+          "$APKSIGNER" verify --print-certs "$APK" | tee "$RUNNER_TEMP/shotnotrack-apksigner.txt"
 
       - name: Upload debug APK
         if: github.event_name != 'workflow_dispatch' || inputs.release != true
@@ -137,6 +145,89 @@ jobs:
           name: ShotNoTrack-android-release-signed
           path: ShotNoTrack.Android/bin/Release/net10.0-android/*-Signed.apk
           if-no-files-found: error
+
+      - name: Create draft GitHub Release
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+
+          APK=$(find ShotNoTrack.Android/bin/Release/net10.0-android -maxdepth 1 -name '*-Signed.apk' | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "::error::No signed release APK was produced."
+            exit 1
+          fi
+
+          VERSION=$(sed -n 's:.*<ApplicationDisplayVersion>\(.*\)</ApplicationDisplayVersion>.*:\1:p' ShotNoTrack.Android/ShotNoTrack.Android.csproj | head -n 1 | tr -d '\r' | xargs)
+          if [ -z "$VERSION" ]; then
+            echo "::error::Could not read ApplicationDisplayVersion from ShotNoTrack.Android.csproj."
+            exit 1
+          fi
+
+          TAG=$(printf '%s' "${RELEASE_TAG_INPUT:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+          if [ -z "$TAG" ]; then
+            TAG="v${VERSION}-run${GITHUB_RUN_NUMBER}"
+          fi
+          if ! [[ "$TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            echo "::error::Invalid release tag '$TAG'. Use letters, digits, '.', '_' and '-' only."
+            exit 1
+          fi
+
+          ASSET_NAME="ShotNoTrack-${TAG}-signed.apk"
+          ASSET="$RUNNER_TEMP/$ASSET_NAME"
+          cp "$APK" "$ASSET"
+          APK_SHA256=$(sha256sum "$APK" | awk '{print $1}')
+
+          CERT_SHA256=$(grep -m 1 'certificate SHA-256 digest:' "$RUNNER_TEMP/shotnotrack-apksigner.txt" \
+            | sed 's/.*digest:[[:space:]]*//' | tr -d '\r' || true)
+          if [ -z "$CERT_SHA256" ]; then
+            echo "::warning::Could not parse signing certificate SHA-256 from apksigner output."
+            CERT_SHA256="unavailable"
+          fi
+
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          NOTES="$RUNNER_TEMP/shotnotrack-release-notes.md"
+          cat > "$NOTES" <<EOF
+          # Shot No Track ${TAG}
+
+          > 这是由 Android CI 自动创建的**草稿 Release**。请检查说明与附件后再手动发布。
+          > This is a **draft release** created automatically by Android CI. Review the notes and assets before publishing.
+
+          ## 中文
+
+          - 版本：\`${TAG}\`（应用显示版本 \`${VERSION}\`）
+          - 提交：[\`${SHORT_SHA}\`](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})
+          - 构建工作流：[运行 #${GITHUB_RUN_NUMBER}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})
+          - 签名 APK：\`${ASSET_NAME}\`
+          - APK SHA-256：\`${APK_SHA256}\`
+          - 签名证书 SHA-256：\`${CERT_SHA256}\`
+          - 文档：[README](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/README.md) · [隐私政策](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/PRIVACY.md) · [许可说明](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/LICENSING.md)
+
+          > 当前版本是尚未完成安全审计的 Android 原型，请勿用于存储一旦泄露会造成不可接受损失的数据。安装前请核对 APK SHA-256 与签名指纹。
+
+          ## English
+
+          - Version: \`${TAG}\` (app display version \`${VERSION}\`)
+          - Commit: [\`${SHORT_SHA}\`](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})
+          - Workflow run: [#${GITHUB_RUN_NUMBER}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})
+          - Signed APK: \`${ASSET_NAME}\`
+          - APK SHA-256: \`${APK_SHA256}\`
+          - Signing certificate SHA-256: \`${CERT_SHA256}\`
+          - Docs: [README](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/README.en.md) · [Privacy policy](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/PRIVACY.en.md) · [Licensing](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/LICENSING.md)
+
+          > This release is an Android prototype that has not been security-audited. Do not use it to store data whose disclosure would cause unacceptable harm. Verify the APK SHA-256 and signing fingerprint before installing.
+          EOF
+
+          RELEASE_URL=$(gh release create "$TAG" "$ASSET" \
+            --draft \
+            --target "$GITHUB_SHA" \
+            --title "Shot No Track $TAG" \
+            --notes-file "$NOTES")
+          echo "Draft release created: $RELEASE_URL"
+          echo "- [\`$TAG\`]($RELEASE_URL) — draft release created" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove signing keystore
         if: always() && github.event_name == 'workflow_dispatch' && inputs.release == true

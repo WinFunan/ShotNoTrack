@@ -102,6 +102,13 @@ artifact 中下载 APK。
 生成的签名 APK 作为 `ShotNoTrack-android-release-signed` artifact 上传，并用
 `apksigner verify --print-certs` 校验。缺少任一 Secret、签名失败或产物缺失都会让步骤失败。
 
+随后工作流会自动创建一个 **GitHub Draft Release（草稿发布）**，附带签名 APK、
+APK SHA-256、签名证书 SHA-256、提交与 CI 运行链接。草稿不会自动公开，请到仓库
+**Releases** 页面检查后再手动 **Publish release**。手动触发时可以填写可选输入
+`release_tag` 指定 tag（例如 `v0.1.0`，只允许字母、数字、`.`、`_`、`-`）；
+留空会按 `v<ApplicationDisplayVersion>-run<run_number>` 自动生成，例如
+`v0.1.0-run123`。创建草稿需要工作流具备 `contents: write` 权限。
+
 生成 keystore 示例（不要把 keystore 提交到仓库）：
 
 ```bash
@@ -415,6 +422,15 @@ builds a Release APK, and signs it:
 The signed APK is uploaded as the `ShotNoTrack-android-release-signed` artifact
 and verified with `apksigner verify --print-certs`. A missing secret, signing
 failure, or missing output file fails the step.
+
+The workflow then creates a **GitHub Draft Release** containing the signed APK,
+the APK SHA-256, the signing certificate SHA-256, and links to the commit and CI
+run. The release is not published automatically: review it on the repository's
+**Releases** page and click **Publish release** when ready. The optional
+`release_tag` dispatch input sets the tag (for example `v0.1.0`; letters, digits,
+`.`, `_`, and `-` only). Leave it empty to auto-generate
+`v<ApplicationDisplayVersion>-run<run_number>` (for example `v0.1.0-run123`).
+Creating the draft requires the workflow to have `contents: write` permission.
 
 Example keystore generation (never commit the keystore to the repository):
 
