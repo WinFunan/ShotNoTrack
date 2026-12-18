@@ -21,6 +21,7 @@ installable Android Debug APKs with GitHub Actions.
 | Screen shown on launch | ✅ Configurable in Settings: main screen or camera; takes effect on next launch |
 | Danger mode | ✅ Session-only (not persisted); clears sensitive UI and locks the unlocked session after capture; exits the app on screen-off |
 | Secure keyboard & password strength | ✅ Optional in-app secure keyboard (no system IME); lightweight password strength indicator |
+| Post-unlock operations screen | ✅ Unlocking opens a child Activity; the main Activity resets before navigation and reloads a locked vault state on return |
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |
 | Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v2 manifest + reserved flags bits |

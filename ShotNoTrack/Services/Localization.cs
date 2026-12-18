@@ -117,7 +117,47 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string ActivateButton => Pick("激活 / 重新生成密钥", "Activate / re-key");
 
-    public string UnlockBaseButton => Pick("解锁 Base", "Unlock base");
+    public string UnlockBaseButton => Pick("解锁并进入", "Unlock & enter");
+
+    public string BaseOperationsTitle => Pick("Base 操作", "Base operations");
+
+    public string BaseOperationsHeader(int baseIndex, int slotsPerBase, int slotSizeKib) => Pick(
+        $"Base {baseIndex:00} 已解锁 · {slotsPerBase} 个 Slot × {slotSizeKib} KiB",
+        $"Base {baseIndex:00} unlocked · {slotsPerBase} slots × {slotSizeKib} KiB");
+
+    public string BaseOperationsSubtitle => Pick(
+        "此页面只操作当前已解锁的 Base；返回后会重新锁定。",
+        "This screen operates on the currently unlocked base; returning locks it again.");
+
+    public string BaseOperationsNoSessionTitle => Pick("会话不可用", "Session unavailable");
+
+    public string BaseOperationsNoSession => Pick(
+        "已解锁会话已失效，请返回主界面重新解锁 Base。",
+        "The unlocked session is no longer available. Return to the main screen and unlock the base again.");
+
+    public string BaseOperationsUnavailable => Pick(
+        "当前平台不支持 Base 操作子页面。",
+        "Base operations are not available on this platform.");
+
+    public string CouldNotOpenBaseOperations(string message) => Pick(
+        $"无法打开 Base 操作页面：{message}",
+        $"Could not open base operations: {message}");
+
+    public string BaseOperationsLoadingSlots => Pick("正在扫描 Slot…", "Scanning slots…");
+
+    public string BaseOperationsScanFailed(string message) => Pick(
+        $"扫描 Slot 失败：{message}",
+        $"Slot scan failed: {message}");
+
+    public string BaseOperationsCloseButton => Pick("锁定并返回", "Lock & back");
+
+    public string SlotIndexLabel(int slotsPerBase) => Pick(
+        $"Slot 索引（0-{slotsPerBase - 1}）",
+        $"Slot index (0-{slotsPerBase - 1})");
+
+    public string UnlockedSlotWritten(int bytes, int slotIndex) => Pick(
+        $"已将 {bytes} 字节写入 Slot {slotIndex:00}。",
+        $"Wrote {bytes} bytes to slot {slotIndex:00}.");
 
     public string WriteSlotButton => Pick("写入 Slot", "Write slot");
 

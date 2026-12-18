@@ -19,6 +19,7 @@ public class MainActivity : AvaloniaMainActivity
 {
     private const string LogTag = "ShotNoTrack";
     private AndroidCameraCaptureLauncher? _cameraLauncher;
+    private AndroidBaseOperationsLauncher? _baseOperationsLauncher;
     private ScreenOffReceiver? _screenOffReceiver;
 
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -35,6 +36,8 @@ public class MainActivity : AvaloniaMainActivity
         _cameraLauncher = new AndroidCameraCaptureLauncher(this);
         PlatformServices.Camera = _cameraLauncher;
         PlatformServices.Browser = new AndroidBrowserLauncher(this);
+        _baseOperationsLauncher = new AndroidBaseOperationsLauncher(this);
+        PlatformServices.BaseOperations = _baseOperationsLauncher;
         RegisterScreenOffReceiver();
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate end");
     }
@@ -110,6 +113,11 @@ public class MainActivity : AvaloniaMainActivity
             }
 
             _screenOffReceiver = null;
+        }
+
+        if (ReferenceEquals(PlatformServices.BaseOperations, _baseOperationsLauncher))
+        {
+            PlatformServices.BaseOperations = null;
         }
 
         base.OnDestroy();

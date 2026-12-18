@@ -20,7 +20,6 @@ public partial class MainViewModel : ViewModelBase
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Vault? _vault;
-    private VaultSession? _session;
     private bool _disposed;
     private bool _startupCaptureAttempted;
     private bool _keyboardShift;
@@ -33,13 +32,9 @@ public partial class MainViewModel : ViewModelBase
     public Localization L => Localization.Current;
 
     public ObservableCollection<string> Bases { get; } = new();
-    public ObservableCollection<string> Slots { get; } = new();
 
     [ObservableProperty]
     private string _status = Localization.Current.StatusReady;
-
-    [ObservableProperty]
-    private string _details = string.Empty;
 
     [ObservableProperty]
     private string _password = string.Empty;
@@ -99,9 +94,6 @@ public partial class MainViewModel : ViewModelBase
     private string _slotSizeKibText = (VaultLayout.DefaultSlotBodySize / 1024).ToString();
 
     [ObservableProperty]
-    private string _payload = "Hello from Shot No Track";
-
-    [ObservableProperty]
     private int _selectedBaseIndex;
 
     [ObservableProperty]
@@ -148,6 +140,7 @@ public partial class MainViewModel : ViewModelBase
         // Danger Mode is intentionally ephemeral: every fresh app start begins with it off.
         DangerModeState.IsEnabled = false;
         Localization.Current.PropertyChanged += OnLocalizationChanged;
+        BaseOperationsEvents.Closed += OnBaseOperationsClosed;
 
         try
         {
@@ -230,8 +223,6 @@ public partial class MainViewModel : ViewModelBase
         SlotsPerBaseText = config.SlotsPerBase.ToString();
         SlotSizeKibText = (config.SlotBodySize / 1024).ToString();
         RebuildBases(config.BaseCount);
-        Slots.Clear();
-        Details = string.Empty;
     }
 
     private bool TryReadConfigFromText(out VaultConfig config)
@@ -345,8 +336,6 @@ public partial class MainViewModel : ViewModelBase
             await _gate.WaitAsync();
             try
             {
-                _session?.Dispose();
-                _session = null;
                 _vault?.Dispose();
                 _vault = null;
 
@@ -403,10 +392,6 @@ public partial class MainViewModel : ViewModelBase
             {
                 var password = Password;
                 await Task.Run(() => _vault.ActivateBase(baseIndex, password));
-                _session?.Dispose();
-                _session = null;
-                Slots.Clear();
-                Details = string.Empty;
                 Status = L.BaseRekeyed(baseIndex);
             }
             finally
@@ -433,6 +418,12 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
+        if (PlatformServices.BaseOperations is not { IsSupported: true } launcher)
+        {
+            Status = L.BaseOperationsUnavailable;
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(Password))
         {
             Status = L.EnterThePasswordForThisBase;
@@ -447,38 +438,37 @@ public partial class MainViewModel : ViewModelBase
         IsBusy = true;
         try
         {
+            BaseOperationsContext? context = null;
             await _gate.WaitAsync();
             try
             {
+                var vault = _vault ?? throw new InvalidOperationException("Vault is no longer open.");
                 var password = Password;
-                var session = await Task.Run(() => _vault.UnlockBase(baseIndex, password));
-                IReadOnlyList<SlotInfo> found;
-                try
-                {
-                    found = await Task.Run(session.ScanSlots);
-                }
-                catch
-                {
-                    session.Dispose();
-                    throw;
-                }
-
-                _session?.Dispose();
-                _session = session;
-                Slots.Clear();
-                foreach (var slot in found)
-                {
-                    Slots.Add(L.SlotListItem(slot.Index, slot.Type, slot.Length));
-                }
-
-                Details = string.Empty;
-                Status = found.Count == 0
-                    ? L.BaseUnlockedNoSlots(baseIndex)
-                    : L.BaseUnlocked(baseIndex, found.Count);
+                var session = await Task.Run(() => vault.UnlockBase(baseIndex, password));
+                _vault = null; // ownership moves to the child Activity via the context
+                context = new BaseOperationsContext(vault, session);
             }
             finally
             {
                 _gate.Release();
+            }
+
+            if (context is null)
+            {
+                return;
+            }
+
+            // Reset the main Activity before navigating to the child Activity.
+            ResetUiFields();
+            try
+            {
+                launcher.Open(context);
+            }
+            catch (Exception ex)
+            {
+                context.Dispose();
+                ReloadVaultAfterBaseOperationsClosed();
+                Status = L.CouldNotOpenBaseOperations(ex.Message);
             }
         }
         catch (InvalidPasswordException)
@@ -488,60 +478,6 @@ public partial class MainViewModel : ViewModelBase
         catch (Exception ex)
         {
             Status = L.UnlockFailed(ex.Message);
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    [RelayCommand]
-    private async Task WriteSlotAsync()
-    {
-        var vault = _vault;
-        if (IsBusy || vault is null)
-        {
-            Status = L.CreateOrOpenVaultFirst;
-            return;
-        }
-
-        if (!HasValidSelectedBase(vault.Config.BaseCount, out var baseIndex))
-        {
-            return;
-        }
-
-        if (!int.TryParse(SlotIndexText, out var slotIndex) ||
-            slotIndex < 0 ||
-            slotIndex >= vault.Config.SlotsPerBase)
-        {
-            Status = L.SlotIndexRange(vault.Config.SlotsPerBase - 1);
-            return;
-        }
-
-        var bytes = Encoding.UTF8.GetBytes(Payload);
-        if (bytes.Length > vault.Config.SlotBodySize)
-        {
-            Status = L.PayloadTooLarge(bytes.Length, vault.Config.SlotBodySize);
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            await _gate.WaitAsync();
-            try
-            {
-                await Task.Run(() => vault.SaveSlot(baseIndex, slotIndex, bytes, SlotMediaType.Text));
-                Status = L.SlotWritten(bytes.Length, baseIndex, slotIndex);
-            }
-            finally
-            {
-                _gate.Release();
-            }
-        }
-        catch (Exception ex)
-        {
-            Status = L.WriteFailed(ex.Message);
         }
         finally
         {
@@ -638,71 +574,6 @@ public partial class MainViewModel : ViewModelBase
                 ClearSensitiveUi();
             }
 
-            IsBusy = false;
-        }
-    }
-
-    [RelayCommand]
-    private async Task ReadSlotAsync()
-    {
-        var vault = _vault;
-        var session = _session;
-        if (IsBusy || vault is null || session is null)
-        {
-            Status = L.UnlockSelectedBaseFirst;
-            return;
-        }
-
-        if (!int.TryParse(SlotIndexText, out var slotIndex) ||
-            slotIndex < 0 ||
-            slotIndex >= vault.Config.SlotsPerBase)
-        {
-            Status = L.SlotIndexRange(vault.Config.SlotsPerBase - 1);
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            await _gate.WaitAsync();
-            try
-            {
-                var result = await Task.Run(() => session.ReadSlotWithInfo(slotIndex));
-                var bytes = result.Data;
-                if (result.Info.Type == SlotMediaType.Text)
-                {
-                    const int maxPreviewBytes = 4096;
-                    var previewLength = Math.Min(bytes.Length, maxPreviewBytes);
-                    var preview = Encoding.UTF8.GetString(bytes, 0, previewLength);
-                    Details = bytes.Length > previewLength
-                        ? preview + L.TextPreviewTruncated(bytes.Length - previewLength)
-                        : preview;
-                }
-                else
-                {
-                    var headerLength = Math.Min(bytes.Length, 16);
-                    var hex = Convert.ToHexString(bytes.AsSpan(0, headerLength));
-                    Details = L.SlotDetailsSummary(
-                        result.Info.Type,
-                        bytes.Length,
-                        headerLength,
-                        hex,
-                        bytes.Length > headerLength);
-                }
-
-                Status = L.ReadStatus(bytes.Length, result.Info.Type, slotIndex);
-            }
-            finally
-            {
-                _gate.Release();
-            }
-        }
-        catch (Exception ex)
-        {
-            Status = L.ReadFailed(ex.Message);
-        }
-        finally
-        {
             IsBusy = false;
         }
     }
@@ -960,24 +831,27 @@ public partial class MainViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Danger Mode wipe: erase all sensitive UI state and lock any unlocked session.
-    /// Vault layout inputs are cleared too so no input field keeps visible data.
+    /// Danger Mode wipe: erase all sensitive UI state. The unlocked session lives
+    /// in the child base-operations Activity, if one is open.
     /// </summary>
     private void ClearSensitiveUi()
     {
-        IsSecureKeyboardVisible = false;
-        _session?.Dispose();
-        _session = null;
+        ResetUiFields();
+    }
 
+    /// <summary>
+    /// Reset visible inputs and transient UI state so the main Activity is clean
+    /// before jumping to the child Activity and when the child returns.
+    /// </summary>
+    private void ResetUiFields()
+    {
+        IsSecureKeyboardVisible = false;
         Password = string.Empty;
         SlotIndexText = string.Empty;
-        Payload = string.Empty;
         BaseCountText = string.Empty;
         SlotsPerBaseText = string.Empty;
         SlotSizeKibText = string.Empty;
         SelectedBaseIndex = -1;
-        Slots.Clear();
-        Details = string.Empty;
         Status = string.Empty;
 
         IsAboutVisible = false;
@@ -986,6 +860,24 @@ public partial class MainViewModel : ViewModelBase
         IsExternalLinkConfirmVisible = false;
         _pendingCreateConfig = null;
         _pendingExternalUrl = null;
+    }
+
+    private void OnBaseOperationsClosed()
+    {
+        Dispatcher.UIThread.Post(ReloadVaultAfterBaseOperationsClosed);
+    }
+
+    private void ReloadVaultAfterBaseOperationsClosed()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _vault?.Dispose();
+        _vault = null;
+        ResetUiFields();
+        TryOpenExisting();
     }
 
     private void OnLocalizationChanged(object? sender, PropertyChangedEventArgs e)
@@ -1006,7 +898,7 @@ public partial class MainViewModel : ViewModelBase
         _disposed = true;
         DangerModeState.IsEnabled = false;
         Localization.Current.PropertyChanged -= OnLocalizationChanged;
-        _session?.Dispose();
+        BaseOperationsEvents.Closed -= OnBaseOperationsClosed;
         _vault?.Dispose();
         _gate.Dispose();
     }
