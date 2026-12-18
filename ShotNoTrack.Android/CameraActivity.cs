@@ -71,11 +71,8 @@ public class CameraActivity : AppCompatActivity
         topPanel.SetBackgroundColor(Color.ParseColor("#99000000"));
         topPanel.SetPadding(Dp(12), Dp(12), Dp(12), Dp(8));
 
-        var selectors = new LinearLayout(this)
-        {
-            Orientation = Orientation.Horizontal,
-            Gravity = GravityFlags.CenterVertical,
-        };
+        var selectors = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        selectors.SetGravity(GravityFlags.CenterVertical);
         selectors.AddView(CreateOverlayLabel("Base"));
         _baseSpinner = CreateSpinner(
             Enumerable.Range(0, baseCount).Select(i => $"Base {i:00}").ToList(),
@@ -109,11 +106,8 @@ public class CameraActivity : AppCompatActivity
         topParams.TopMargin = Dp(12);
         root.AddView(topPanel, topParams);
 
-        var bottomPanel = new LinearLayout(this)
-        {
-            Orientation = Orientation.Horizontal,
-            Gravity = GravityFlags.Center,
-        };
+        var bottomPanel = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        bottomPanel.SetGravity(GravityFlags.Center);
 
         var focusButton = new Button(this) { Text = Localization.Current.CameraFocusButton };
         focusButton.Click += (_, _) => FocusAtCenter();
