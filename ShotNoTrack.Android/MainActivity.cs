@@ -50,7 +50,7 @@ public class MainActivity : AvaloniaMainActivity
                 RegisterReceiver(
                     _screenOffReceiver,
                     filter,
-                    global::Android.Content.Context.ReceiverNotExported);
+                    global::Android.Content.ReceiverFlags.NotExported);
             }
             else
             {
