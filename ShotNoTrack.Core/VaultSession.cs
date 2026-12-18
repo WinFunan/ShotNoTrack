@@ -53,7 +53,9 @@ public sealed class VaultSession : IDisposable
         return result;
     }
 
-    public byte[] ReadSlot(int slotIndex)
+    public byte[] ReadSlot(int slotIndex) => ReadSlotWithInfo(slotIndex).Data;
+
+    public SlotReadResult ReadSlotWithInfo(int slotIndex)
     {
         ThrowIfDisposed();
         if (slotIndex < 0 || slotIndex >= _slotCount)
@@ -84,7 +86,9 @@ public sealed class VaultSession : IDisposable
                 throw new InvalidDataException("Slot metadata is larger than the slot body.");
             }
 
-            return plaintext.AsSpan(0, (int)meta.Length).ToArray();
+            var data = plaintext.AsSpan(0, (int)meta.Length).ToArray();
+            var info = new SlotInfo(slotIndex, (SlotMediaType)meta.Type, (int)meta.Length);
+            return new SlotReadResult(info, data);
         }
         finally
         {

@@ -482,9 +482,28 @@ public partial class MainViewModel : ViewModelBase
             await _gate.WaitAsync();
             try
             {
-                var bytes = await Task.Run(() => session.ReadSlot(slotIndex));
-                Details = Encoding.UTF8.GetString(bytes);
-                Status = $"Read {bytes.Length} bytes from slot {slotIndex:00}.";
+                var result = await Task.Run(() => session.ReadSlotWithInfo(slotIndex));
+                var bytes = result.Data;
+                if (result.Info.Type == SlotMediaType.Text)
+                {
+                    const int maxPreviewBytes = 4096;
+                    var previewLength = Math.Min(bytes.Length, maxPreviewBytes);
+                    var preview = Encoding.UTF8.GetString(bytes, 0, previewLength);
+                    Details = bytes.Length > previewLength
+                        ? preview + $"\n… ({bytes.Length - previewLength} more bytes not shown)"
+                        : preview;
+                }
+                else
+                {
+                    var headerLength = Math.Min(bytes.Length, 16);
+                    var hex = Convert.ToHexString(bytes.AsSpan(0, headerLength));
+                    Details =
+                        $"[{result.Info.Type}] {bytes.Length} bytes\n" +
+                        $"First {headerLength} bytes (hex): {hex}" +
+                        (bytes.Length > headerLength ? " …" : string.Empty);
+                }
+
+                Status = $"Read {bytes.Length} bytes ({result.Info.Type}) from slot {slotIndex:00}.";
             }
             finally
             {

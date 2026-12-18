@@ -31,6 +31,12 @@ public sealed class VaultTests : IDisposable
 
             var read = session.ReadSlot(3);
             Assert.Equal("hello from shot no track", Encoding.UTF8.GetString(read));
+
+            var withInfo = session.ReadSlotWithInfo(3);
+            Assert.Equal(3, withInfo.Info.Index);
+            Assert.Equal(SlotMediaType.Text, withInfo.Info.Type);
+            Assert.Equal("hello from shot no track".Length, withInfo.Info.Length);
+            Assert.Equal(read, withInfo.Data);
         }
     }
 

@@ -12,6 +12,8 @@ public enum SlotMediaType : uint
 
 public sealed record SlotInfo(int Index, SlotMediaType Type, int Length);
 
+public sealed record SlotReadResult(SlotInfo Info, byte[] Data);
+
 public sealed class InvalidPasswordException : Exception
 {
     public InvalidPasswordException(string message) : base(message)
