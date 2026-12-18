@@ -36,6 +36,13 @@ namespace ShotNoTrack.Android
             // unresolved "$Default" family before the font system is ready.
             // Inter stays registered for theme usage.
             var result = base.CustomizeAppBuilder(builder)
+                // EGL surface recreation can stay black after background/foreground
+                // transitions on some Android 10 devices (observed on vivo PD1829).
+                // Use Avalonia's software framebuffer backend instead.
+                .With(new AndroidPlatformOptions
+                {
+                    RenderingMode = new[] { AndroidRenderingMode.Software },
+                })
                 .WithInterFont()
                 .With(new FontManagerOptions
                 {
