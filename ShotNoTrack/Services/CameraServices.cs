@@ -12,7 +12,14 @@ public interface ICameraCaptureLauncher
     Task<byte[]?> CaptureAsync();
 }
 
+public interface IExternalBrowserLauncher
+{
+    bool IsSupported { get; }
+    void Open(string url);
+}
+
 public static class PlatformServices
 {
     public static ICameraCaptureLauncher? Camera { get; set; }
+    public static IExternalBrowserLauncher? Browser { get; set; }
 }

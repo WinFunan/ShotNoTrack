@@ -31,6 +31,7 @@ public class MainActivity : AvaloniaMainActivity
 
         _cameraLauncher = new AndroidCameraCaptureLauncher(this);
         PlatformServices.Camera = _cameraLauncher;
+        PlatformServices.Browser = new AndroidBrowserLauncher(this);
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate end");
     }
 

@@ -15,8 +15,12 @@ public partial class MainViewModel : ViewModelBase
     private Vault? _vault;
     private VaultSession? _session;
     private bool _disposed;
+    private string? _pendingExternalUrl;
 
     public string VaultPath { get; }
+
+    public string AppVersionText => $"版本 {AppInfo.Version}";
+    public string AppLicenseSummary => AppInfo.LicenseSummary;
 
     public ObservableCollection<string> Bases { get; } = new();
     public ObservableCollection<string> Slots { get; } = new();
@@ -51,6 +55,18 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isBusy;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMainVisible))]
+    private bool _isOobeVisible;
+
+    [ObservableProperty]
+    private bool _isAboutVisible;
+
+    [ObservableProperty]
+    private bool _isExternalLinkConfirmVisible;
+
+    public bool IsMainVisible => !IsOobeVisible;
+
     public MainViewModel()
     {
         try
@@ -62,6 +78,9 @@ public partial class MainViewModel : ViewModelBase
             VaultPath = string.Empty;
             Status = $"Vault path unavailable: {ex.Message}";
         }
+
+        // First-run onboarding: show OOBE only when there is no vault file yet.
+        IsOobeVisible = !string.IsNullOrEmpty(VaultPath) && !File.Exists(VaultPath);
 
         RebuildBases(VaultLayout.DefaultBaseCount);
         TryOpenExisting();
@@ -179,6 +198,7 @@ public partial class MainViewModel : ViewModelBase
                 var vault = await Task.Run(() => Vault.Create(VaultPath, password, 0, config));
                 _vault = vault;
                 ApplyVaultConfig(vault.Config);
+                IsOobeVisible = false;
                 Status =
                     $"Created {vault.Config.BaseCount} bases x {vault.Config.SlotsPerBase} slots x " +
                     $"{vault.Config.SlotBodySize / 1024} KiB. Base 00 is activated with your password; " +
@@ -479,6 +499,57 @@ public partial class MainViewModel : ViewModelBase
         {
             IsBusy = false;
         }
+    }
+
+    [RelayCommand]
+    private void CompleteOobe() => IsOobeVisible = false;
+
+    [RelayCommand]
+    private void ShowAbout() => IsAboutVisible = true;
+
+    [RelayCommand]
+    private void CloseAbout() => IsAboutVisible = false;
+
+    [RelayCommand]
+    private void ShowPrivacyPolicy()
+    {
+        _pendingExternalUrl = AppInfo.PrivacyPolicyUrl;
+        IsExternalLinkConfirmVisible = true;
+    }
+
+    [RelayCommand]
+    private void ConfirmExternalLink()
+    {
+        IsExternalLinkConfirmVisible = false;
+        var url = _pendingExternalUrl;
+        _pendingExternalUrl = null;
+        if (url is null)
+        {
+            return;
+        }
+
+        if (PlatformServices.Browser is not { IsSupported: true } browser)
+        {
+            Status = "Browser is not available on this platform.";
+            return;
+        }
+
+        try
+        {
+            browser.Open(url);
+            Status = "Opened privacy policy in the browser.";
+        }
+        catch (Exception ex)
+        {
+            Status = $"Could not open browser: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private void CancelExternalLink()
+    {
+        IsExternalLinkConfirmVisible = false;
+        _pendingExternalUrl = null;
     }
 
     public void Dispose()

@@ -13,100 +13,220 @@
         <vm:MainViewModel />
     </Design.DataContext>
 
-    <ScrollViewer>
-        <StackPanel Margin="20" Spacing="10">
-            <TextBlock Text="SHOT NO TRACK"
-                       FontSize="30"
-                       FontWeight="Bold" />
-            <TextBlock Text="Deniable vault prototype - Android / Avalonia / .NET 10"
-                       FontSize="12"
-                       Opacity="0.65"
-                       TextWrapping="Wrap" />
-            <TextBlock Text="{Binding VaultPath}"
-                       FontSize="10"
-                       Opacity="0.45"
-                       TextWrapping="Wrap" />
+    <Grid>
+        <ScrollViewer IsVisible="{Binding IsMainVisible}">
+            <StackPanel Margin="20" Spacing="10">
+                <TextBlock Text="SHOT NO TRACK"
+                           FontSize="30"
+                           FontWeight="Bold" />
+                <TextBlock Text="Deniable vault prototype - Android / Avalonia / .NET 10"
+                           FontSize="12"
+                           Opacity="0.65"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{Binding VaultPath}"
+                           FontSize="10"
+                           Opacity="0.45"
+                           TextWrapping="Wrap" />
 
-            <TextBlock Text="Vault layout (used for a new vault; existing vaults keep their stored layout)"
-                       FontWeight="SemiBold"
-                       FontSize="12"
-                       TextWrapping="Wrap"
-                       Margin="0,10,0,0" />
-            <Grid ColumnDefinitions="*,*,*">
-                <StackPanel Grid.Column="0" Spacing="2" Margin="0,0,6,0">
-                    <TextBlock Text="Bases (1-32)" FontSize="11" Opacity="0.7" />
-                    <TextBox Text="{Binding BaseCountText}" PlaceholderText="8" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,6,0">
-                    <TextBlock Text="Slots/base (1-128)" FontSize="11" Opacity="0.7" />
-                    <TextBox Text="{Binding SlotsPerBaseText}" PlaceholderText="16" />
-                </StackPanel>
-                <StackPanel Grid.Column="2" Spacing="2">
-                    <TextBlock Text="Slot KiB (16-8192)" FontSize="11" Opacity="0.7" />
-                    <TextBox Text="{Binding SlotSizeKibText}" PlaceholderText="512" />
-                </StackPanel>
-            </Grid>
-
-            <TextBlock Text="Bases" FontWeight="SemiBold" Margin="0,10,0,0" />
-            <ListBox ItemsSource="{Binding Bases}"
-                     SelectedIndex="{Binding SelectedBaseIndex}"
-                     Height="150" />
-
-            <TextBox Text="{Binding Password}"
-                     PlaceholderText="Base password"
-                     PasswordChar="*" />
-
-            <TextBox Text="{Binding SlotIndexText}"
-                     PlaceholderText="Slot index" />
-
-            <TextBox Text="{Binding Payload}"
-                     PlaceholderText="Payload for Write slot"
-                     AcceptsReturn="True"
-                     TextWrapping="Wrap"
-                     Height="70" />
-
-            <WrapPanel>
-                <Button Content="Create vault"
-                        Command="{Binding CreateVaultCommand}"
-                        Margin="0,0,8,8" />
-                <Button Content="Capture photo"
-                        Command="{Binding CapturePhotoCommand}"
-                        Margin="0,0,8,8" />
-                <Button Content="Activate / re-key"
-                        Command="{Binding ActivateBaseCommand}"
-                        Margin="0,0,8,8" />
-                <Button Content="Unlock base"
-                        Command="{Binding UnlockBaseCommand}"
-                        Margin="0,0,8,8" />
-                <Button Content="Write slot"
-                        Command="{Binding WriteSlotCommand}"
-                        Margin="0,0,8,8" />
-                <Button Content="Read slot"
-                        Command="{Binding ReadSlotCommand}"
-                        Margin="0,0,8,8" />
-            </WrapPanel>
-
-            <TextBlock Text="{Binding Status}"
-                       TextWrapping="Wrap"
-                       FontWeight="SemiBold" />
-
-            <TextBlock Text="Used slots (only after unlock)"
-                       FontWeight="SemiBold"
-                       Margin="0,10,0,0" />
-            <ListBox ItemsSource="{Binding Slots}" Height="130" />
-
-            <TextBlock Text="Decrypted payload" FontWeight="SemiBold" Margin="0,10,0,0" />
-            <Border Background="#20808080" Padding="10" CornerRadius="6">
-                <TextBlock Text="{Binding Details}"
+                <TextBlock Text="Vault layout (used for a new vault; existing vaults keep their stored layout)"
+                           FontWeight="SemiBold"
+                           FontSize="12"
                            TextWrapping="Wrap"
-                           MinHeight="40" />
-            </Border>
+                           Margin="0,10,0,0" />
+                <Grid ColumnDefinitions="*,*,*">
+                    <StackPanel Grid.Column="0" Spacing="2" Margin="0,0,6,0">
+                        <TextBlock Text="Bases (1-32)" FontSize="11" Opacity="0.7" />
+                        <TextBox Text="{Binding BaseCountText}" PlaceholderText="8" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,6,0">
+                        <TextBlock Text="Slots/base (1-128)" FontSize="11" Opacity="0.7" />
+                        <TextBox Text="{Binding SlotsPerBaseText}" PlaceholderText="16" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="2">
+                        <TextBlock Text="Slot KiB (16-8192)" FontSize="11" Opacity="0.7" />
+                        <TextBox Text="{Binding SlotSizeKibText}" PlaceholderText="512" />
+                    </StackPanel>
+                </Grid>
 
-            <TextBlock FontSize="11"
-                       Opacity="0.6"
-                       TextWrapping="Wrap"
-                       Margin="0,10,0,0"
-                       Text="Prototype notes: ML-KEM-768 + AES-256-GCM + Argon2id. Camera capture uses CameraX into memory. Writing only needs the base public key, so writing to a never-activated base silently loses the data. Activation is a re-key and wipes the base. This is not yet production deniable storage; see README for the threat model." />
-        </StackPanel>
-    </ScrollViewer>
+                <TextBlock Text="Bases" FontWeight="SemiBold" Margin="0,10,0,0" />
+                <ListBox ItemsSource="{Binding Bases}"
+                         SelectedIndex="{Binding SelectedBaseIndex}"
+                         Height="150" />
+
+                <TextBox Text="{Binding Password}"
+                         PlaceholderText="Base password"
+                         PasswordChar="*" />
+
+                <TextBox Text="{Binding SlotIndexText}"
+                         PlaceholderText="Slot index" />
+
+                <TextBox Text="{Binding Payload}"
+                         PlaceholderText="Payload for Write slot"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         Height="70" />
+
+                <WrapPanel>
+                    <Button Content="Create vault"
+                            Command="{Binding CreateVaultCommand}"
+                            Margin="0,0,8,8" />
+                    <Button Content="Capture photo"
+                            Command="{Binding CapturePhotoCommand}"
+                            Margin="0,0,8,8" />
+                    <Button Content="Activate / re-key"
+                            Command="{Binding ActivateBaseCommand}"
+                            Margin="0,0,8,8" />
+                    <Button Content="Unlock base"
+                            Command="{Binding UnlockBaseCommand}"
+                            Margin="0,0,8,8" />
+                    <Button Content="Write slot"
+                            Command="{Binding WriteSlotCommand}"
+                            Margin="0,0,8,8" />
+                    <Button Content="Read slot"
+                            Command="{Binding ReadSlotCommand}"
+                            Margin="0,0,8,8" />
+                    <Button Content="关于"
+                            Command="{Binding ShowAboutCommand}"
+                            Margin="0,0,8,8" />
+                </WrapPanel>
+
+                <TextBlock Text="{Binding Status}"
+                           TextWrapping="Wrap"
+                           FontWeight="SemiBold" />
+
+                <TextBlock Text="Used slots (only after unlock)"
+                           FontWeight="SemiBold"
+                           Margin="0,10,0,0" />
+                <ListBox ItemsSource="{Binding Slots}" Height="130" />
+
+                <TextBlock Text="Decrypted payload" FontWeight="SemiBold" Margin="0,10,0,0" />
+                <Border Background="#20808080" Padding="10" CornerRadius="6">
+                    <TextBlock Text="{Binding Details}"
+                               TextWrapping="Wrap"
+                               MinHeight="40" />
+                </Border>
+
+                <TextBlock FontSize="11"
+                           Opacity="0.6"
+                           TextWrapping="Wrap"
+                           Margin="0,10,0,0"
+                           Text="Prototype notes: ML-KEM-768 + AES-256-GCM + Argon2id. Camera capture uses CameraX into memory. Writing only needs the base public key, so writing to a never-activated base silently loses the data. Activation is a re-key and wipes the base. This is not yet production deniable storage; see README for the threat model." />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- First-run onboarding (OOBE) -->
+        <Border IsVisible="{Binding IsOobeVisible}" Background="#FA141414">
+            <ScrollViewer>
+                <StackPanel Margin="24" Spacing="14" VerticalAlignment="Center">
+                    <TextBlock Text="SHOT NO TRACK"
+                               FontSize="32"
+                               FontWeight="Bold"
+                               Foreground="White" />
+                    <TextBlock Text="本地优先的可否认存储相机"
+                               FontSize="16"
+                               Foreground="#D0D0D0"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="开始前，请先阅读隐私政策。"
+                               Foreground="White"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               Margin="0,10,0,0" />
+                    <TextBlock Text="本应用是本地原型：照片在设备上加密保存，不上传到服务器。完整说明见 GitHub 上的隐私政策。"
+                               Foreground="#B0B0B0"
+                               TextWrapping="Wrap" />
+                    <Button Content="查看隐私政策"
+                            Command="{Binding ShowPrivacyPolicyCommand}"
+                            Background="#FF2D6CDF"
+                            Foreground="White"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center"
+                            Margin="0,8,0,0" />
+                    <Button Content="开始使用"
+                            Command="{Binding CompleteOobeCommand}"
+                            Background="#33FFFFFF"
+                            Foreground="White"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- About page -->
+        <Border IsVisible="{Binding IsAboutVisible}" Background="#CC000000">
+            <ScrollViewer>
+                <Border Background="#FF1E1E1E"
+                        CornerRadius="10"
+                        Padding="20"
+                        Margin="24"
+                        MaxWidth="480"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="关于 Shot No Track"
+                                   FontSize="22"
+                                   FontWeight="Bold"
+                                   Foreground="White" />
+                        <TextBlock Text="{Binding AppVersionText}"
+                                   Foreground="#D0D0D0" />
+                        <TextBlock Text="本地优先的合理推诿存储相机原型。"
+                                   Foreground="#D0D0D0"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="许可"
+                                   FontWeight="SemiBold"
+                                   Foreground="White"
+                                   Margin="0,8,0,0" />
+                        <TextBlock Text="{Binding AppLicenseSummary}"
+                                   Foreground="#D0D0D0"
+                                   TextWrapping="Wrap" />
+                        <Button Content="隐私政策"
+                                Command="{Binding ShowPrivacyPolicyCommand}"
+                                Background="#FF2D6CDF"
+                                Foreground="White"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Margin="0,8,0,0" />
+                        <Button Content="关闭"
+                                Command="{Binding CloseAboutCommand}"
+                                Background="#33FFFFFF"
+                                Foreground="White"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </ScrollViewer>
+        </Border>
+
+        <!-- External link confirmation -->
+        <Border IsVisible="{Binding IsExternalLinkConfirmVisible}" Background="#CC000000">
+            <Border Background="#FF1E1E1E"
+                    CornerRadius="10"
+                    Padding="20"
+                    Margin="24"
+                    MaxWidth="440"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="打开浏览器？"
+                               FontSize="20"
+                               FontWeight="Bold"
+                               Foreground="White" />
+                    <TextBlock Text="将在浏览器中打开 GitHub 上的 Shot No Track 隐私政策页面。"
+                               Foreground="#D0D0D0"
+                               TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal"
+                                Spacing="8"
+                                HorizontalAlignment="Right">
+                        <Button Content="取消"
+                                Command="{Binding CancelExternalLinkCommand}"
+                                Background="#33FFFFFF"
+                                Foreground="White" />
+                        <Button Content="打开浏览器"
+                                Command="{Binding ConfirmExternalLinkCommand}"
+                                Background="#FF2D6CDF"
+                                Foreground="White" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+    </Grid>
 </UserControl>

@@ -271,6 +271,12 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 
 ---
 
+## 隐私政策
+
+见 [PRIVACY.md](PRIVACY.md)。
+
+---
+
 ## 许可
 
 本项目采用**分层许可**，详见 [LICENSING.md](LICENSING.md)：
