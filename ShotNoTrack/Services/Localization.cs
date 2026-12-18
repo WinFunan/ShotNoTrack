@@ -74,6 +74,14 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string PayloadPlaceholder => Pick("写入 Slot 的文本内容", "Payload for Write slot");
 
+    public string DangerModeLabel => Pick(
+        "危险模式（仅本次运行）",
+        "Danger mode (this session only)");
+
+    public string DangerModeHint => Pick(
+        "开启后：拍摄完成会自动清空密码、所有输入框、选中的 Base、状态、列表与已解密内容，并锁定已解锁会话；检测到息屏将直接退出应用。不会持久化保存。",
+        "When enabled: after a capture, the password, all input fields, the selected base, status, lists and decrypted content are cleared and the unlocked session is locked; turning the screen off exits the app immediately. Not persisted.");
+
     public string CreateVaultButton => Pick("创建 Vault", "Create vault");
 
     public string CapturePhotoButton => Pick("拍摄照片", "Capture photo");
@@ -257,6 +265,10 @@ public sealed class Localization : INotifyPropertyChanged
     public string CreateOrOpenVaultFirst => Pick(
         "请先创建或打开 Vault。",
         "Create or open a vault first.");
+
+    public string SelectBaseFirst => Pick(
+        "请先选择一个 Base。",
+        "Select a base first.");
 
     public string EnterPasswordForThisBase => Pick(
         "请输入此 Base 的密码。",

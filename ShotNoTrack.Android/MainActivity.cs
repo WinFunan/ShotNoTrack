@@ -19,10 +19,13 @@ public class MainActivity : AvaloniaMainActivity
 {
     private const string LogTag = "ShotNoTrack";
     private AndroidCameraCaptureLauncher? _cameraLauncher;
+    private ScreenOffReceiver? _screenOffReceiver;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate begin");
+        // Danger Mode is never persisted; a fresh activity launch always starts with it off.
+        DangerModeState.IsEnabled = false;
         base.OnCreate(savedInstanceState);
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate after base");
 
@@ -32,7 +35,104 @@ public class MainActivity : AvaloniaMainActivity
         _cameraLauncher = new AndroidCameraCaptureLauncher(this);
         PlatformServices.Camera = _cameraLauncher;
         PlatformServices.Browser = new AndroidBrowserLauncher(this);
+        RegisterScreenOffReceiver();
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate end");
+    }
+
+    private void RegisterScreenOffReceiver()
+    {
+        try
+        {
+            _screenOffReceiver = new ScreenOffReceiver(this);
+            var filter = new IntentFilter(Intent.ActionScreenOff);
+            if (OperatingSystem.IsAndroidVersionAtLeast(33))
+            {
+                RegisterReceiver(
+                    _screenOffReceiver,
+                    filter,
+                    global::Android.Content.Context.ReceiverNotExported);
+            }
+            else
+            {
+                RegisterReceiver(_screenOffReceiver, filter);
+            }
+        }
+        catch (Exception ex)
+        {
+            _screenOffReceiver = null;
+            global::Android.Util.Log.Error(LogTag, "Failed to register screen-off receiver: " + ex);
+        }
+    }
+
+    private void ExitForDangerMode()
+    {
+        if (IsFinishing || IsDestroyed)
+        {
+            return;
+        }
+
+        global::Android.Util.Log.Info(LogTag, "Danger mode: screen off, exiting app");
+        try
+        {
+            FinishAffinity();
+        }
+        catch
+        {
+            // Keep going: terminating the process must not depend on task teardown.
+        }
+
+        try
+        {
+            FinishAndRemoveTask();
+        }
+        catch
+        {
+            // Keep going: terminating the process must not depend on task teardown.
+        }
+
+        var handler = new Handler(Looper.MainLooper!);
+        handler.PostDelayed(
+            () => global::Android.OS.Process.KillProcess(global::Android.OS.Process.MyPid()),
+            200);
+    }
+
+    protected override void OnDestroy()
+    {
+        if (_screenOffReceiver is not null)
+        {
+            try
+            {
+                UnregisterReceiver(_screenOffReceiver);
+            }
+            catch
+            {
+                // Receiver may already have been unregistered during teardown.
+            }
+
+            _screenOffReceiver = null;
+        }
+
+        base.OnDestroy();
+    }
+
+    private sealed class ScreenOffReceiver : BroadcastReceiver
+    {
+        private readonly MainActivity _activity;
+
+        public ScreenOffReceiver(MainActivity activity)
+        {
+            _activity = activity;
+        }
+
+        public override void OnReceive(Context? context, Intent? intent)
+        {
+            if (intent?.Action != Intent.ActionScreenOff || !DangerModeState.IsEnabled)
+            {
+                return;
+            }
+
+            _activity.RunOnUiThread(_activity.ExitForDangerMode);
+        }
     }
 
     protected override void OnResume()

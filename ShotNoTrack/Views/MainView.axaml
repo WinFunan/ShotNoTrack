@@ -28,6 +28,13 @@
                            Opacity="0.45"
                            TextWrapping="Wrap" />
 
+                <CheckBox Content="{Binding L.DangerModeLabel}"
+                          IsChecked="{Binding IsDangerModeEnabled, Mode=TwoWay}" />
+                <TextBlock Text="{Binding L.DangerModeHint}"
+                           FontSize="11"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+
                 <TextBlock Text="{Binding L.VaultLayoutLabel}"
                            FontWeight="SemiBold"
                            FontSize="12"

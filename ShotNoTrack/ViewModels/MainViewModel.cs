@@ -64,6 +64,14 @@ public partial class MainViewModel : ViewModelBase
     private bool _isBusy;
 
     [ObservableProperty]
+    private bool _isDangerModeEnabled;
+
+    partial void OnIsDangerModeEnabledChanged(bool value)
+    {
+        DangerModeState.IsEnabled = value;
+    }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsMainVisible))]
     private bool _isOobeVisible;
 
@@ -93,6 +101,8 @@ public partial class MainViewModel : ViewModelBase
 
     public MainViewModel()
     {
+        // Danger Mode is intentionally ephemeral: every fresh app start begins with it off.
+        DangerModeState.IsEnabled = false;
         Localization.Current.PropertyChanged += OnLocalizationChanged;
 
         try
@@ -155,6 +165,18 @@ public partial class MainViewModel : ViewModelBase
         }
 
         SelectedBaseIndex = 0;
+    }
+
+    private bool HasValidSelectedBase(int baseCount, out int baseIndex)
+    {
+        baseIndex = SelectedBaseIndex;
+        if (baseIndex < 0 || baseIndex >= baseCount)
+        {
+            Status = L.SelectBaseFirst;
+            return false;
+        }
+
+        return true;
     }
 
     private void ApplyVaultConfig(VaultConfig config)
@@ -321,13 +343,17 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
+        if (!HasValidSelectedBase(_vault.Config.BaseCount, out var baseIndex))
+        {
+            return;
+        }
+
         IsBusy = true;
         try
         {
             await _gate.WaitAsync();
             try
             {
-                var baseIndex = SelectedBaseIndex;
                 var password = Password;
                 await Task.Run(() => _vault.ActivateBase(baseIndex, password));
                 _session?.Dispose();
@@ -366,13 +392,17 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
+        if (!HasValidSelectedBase(_vault.Config.BaseCount, out var baseIndex))
+        {
+            return;
+        }
+
         IsBusy = true;
         try
         {
             await _gate.WaitAsync();
             try
             {
-                var baseIndex = SelectedBaseIndex;
                 var password = Password;
                 var session = await Task.Run(() => _vault.UnlockBase(baseIndex, password));
                 IReadOnlyList<SlotInfo> found;
@@ -428,6 +458,11 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
+        if (!HasValidSelectedBase(vault.Config.BaseCount, out var baseIndex))
+        {
+            return;
+        }
+
         if (!int.TryParse(SlotIndexText, out var slotIndex) ||
             slotIndex < 0 ||
             slotIndex >= vault.Config.SlotsPerBase)
@@ -449,7 +484,6 @@ public partial class MainViewModel : ViewModelBase
             await _gate.WaitAsync();
             try
             {
-                var baseIndex = SelectedBaseIndex;
                 await Task.Run(() => vault.SaveSlot(baseIndex, slotIndex, bytes, SlotMediaType.Text));
                 Status = L.SlotWritten(bytes.Length, baseIndex, slotIndex);
             }
@@ -497,9 +531,11 @@ public partial class MainViewModel : ViewModelBase
             initialSlotIndex);
 
         IsBusy = true;
+        var captureFlowStarted = false;
         byte[]? photo = null;
         try
         {
+            captureFlowStarted = true;
             var result = await camera.CaptureAsync(options);
             photo = result?.Jpeg;
             if (result is null || photo is null || photo.Length == 0)
@@ -548,6 +584,11 @@ public partial class MainViewModel : ViewModelBase
             if (photo is not null)
             {
                 CryptographicOperations.ZeroMemory(photo);
+            }
+
+            if (captureFlowStarted && IsDangerModeEnabled)
+            {
+                ClearSensitiveUi();
             }
 
             IsBusy = false;
@@ -696,6 +737,34 @@ public partial class MainViewModel : ViewModelBase
         _pendingExternalUrl = null;
     }
 
+    /// <summary>
+    /// Danger Mode wipe: erase all sensitive UI state and lock any unlocked session.
+    /// Vault layout inputs are cleared too so no input field keeps visible data.
+    /// </summary>
+    private void ClearSensitiveUi()
+    {
+        _session?.Dispose();
+        _session = null;
+
+        Password = string.Empty;
+        SlotIndexText = string.Empty;
+        Payload = string.Empty;
+        BaseCountText = string.Empty;
+        SlotsPerBaseText = string.Empty;
+        SlotSizeKibText = string.Empty;
+        SelectedBaseIndex = -1;
+        Slots.Clear();
+        Details = string.Empty;
+        Status = string.Empty;
+
+        IsAboutVisible = false;
+        IsSettingsVisible = false;
+        IsCreateConfirmVisible = false;
+        IsExternalLinkConfirmVisible = false;
+        _pendingCreateConfig = null;
+        _pendingExternalUrl = null;
+    }
+
     private void OnLocalizationChanged(object? sender, PropertyChangedEventArgs e)
     {
         // Keep the visible status line consistent with the newly selected language.
@@ -710,6 +779,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         _disposed = true;
+        DangerModeState.IsEnabled = false;
         Localization.Current.PropertyChanged -= OnLocalizationChanged;
         _session?.Dispose();
         _vault?.Dispose();

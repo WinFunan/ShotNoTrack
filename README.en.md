@@ -19,6 +19,7 @@ installable Android Debug APKs with GitHub Actions.
 | Avalonia 12 | ✅ |
 | UI languages | ✅ Simplified Chinese / English (follows system; switchable in Settings) |
 | Screen shown on launch | ✅ Configurable in Settings: main screen or camera; takes effect on next launch |
+| Danger mode | ✅ Session-only (not persisted); clears sensitive UI and locks the unlocked session after capture; exits the app on screen-off |
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |
 | Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v2 manifest + reserved flags bits |
