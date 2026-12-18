@@ -12,6 +12,10 @@
     <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+    <!-- Standalone Debug APK: Fast Deployment would expect the IDE to push
+         assemblies into files/.__override__ and crash with "No assemblies
+         found" when the APK is installed directly with adb install. -->
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
   </PropertyGroup>
 
   <ItemGroup>

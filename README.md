@@ -65,10 +65,15 @@ dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj
 
 # Android APK
 dotnet workload install android
-dotnet build ShotNoTrack.Android/ShotNoTrack.Android.csproj -c Debug -f net10.0-android
+dotnet build ShotNoTrack.Android/ShotNoTrack.Android.csproj -c Debug -f net10.0-android -p:EmbedAssembliesIntoApk=true
 ```
 
 APK 输出在 `ShotNoTrack.Android/bin/Debug/net10.0-android/`。
+
+> Debug 构建已设置 `EmbedAssembliesIntoApk=true`，因此 CI 产出的 APK 可以直接
+> `adb install`。不要用 Fast Deployment 的 Debug APK 直接侧载：它要求 IDE 把程序集
+> 推送到 `files/.__override__/`，否则启动时会报
+> `No assemblies found ... Assuming this is part of Fast Deployment` 并 SIGABRT。
 
 推送到 `main` 或手动触发 Actions 后，可在 CI 的 `ShotNoTrack-android-debug`
 artifact 中下载 APK。

@@ -87,6 +87,7 @@ jobs:
           -c Debug
           -f net10.0-android
           -p:AndroidPackageFormat=apk
+          -p:EmbedAssembliesIntoApk=true
 
       - name: Build signed release APK
         if: github.event_name == 'workflow_dispatch' && inputs.release == true
