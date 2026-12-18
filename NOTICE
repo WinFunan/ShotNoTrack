@@ -6,26 +6,37 @@ https://github.com/WinFunan/ShotNoTrack
 
 Scope
 -----
-This NOTICE and the README form the "specific description" for the purpose
-of the licence.
+This NOTICE, LICENSING.md and the README form the "specific description"
+for the purpose of the licences.
 
-Unless otherwise stated in this repository, the original source code,
-documentation, assets and the Android package (APK) produced from this
-repository are licensed under the WinFunan Partial Licence v1.1.
-See the LICENSE file for the full text.
+Shot No Track uses split licensing:
 
-This is not an OSI-approved open-source licence. It restricts commercial
-use and restricts modification and distribution of modified versions
-without prior written explicit permission.
+- ShotNoTrack.Core/ and ShotNoTrack.Core.Tests/ (the core vault/crypto
+  library and its tests) are licensed under the GNU General Public
+  License v3.0 or later (GPL-3.0-or-later). See COPYING.
+
+- ShotNoTrack/ (the Avalonia shared UI), ShotNoTrack.Android/ (the Android
+  host and platform glue), documentation, assets and the "Shot No Track" /
+  "WinFunan" names, logos and trade dress are licensed or reserved under
+  the WinFunan Partial Licence v1.1, unless otherwise stated. See LICENSE.
+  This is not an OSI-approved open-source licence. It restricts commercial
+  use and restricts modification and distribution of modified versions
+  without prior written explicit permission.
+
+- Third-party components remain under their own licences.
+
+See LICENSING.md for the directory-level scope, SPDX identifiers, and the
+GPL copyleft note about combined works. The Android APK combines the GPL
+core with the WinFunan shell; see LICENSING.md before redistributing it.
 
 Third-party components
 ----------------------
 This project depends on third-party components that remain under their
-own licences. The WinFunan Partial Licence does not change, replace or
-relicense those components. If this licence conflicts with the licence
-of a third-party component, that component's licence governs for that
-component. Third-party components are not part of the "Licensed Subject
-Matter" under the WinFunan Partial Licence.
+own licences. Neither the GPL nor the WinFunan Partial Licence changes,
+replaces or relicenses those components. If a project licence conflicts
+with the licence of a third-party component, that component's licence
+governs for that component. Third-party components are not part of the
+"Licensed Subject Matter" under the WinFunan Partial Licence.
 
 Direct dependencies (see NuGet package metadata and upstream projects for
 the exact terms and full licence texts):

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1
 using System.Collections.ObjectModel;
 using System.Security.Cryptography;
 using System.Text;

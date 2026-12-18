@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1
 using Android.App;
 using Android.Content.PM;
 using Android.OS;

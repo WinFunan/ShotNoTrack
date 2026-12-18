@@ -273,10 +273,17 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 
 ## 许可
 
-本项目原创部分采用 **WinFunan Partial Licence v1.1**，全文见 [LICENSE](LICENSE)。
+本项目采用**分层许可**，详见 [LICENSING.md](LICENSING.md)：
 
-- 这不是 OSI 批准的开源许可证；商业性使用、修改以及修改版本的分发需要事先取得书面明确许可。
-- 修改版本被分发时须继续以本许可证为许可框架，并保证接收者能通过简单方式获取对应的完整原始表达。
-- 许可证正文为中文。
-- v1.1 补充了无担保声明、责任限制、法律适用与争议解决、终止、其他及强制性法律条款；v1.0 已授予的许可不因版本变更而撤销。
-- 第三方组件不适用本许可证，仍受其各自许可证约束；详见 [NOTICE](NOTICE)。
+| 部分 | 许可证 |
+|---|---|
+| `ShotNoTrack.Core/` 与 `ShotNoTrack.Core.Tests/` | **GPL-3.0-or-later**，全文见 [COPYING](COPYING) |
+| `ShotNoTrack/`（Avalonia UI）、`ShotNoTrack.Android/`（Android 宿主与平台胶水） | **WinFunan Partial Licence v1.1**，全文见 [LICENSE](LICENSE) |
+| 文档、构建/CI 配置 | WinFunan Partial Licence v1.1，除非另有说明 |
+| “Shot No Track”“WinFunan”、图标、商标与商业外观 | WinFunan 保留商标权，不授予商标许可 |
+| 第三方组件 | 各自许可证，见 [NOTICE](NOTICE) |
+
+- **核心是 GPL-3.0-or-later**：可自由使用、修改、再分发，但分发时须遵守 GPL 的源码提供与许可声明义务。
+- **外壳/UI 不是开源许可证**：商业性使用、修改以及修改版本的分发需要事先取得书面明确许可；v1.1 已补充无担保声明、责任限制、法律适用、终止等条款。
+- **GPL 的 copyleft 注意事项**：UI 引用了 GPL 核心，二者的组合分发须对核心遵守 GPL。WinFunan 作为核心版权人，可另行授权官方 APP 构建；该授权不自动适用于第三方。详见 [LICENSING.md](LICENSING.md)。
+- 第三方组件不适用上述任一许可证，仍受其各自许可证约束；详见 [NOTICE](NOTICE)。

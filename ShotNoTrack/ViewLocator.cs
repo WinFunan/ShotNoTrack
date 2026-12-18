@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1
 using System;
 using System.Diagnostics.CodeAnalysis;
 using Avalonia.Controls;

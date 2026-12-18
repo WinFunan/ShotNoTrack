@@ -1,4 +1,5 @@
-﻿using Android.App;
+// SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1
+using Android.App;
 using Android.Runtime;
 using Avalonia;
 using Avalonia.Android;
