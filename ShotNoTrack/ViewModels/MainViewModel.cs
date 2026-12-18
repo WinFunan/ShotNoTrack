@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -19,14 +20,13 @@ public partial class MainViewModel : ViewModelBase
 
     public string VaultPath { get; }
 
-    public string AppVersionText => $"版本 {AppInfo.Version}";
-    public string AppLicenseSummary => AppInfo.LicenseSummary;
+    public Localization L => Localization.Current;
 
     public ObservableCollection<string> Bases { get; } = new();
     public ObservableCollection<string> Slots { get; } = new();
 
     [ObservableProperty]
-    private string _status = "Ready.";
+    private string _status = Localization.Current.StatusReady;
 
     [ObservableProperty]
     private string _details = string.Empty;
@@ -69,6 +69,8 @@ public partial class MainViewModel : ViewModelBase
 
     public MainViewModel()
     {
+        Localization.Current.PropertyChanged += OnLocalizationChanged;
+
         try
         {
             VaultPath = VaultPaths.DefaultVaultPath;
@@ -76,7 +78,7 @@ public partial class MainViewModel : ViewModelBase
         catch (Exception ex)
         {
             VaultPath = string.Empty;
-            Status = $"Vault path unavailable: {ex.Message}";
+            Status = L.VaultPathUnavailable(ex.Message);
         }
 
         // First-run onboarding: show OOBE only when there is no vault file yet.
@@ -115,7 +117,7 @@ public partial class MainViewModel : ViewModelBase
             !int.TryParse(SlotSizeKibText, out var slotSizeKib) ||
             slotSizeKib <= 0)
         {
-            Status = "Base count, slots per base and slot size must be integers.";
+            Status = L.VaultConfigMustBeIntegers;
             return false;
         }
 
@@ -131,7 +133,7 @@ public partial class MainViewModel : ViewModelBase
         }
         catch (Exception ex) when (ex is ArgumentOutOfRangeException or OverflowException)
         {
-            Status = $"Invalid vault layout: {ex.Message}";
+            Status = L.InvalidVaultLayout(ex.Message);
             return false;
         }
     }
@@ -145,7 +147,7 @@ public partial class MainViewModel : ViewModelBase
 
         if (!File.Exists(VaultPath))
         {
-            Status = "No vault yet. Create one to begin.";
+            Status = L.NoVaultYet;
             return;
         }
 
@@ -153,14 +155,14 @@ public partial class MainViewModel : ViewModelBase
         {
             _vault = Vault.Open(VaultPath);
             ApplyVaultConfig(_vault.Config);
-            Status =
-                $"Existing vault opened: {_vault.Config.BaseCount} bases x " +
-                $"{_vault.Config.SlotsPerBase} slots x {_vault.Config.SlotBodySize / 1024} KiB. " +
-                "Select a base and enter its password.";
+            Status = L.ExistingVaultOpened(
+                _vault.Config.BaseCount,
+                _vault.Config.SlotsPerBase,
+                _vault.Config.SlotBodySize / 1024);
         }
         catch (Exception ex)
         {
-            Status = $"Could not open the existing vault: {ex.Message}";
+            Status = L.CouldNotOpenExistingVault(ex.Message);
         }
     }
 
@@ -174,7 +176,7 @@ public partial class MainViewModel : ViewModelBase
 
         if (string.IsNullOrWhiteSpace(Password))
         {
-            Status = "Enter a password for base 00 first.";
+            Status = L.PasswordForBase00First;
             return;
         }
 
@@ -199,10 +201,10 @@ public partial class MainViewModel : ViewModelBase
                 _vault = vault;
                 ApplyVaultConfig(vault.Config);
                 IsOobeVisible = false;
-                Status =
-                    $"Created {vault.Config.BaseCount} bases x {vault.Config.SlotsPerBase} slots x " +
-                    $"{vault.Config.SlotBodySize / 1024} KiB. Base 00 is activated with your password; " +
-                    "the other bases use discarded keys.";
+                Status = L.CreatedVault(
+                    vault.Config.BaseCount,
+                    vault.Config.SlotsPerBase,
+                    vault.Config.SlotBodySize / 1024);
             }
             finally
             {
@@ -211,7 +213,7 @@ public partial class MainViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            Status = $"Create failed: {ex.Message}";
+            Status = L.CreateFailed(ex.Message);
         }
         finally
         {
@@ -224,13 +226,13 @@ public partial class MainViewModel : ViewModelBase
     {
         if (IsBusy || _vault is null)
         {
-            Status = "Create or open a vault first.";
+            Status = L.CreateOrOpenVaultFirst;
             return;
         }
 
         if (string.IsNullOrWhiteSpace(Password))
         {
-            Status = "Enter a password for this base.";
+            Status = L.EnterPasswordForThisBase;
             return;
         }
 
@@ -247,9 +249,7 @@ public partial class MainViewModel : ViewModelBase
                 _session = null;
                 Slots.Clear();
                 Details = string.Empty;
-                Status =
-                    $"Base {baseIndex:00} re-keyed. Any content written before activation is now " +
-                    "unrecoverable by design.";
+                Status = L.BaseRekeyed(baseIndex);
             }
             finally
             {
@@ -258,7 +258,7 @@ public partial class MainViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            Status = $"Activation failed: {ex.Message}";
+            Status = L.ActivationFailed(ex.Message);
         }
         finally
         {
@@ -271,13 +271,13 @@ public partial class MainViewModel : ViewModelBase
     {
         if (IsBusy || _vault is null)
         {
-            Status = "Create or open a vault first.";
+            Status = L.CreateOrOpenVaultFirst;
             return;
         }
 
         if (string.IsNullOrWhiteSpace(Password))
         {
-            Status = "Enter the password for this base.";
+            Status = L.EnterThePasswordForThisBase;
             return;
         }
 
@@ -306,13 +306,13 @@ public partial class MainViewModel : ViewModelBase
                 Slots.Clear();
                 foreach (var slot in found)
                 {
-                    Slots.Add($"Slot {slot.Index:00}  |  {slot.Type}  |  {slot.Length} bytes");
+                    Slots.Add(L.SlotListItem(slot.Index, slot.Type, slot.Length));
                 }
 
                 Details = string.Empty;
                 Status = found.Count == 0
-                    ? $"Base {baseIndex:00} unlocked. No used slots were found."
-                    : $"Base {baseIndex:00} unlocked. {found.Count} used slot(s).";
+                    ? L.BaseUnlockedNoSlots(baseIndex)
+                    : L.BaseUnlocked(baseIndex, found.Count);
             }
             finally
             {
@@ -321,11 +321,11 @@ public partial class MainViewModel : ViewModelBase
         }
         catch (InvalidPasswordException)
         {
-            Status = "Wrong password, or this base was never activated.";
+            Status = L.WrongPasswordOrUnactivated;
         }
         catch (Exception ex)
         {
-            Status = $"Unlock failed: {ex.Message}";
+            Status = L.UnlockFailed(ex.Message);
         }
         finally
         {
@@ -339,7 +339,7 @@ public partial class MainViewModel : ViewModelBase
         var vault = _vault;
         if (IsBusy || vault is null)
         {
-            Status = "Create or open a vault first.";
+            Status = L.CreateOrOpenVaultFirst;
             return;
         }
 
@@ -347,14 +347,14 @@ public partial class MainViewModel : ViewModelBase
             slotIndex < 0 ||
             slotIndex >= vault.Config.SlotsPerBase)
         {
-            Status = $"Slot index must be between 0 and {vault.Config.SlotsPerBase - 1}.";
+            Status = L.SlotIndexRange(vault.Config.SlotsPerBase - 1);
             return;
         }
 
         var bytes = Encoding.UTF8.GetBytes(Payload);
         if (bytes.Length > vault.Config.SlotBodySize)
         {
-            Status = $"Payload is too large ({bytes.Length} bytes); this vault's slot capacity is {vault.Config.SlotBodySize} bytes.";
+            Status = L.PayloadTooLarge(bytes.Length, vault.Config.SlotBodySize);
             return;
         }
 
@@ -366,10 +366,7 @@ public partial class MainViewModel : ViewModelBase
             {
                 var baseIndex = SelectedBaseIndex;
                 await Task.Run(() => vault.SaveSlot(baseIndex, slotIndex, bytes, SlotMediaType.Text));
-                Status =
-                    $"Wrote {bytes.Length} bytes to base {baseIndex:00}, slot {slotIndex:00}, " +
-                    "without a password. If this base was never activated, the data is now " +
-                    "unrecoverable and the app cannot tell.";
+                Status = L.SlotWritten(bytes.Length, baseIndex, slotIndex);
             }
             finally
             {
@@ -378,7 +375,7 @@ public partial class MainViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            Status = $"Write failed: {ex.Message}";
+            Status = L.WriteFailed(ex.Message);
         }
         finally
         {
@@ -392,13 +389,13 @@ public partial class MainViewModel : ViewModelBase
         var vault = _vault;
         if (IsBusy || vault is null)
         {
-            Status = "Create or open a vault first.";
+            Status = L.CreateOrOpenVaultFirst;
             return;
         }
 
         if (PlatformServices.Camera is not { IsSupported: true } camera)
         {
-            Status = "Camera capture is not available on this platform.";
+            Status = L.CameraUnavailable;
             return;
         }
 
@@ -406,7 +403,7 @@ public partial class MainViewModel : ViewModelBase
             slotIndex < 0 ||
             slotIndex >= vault.Config.SlotsPerBase)
         {
-            Status = $"Slot index must be between 0 and {vault.Config.SlotsPerBase - 1}.";
+            Status = L.SlotIndexRange(vault.Config.SlotsPerBase - 1);
             return;
         }
 
@@ -417,13 +414,13 @@ public partial class MainViewModel : ViewModelBase
             photo = await camera.CaptureAsync();
             if (photo is null || photo.Length == 0)
             {
-                Status = "Photo capture was cancelled.";
+                Status = L.PhotoCaptureCancelled;
                 return;
             }
 
             if (photo.Length > vault.Config.SlotBodySize)
             {
-                Status = $"Photo is {photo.Length} bytes; this vault's slot capacity is {vault.Config.SlotBodySize} bytes.";
+                Status = L.PhotoTooLarge(photo.Length, vault.Config.SlotBodySize);
                 return;
             }
 
@@ -433,9 +430,7 @@ public partial class MainViewModel : ViewModelBase
             {
                 var bytes = photo;
                 await Task.Run(() => vault.SaveSlot(baseIndex, slotIndex, bytes, SlotMediaType.Photo));
-                Status =
-                    $"Captured {bytes.Length} bytes and wrote them to base {baseIndex:00}, " +
-                    $"slot {slotIndex:00}. The JPEG buffer was zeroed after the write.";
+                Status = L.PhotoCaptured(bytes.Length, baseIndex, slotIndex);
             }
             finally
             {
@@ -444,7 +439,7 @@ public partial class MainViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            Status = $"Capture failed: {ex.Message}";
+            Status = L.CaptureFailed(ex.Message);
         }
         finally
         {
@@ -464,7 +459,7 @@ public partial class MainViewModel : ViewModelBase
         var session = _session;
         if (IsBusy || vault is null || session is null)
         {
-            Status = "Unlock the selected base first.";
+            Status = L.UnlockSelectedBaseFirst;
             return;
         }
 
@@ -472,7 +467,7 @@ public partial class MainViewModel : ViewModelBase
             slotIndex < 0 ||
             slotIndex >= vault.Config.SlotsPerBase)
         {
-            Status = $"Slot index must be between 0 and {vault.Config.SlotsPerBase - 1}.";
+            Status = L.SlotIndexRange(vault.Config.SlotsPerBase - 1);
             return;
         }
 
@@ -490,20 +485,22 @@ public partial class MainViewModel : ViewModelBase
                     var previewLength = Math.Min(bytes.Length, maxPreviewBytes);
                     var preview = Encoding.UTF8.GetString(bytes, 0, previewLength);
                     Details = bytes.Length > previewLength
-                        ? preview + $"\n… ({bytes.Length - previewLength} more bytes not shown)"
+                        ? preview + L.TextPreviewTruncated(bytes.Length - previewLength)
                         : preview;
                 }
                 else
                 {
                     var headerLength = Math.Min(bytes.Length, 16);
                     var hex = Convert.ToHexString(bytes.AsSpan(0, headerLength));
-                    Details =
-                        $"[{result.Info.Type}] {bytes.Length} bytes\n" +
-                        $"First {headerLength} bytes (hex): {hex}" +
-                        (bytes.Length > headerLength ? " …" : string.Empty);
+                    Details = L.SlotDetailsSummary(
+                        result.Info.Type,
+                        bytes.Length,
+                        headerLength,
+                        hex,
+                        bytes.Length > headerLength);
                 }
 
-                Status = $"Read {bytes.Length} bytes ({result.Info.Type}) from slot {slotIndex:00}.";
+                Status = L.ReadStatus(bytes.Length, result.Info.Type, slotIndex);
             }
             finally
             {
@@ -512,7 +509,7 @@ public partial class MainViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            Status = $"Read failed: {ex.Message}";
+            Status = L.ReadFailed(ex.Message);
         }
         finally
         {
@@ -530,9 +527,15 @@ public partial class MainViewModel : ViewModelBase
     private void CloseAbout() => IsAboutVisible = false;
 
     [RelayCommand]
+    private void UseChinese() => Localization.Current.SetLanguage(AppLanguage.Chinese);
+
+    [RelayCommand]
+    private void UseEnglish() => Localization.Current.SetLanguage(AppLanguage.English);
+
+    [RelayCommand]
     private void ShowPrivacyPolicy()
     {
-        _pendingExternalUrl = AppInfo.PrivacyPolicyUrl;
+        _pendingExternalUrl = Localization.Current.PrivacyPolicyUrl;
         IsExternalLinkConfirmVisible = true;
     }
 
@@ -549,7 +552,7 @@ public partial class MainViewModel : ViewModelBase
 
         if (PlatformServices.Browser is not { IsSupported: true } browser)
         {
-            Status = "Browser is not available on this platform.";
+            Status = L.BrowserUnavailable;
             return;
         }
 
@@ -557,11 +560,11 @@ public partial class MainViewModel : ViewModelBase
         {
             browser.Open(url);
             IsAboutVisible = false;
-            Status = "Opened privacy policy in the browser.";
+            Status = L.PrivacyPolicyOpened;
         }
         catch (Exception ex)
         {
-            Status = $"Could not open browser: {ex.Message}";
+            Status = L.CouldNotOpenBrowser(ex.Message);
         }
     }
 
@@ -572,6 +575,12 @@ public partial class MainViewModel : ViewModelBase
         _pendingExternalUrl = null;
     }
 
+    private void OnLocalizationChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // Keep the visible status line consistent with the newly selected language.
+        Status = Localization.Current.StatusReady;
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -580,6 +589,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         _disposed = true;
+        Localization.Current.PropertyChanged -= OnLocalizationChanged;
         _session?.Dispose();
         _vault?.Dispose();
         _gate.Dispose();

@@ -1,6 +1,10 @@
 # Shot No Track
 
-**简体中文** | [English](README.en.md)
+**简体中文** | [English](#en) | [English only](README.en.md)
+
+<a id="zh-cn"></a>
+
+## 简体中文
 
 > “致力于让您拍摄的照片无迹可寻”的相机应用 —— 当前为 **Android 雏形**。
 
@@ -10,12 +14,13 @@
 
 ---
 
-## 当前实现
+### 当前实现
 
 | 项目 | 状态 |
 |---|---|
 | .NET 10 | ✅ |
 | Avalonia 12 | ✅ |
+| 界面语言 | ✅ 简体中文 / English（跟随系统，可在“关于”中切换） |
 | Android APK | ✅ GitHub Actions 构建 |
 | 单容器文件（随机预填充） | ✅ |
 | base 数量 / 每 base slot 数 / slot 容量可自定义（默认 8 × 16 × 512 KiB） | ✅ v2 清单 + flags 保留位 |
@@ -35,7 +40,7 @@
 
 ---
 
-## 目录结构
+### 目录结构
 
 ```
 ShotNoTrack.Core/          核心容器、加密、会话
@@ -57,7 +62,7 @@ ShotNoTrack.Core.Tests/    xUnit 测试
 
 ---
 
-## 构建
+### 构建
 
 需要 .NET 10 SDK。Android 构建还需要 Android workload 与 Android SDK。
 
@@ -80,7 +85,7 @@ APK 输出在 `ShotNoTrack.Android/bin/Debug/net10.0-android/`。
 推送到 `main` 或手动触发 Actions 后，可在 CI 的 `ShotNoTrack-android-debug`
 artifact 中下载 APK。
 
-### 手动发布签名 APK
+#### 手动发布签名 APK
 
 只有在 **Actions → Android CI → Run workflow** 手动触发（`workflow_dispatch`）时，
 才会显示“发布版本”勾选框；`push` / `pull_request` 永远只构建 Debug APK，不读取签名 Secrets。
@@ -112,9 +117,9 @@ base64 -w0 shotnotrack-release.jks > shotnotrack-release.b64
 
 ---
 
-## 核心机制
+### 核心机制
 
-### 容器
+#### 容器
 
 整个 vault 是一个**预分配、随机填充**的单文件。每个 base 是文件中的一个逻辑区域，
 每个 slot 是固定大小的记录。未使用的 slot 保持随机字节，没有“已用/未用”标记。
@@ -139,7 +144,7 @@ base64 -w0 shotnotrack-release.jks > shotnotrack-release.b64
 `flags` 的第 0 位预留给**自动 mtime 混淆操作**。当前版本只实现该位的写入、读取和校验
 （`VaultFlags.AutoMtimeObfuscation`）；真正的 mtime 混淆行为尚未实现。
 
-### 布局示例
+#### 布局示例
 
 ```
 Vault = [Manifest 64 B][Base 00][Base 01]...[Base N-1]
@@ -147,7 +152,7 @@ Base  = [BaseHeader 8 KiB][Slot 0][Slot 1]...[Slot M-1]
 Slot  = [SlotHeader 1280 B][SlotBody: slotBodySize]
 ```
 
-### 密钥层级
+#### 密钥层级
 
 ```
 用户密码
@@ -164,13 +169,13 @@ Slot  = [SlotHeader 1280 B][SlotBody: slotBodySize]
 - 写入只需要 base 公钥，所以可以写入未激活 base；此时数据永久不可恢复，
   而应用不会察觉。
 
-### 为什么“激活”是 re-key
+#### 为什么“激活”是 re-key
 
 如果私钥已被丢弃的随机 key 加密，就不可能再用用户密码重新加密同一把私钥。
 所以本原型的激活操作是：**生成新密钥对、覆盖公钥、把该 base 的所有 slot 重填随机**。
 激活前写入的内容会永久作废。这与“写错就丢”的规则一致，但必须在 UI 中明确警告。
 
-### slot 记录
+#### slot 记录
 
 ```
 [0..1088)   ML-KEM-768 encapsulation (ciphertext)
@@ -187,7 +192,7 @@ Slot  = [SlotHeader 1280 B][SlotBody: slotBodySize]
 对随机封装密文会返回一个伪随机密钥，随后 AES-GCM 的认证标签失败，
 因此“空槽”不会被误判为“已用槽”。
 
-### 相机采集
+#### 相机采集
 
 Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 
@@ -201,7 +206,7 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 
 ---
 
-## 已知限制（重要）
+### 已知限制（重要）
 
 1. **不是取证级“无迹可寻”。** 单文件能消除“哪个 base 被写过”的 inode 级信号，
    但 ctime 仍会记录“何时写过”；块级前后镜像仍可定位变化的区域；
@@ -228,7 +233,7 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 
 ---
 
-## 路线图
+### 路线图
 
 - [x] 全托管 ML-KEM-768（BouncyCastle）替换 RSA
 - [x] Android 相机采集：CameraX → 内存 → 立即加密 → 擦除
@@ -242,7 +247,7 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 - [ ] 安全内存：pinned buffer、`ZeroMemory`、避免 `string` 保存密码
 - [ ] 集成测试与模糊测试
 
-### 悬浮窗拍摄（前台服务）
+#### 悬浮窗拍摄（前台服务）
 
 - [ ] 使用 `foregroundServiceType="camera"` 的前台服务承载 CameraX，悬浮窗显示预览/快门
 - [ ] 权限与合规：`FOREGROUND_SERVICE_CAMERA`、`POST_NOTIFICATIONS`、`SYSTEM_ALERT_WINDOW`；仅从可见 Activity 启动
@@ -250,11 +255,11 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 - [ ] 验证 Android 15/16 的后台启动限制、FGS 通知、相机绿点/Privacy Dashboard、OEM 后台策略
 - [ ] 定位为“不离开当前 App 的快捷拍摄”；不承诺绕过屏幕时间或隐藏相机使用痕迹
 
-### KeySlot 与槽级隐写（替代保留区方案）
+#### KeySlot 与槽级隐写（替代保留区方案）
 
 > 以下为设计目标，尚未实现。当前实现仍是单 Base 密钥 + v2 清单 + 槽记录格式。
 
-#### KeySlot
+##### KeySlot
 
 - [ ] 每个 base 固定 8 个彼此独立的 KeySlot，始终存在、等长、随机填充；使用与否/类型在字节层不可区分
 - [ ] 每个 KeySlot 通过各自独立因子（口令 / KDF 等）解出**同一个 base master key**；Basic 只交付 master key，Credential 额外交付附加数据（可为诱饵）
@@ -264,7 +269,7 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 - [ ] Credential 槽可携带：隐写槽元数据（索引 / 长度 / 类型 / 派生 seed，不含密钥）、嵌套加密槽密钥、其他附加信息；超长附加信息放进嵌套槽
 - [ ] 诱饵 Credential 槽：内容自洽、可解锁到诱饵嵌套内容；不因大小 / 结构暴露真实与诱饵的差异
 
-#### 槽级隐写
+##### 槽级隐写
 
 - [ ] 取消每 base 32 MiB 保留隐藏区；隐写内容只放在普通 Data Slot 中，不占用专门保留区
 - [ ] 隐写槽**不使用 Base 公钥封装**；使用独立密钥做整槽 AEAD，无明文 magic / header / length；空槽与隐写槽在字节层不可区分
@@ -278,13 +283,13 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 
 ---
 
-## 隐私政策
+### 隐私政策
 
-见 [PRIVACY.md](PRIVACY.md)。
+见 [PRIVACY.md](PRIVACY.md)（中文）或 [PRIVACY.en.md](PRIVACY.en.md)（英文）。
 
 ---
 
-## 许可
+### 许可
 
 本项目采用**分层许可**，详见 [LICENSING.md](LICENSING.md)：
 
@@ -301,3 +306,346 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 - **GPL 的 copyleft 注意事项**：UI 引用了 GPL 核心，二者的组合分发须对核心遵守 GPL。WinFunan 作为核心版权人，可另行授权官方 APP 构建；该授权不自动适用于第三方。详见 [LICENSING.md](LICENSING.md)。
 - **核心贡献 CLA**：向 GPL 核心提交贡献须同意 [CLA.md](CLA.md)。贡献者保留著作权，同时授权 WinFunan 将贡献用于 GPL 核心、WFPL 许可的非核心部分，以及在事先公告后更换为其他许可证类型。
 - 第三方组件不适用上述任一许可证，仍受其各自许可证约束；详见 [NOTICE](NOTICE)。
+
+---
+
+<a id="en"></a>
+
+## English
+
+> A camera app dedicated to leaving no trace of the photos you take — currently an **Android prototype**.
+
+This is a plausible-deniability storage prototype built with **.NET 10 + Avalonia**.
+It is not a finished product for real sensitive data, and it has not been security-audited.
+The current goal is to get the core data model and crypto pipeline working and to produce
+installable Android Debug APKs with GitHub Actions.
+
+---
+
+### Current implementation
+
+| Item | Status |
+|---|---|
+| .NET 10 | ✅ |
+| Avalonia 12 | ✅ |
+| UI languages | ✅ Simplified Chinese / English (follows system; switchable in About) |
+| Android APK | ✅ Built with GitHub Actions |
+| Single container file (randomly prefilled) | ✅ |
+| Configurable base count / slots per base / slot capacity (default 8 × 16 × 512 KiB) | ✅ v2 manifest + reserved flags bits |
+| Argon2id unlocks the base private key | ✅ |
+| ML-KEM-768 encapsulates each slot's AES key | ✅ Managed BouncyCastle 2.7.0 |
+| AES-256-GCM encrypts slot header and body | ✅ |
+| Writing requires no password (writing to an unactivated base silently loses data) | ✅ |
+| Activation = regenerate keys and clear the base | ✅ |
+| Post-quantum KEM | ✅ ML-KEM-768 |
+| Camera capture | ✅ CameraX single JPEG |
+| Video | ⏳ To be implemented |
+| Full metadata resistance (ctime, block-level write patterns) | ⏳ Design phase |
+
+> Note: .NET 10's built-in `MLKem` is **not supported** on Android/iOS/macOS
+> (only Windows CNG and Linux OpenSSL 3.5+ are supported), so this project uses the
+> **fully managed ML-KEM-768** implementation from BouncyCastle 2.7.0 to keep
+> Android and CI behavior consistent.
+
+---
+
+### Repository layout
+
+```
+ShotNoTrack.Core/          Core container, crypto, sessions
+  VaultLayout.cs           Container constants and default layout
+  VaultConfig.cs           Per-vault layout manifest (bases / slots / capacity)
+  VaultCrypto.cs           Argon2id + AES-GCM
+  MlKem.cs                 BouncyCastle ML-KEM-768
+  Vault.cs                 Container create / activate / write / unlock
+  VaultSession.cs          Scan and read from an unlocked base
+ShotNoTrack/               Shared Avalonia UI
+  Services/                Platform camera interfaces
+ShotNoTrack.Android/       Android host
+  CameraActivity.cs        CameraX capture into memory
+  AndroidCameraCaptureLauncher.cs
+  CameraCaptureBridge.cs   In-process JPEG handoff
+ShotNoTrack.Core.Tests/    xUnit tests
+.github/workflows/         Android CI
+```
+
+---
+
+### Building
+
+Requires the .NET 10 SDK. Android builds additionally require the Android workload
+and the Android SDK.
+
+```powershell
+# Core tests
+dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj
+
+# Android APK
+dotnet workload install android
+dotnet build ShotNoTrack.Android/ShotNoTrack.Android.csproj -c Debug -f net10.0-android -p:EmbedAssembliesIntoApk=true
+```
+
+The APK is written to `ShotNoTrack.Android/bin/Debug/net10.0-android/`.
+
+> Debug builds set `EmbedAssembliesIntoApk=true`, so APKs produced by CI can be
+> sideloaded with `adb install`. Do not sideload a Fast Deployment Debug APK
+> directly: it expects the IDE to push assemblies into `files/.__override__/`,
+> otherwise the app crashes at startup with
+> `No assemblies found ... Assuming this is part of Fast Deployment` and `SIGABRT`.
+
+Pushing to `main` or manually triggering the workflow makes the APK available in
+the `ShotNoTrack-android-debug` CI artifact.
+
+#### Manually building a signed release APK
+
+The "release" checkbox only appears when the workflow is started manually via
+**Actions → Android CI → Run workflow** (`workflow_dispatch`); `push` and
+`pull_request` runs always build only the Debug APK and never read signing secrets.
+
+When "release" is checked, the workflow reads the following repository secrets,
+builds a Release APK, and signs it:
+
+| Secret | Contents |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | Base64-encoded signing keystore (`.jks`) |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_ALIAS` | Key alias |
+| `ANDROID_KEY_PASSWORD` | Key password |
+
+The signed APK is uploaded as the `ShotNoTrack-android-release-signed` artifact
+and verified with `apksigner verify --print-certs`. A missing secret, signing
+failure, or missing output file fails the step.
+
+Example keystore generation (never commit the keystore to the repository):
+
+```bash
+keytool -genkeypair -v -keystore shotnotrack-release.jks -alias shotnotrack \
+  -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 shotnotrack-release.jks > shotnotrack-release.b64
+```
+
+Put the contents of the `.b64` file into `ANDROID_KEYSTORE_BASE64`, and the
+password/alias into the corresponding secrets.
+
+> If your local NuGet is configured with a broken proxy, clear
+> `HTTPS_PROXY`/`HTTP_PROXY` first or make sure the proxy is reachable.
+
+---
+
+### Core design
+
+#### Container
+
+The entire vault is a **pre-allocated, randomly filled** single file. Each base is a
+logical region in the file, and each slot is a fixed-size record. Unused slots keep
+random bytes; there is no "used/unused" marker.
+
+The file starts with a 64-byte plaintext **v2 layout manifest**:
+
+```
+[0..8)   magic "SNTVAULT"
+[8..12)  version = 2
+[12..16) baseCount        (1..32)
+[16..20) slotsPerBase     (1..128)
+[20..24) slotBodySize     (16 KiB..8 MiB)
+[24..28) flags             (uint32 LE; bit 0 = AutoMtimeObfuscation reserved; all other bits must be 0)
+[28..64) random padding
+```
+
+The manifest locates bases before the password is entered; this is a trade-off for
+the prototype, and the layout itself is observable metadata. The total container
+size is capped at 512 MiB. The UI lets you configure the number of bases, slots
+per base, and slot capacity; an existing vault uses its own manifest once opened.
+**Old development vaults (including older v2 manifests without the flags field)
+are no longer compatible.**
+
+Bit 0 of `flags` is reserved for **automatic mtime obfuscation**. The current
+version only writes, reads, and validates this bit
+(`VaultFlags.AutoMtimeObfuscation`); the actual mtime obfuscation behavior has
+not been implemented yet.
+
+#### Layout example
+
+```
+Vault = [Manifest 64 B][Base 00][Base 01]...[Base N-1]
+Base  = [BaseHeader 8 KiB][Slot 0][Slot 1]...[Slot M-1]
+Slot  = [SlotHeader 1280 B][SlotBody: slotBodySize]
+```
+
+#### Key hierarchy
+
+```
+User password
+  └─ Argon2id(salt, m=32MiB, t=3, p=4)
+       └─ KEK ──AES-256-GCM──> base private key (ML-KEM-768)
+                                   └─ ML-KEM encapsulation ──> slot shared key (AES-256)
+                                                                 └─ AES-256-GCM ──> slot meta + body
+```
+
+- Every base gets a valid ML-KEM-768 key pair when it is created.
+- An activated base's private key is encrypted with a KEK derived from the user password.
+- An unactivated base's private key is encrypted with a 32-byte key generated by a
+  **CSPRNG and immediately discarded**. Therefore no password can unlock it, but its
+  public key is still valid.
+- Writing only needs the base public key, so data can be written to an unactivated base;
+  such data is permanently unrecoverable, and the app will not notice.
+
+#### Why activation is a re-key
+
+If the private key has been encrypted with a random key that was discarded, it is
+impossible to re-encrypt that same private key with a user password. Therefore
+activation in this prototype means: **generate a new key pair, overwrite the public
+key, and refill all slots of that base with random bytes**. Anything written before
+activation is permanently invalidated. This matches the "write it wrong and lose it"
+rule, but the UI must warn about it clearly.
+
+#### Slot record
+
+```
+[0..1088)   ML-KEM-768 encapsulation (ciphertext)
+[1088..1100) meta nonce
+[1100..1148) AES-GCM(meta) + tag
+[1148..1160) body nonce
+[1160..1176) body tag
+[1176..1280) random padding
+[1280..)     AES-GCM(body), fixed to slot capacity (configurable)
+```
+
+The entire record of an unused slot is random bytes. To an observer without the
+base private key, used and unused slots are indistinguishable at the byte level.
+ML-KEM decapsulation uses implicit rejection: a random encapsulation ciphertext
+yields a pseudorandom key, after which the AES-GCM authentication tag fails, so
+empty slots are not mistaken for used slots.
+
+#### Camera capture
+
+The Android side uses CameraX's `ImageCapture` to capture a JPEG directly into memory:
+
+1. `CameraActivity` receives an `ImageProxy` through `ImageCapture.OnImageCapturedCallback`.
+2. The JPEG bytes are copied out of `PlaneProxy.Buffer`.
+3. The bytes are handed to the Avalonia activity through an in-process static bridge
+   (no temporary files are written).
+4. `MainViewModel` calls `Vault.SaveSlot` to encrypt and write the bytes to the selected
+   base/slot.
+5. After writing, `CryptographicOperations.ZeroMemory` clears the JPEG buffer.
+
+The camera activity also sets `FLAG_SECURE`, keeping the preview and screenshots out
+of recent-apps thumbnails.
+
+---
+
+### Known limitations (important)
+
+1. **This is not forensic-level "leaving no trace."** A single file removes inode-level
+   signals about "which base was written," but ctime still records "when it was
+   written"; before/after block-level snapshots can still locate changed regions;
+   APFS/Btrfs/ZFS snapshots, NTFS USN, and flash FTL may retain old data.
+2. **Secure deletion on flash storage is not possible.** Overwriting a slot only
+   logically deletes the old data; physical old blocks may remain.
+3. **The camera only supports single JPEGs.** Video, burst capture, thumbnail caches,
+   and clearing the screen on background/foreground transitions are still TODO. The
+   current capture path does "memory → encrypt → zero," but CameraX and the system
+   camera stack itself may leave temporary buffers/logs and needs further auditing.
+4. **No cover traffic / metadata normalization.** Real-world use requires periodic
+   cover writes, excluding backups/indexes/snapshots, and avoiding logs and temporary
+   files.
+5. **Overwriting an existing slot is not crash-atomic.** Writes go body → header; if
+   the process crashes between the two steps, the old slot may become unreadable.
+   Journaling/transaction mechanisms are on the roadmap.
+6. **ML-KEM uses BouncyCastle's managed implementation.** This is for Android
+   availability; its implementation, constant-time properties, and performance need
+   to be audited before production use.
+7. **Argon2id parameters are public.** This is deliberate: treating iteration counts
+   as secrets brings timing leaks, parameter brute-force attempts, and the risk of
+   users forgetting them. Use a separate keyfile/pepper when an additional factor is
+   needed.
+8. **Application-layer threat model.** It mainly defends against an adversary who has
+   the device but no password / can only inspect files; it does not promise protection
+   against an adversary who can image the storage, record the screen, keylog, or force
+   disclosure of all passwords.
+9. **The layout manifest is plaintext metadata.** The base count, slot count, and slot
+   capacity at the start of a v2 file are readable; this lets a custom layout be
+   located before the password is entered. A more concealed layout encoding could be
+   considered later.
+10. **v1 vaults are incompatible.** Earlier fixed-layout files have no v2 manifest and
+    cannot be opened by this version.
+11. **Automatic mtime obfuscation only reserves a flag bit.** Bit 0 of `flags` in the
+    v2 manifest is defined and read/write-validated, but normalizing/randomizing mtime
+    after writes is not implemented yet.
+
+---
+
+### Roadmap
+
+- [x] Replace RSA with fully managed ML-KEM-768 (BouncyCastle)
+- [x] Android camera capture: CameraX → memory → immediate encryption → wipe
+- [x] Configurable base count / slots per base / slot capacity (v2 manifest)
+- [ ] KeySlot redesign (8 independent key slots all unlock the same master key) and slot-level steganography (no reserved area)
+- [ ] Video capture and multi-slot sharding
+- [ ] Shard photos/videos across multiple slots with an encrypted index
+- [ ] Log-structured random placement inside the single container + encrypted index to reduce block-level localization
+- [ ] Cover traffic / automatic mtime obfuscation (manifest flags bit 0 is reserved, behavior pending) / backup and index exclusion
+- [ ] Screen mask, clear screen on backgrounding, block screenshots (`FLAG_SECURE` already added)
+- [ ] Secure memory: pinned buffers, `ZeroMemory`, avoid storing passwords in `string`
+- [ ] Integration tests and fuzzing
+
+#### Floating-window capture (foreground service)
+
+- [ ] Use a foreground service with `foregroundServiceType="camera"` to host CameraX, with a floating window for preview/shutter
+- [ ] Permissions and compliance: `FOREGROUND_SERVICE_CAMERA`, `POST_NOTIFICATIONS`, `SYSTEM_ALERT_WINDOW`; start only from a visible Activity
+- [ ] After the Activity ends, a Service keeps holding the camera and vault; remove the floating window and notification when stopped/closed
+- [ ] Verify Android 15/16 background start restrictions, FGS notifications, camera green dot/Privacy Dashboard, and OEM background policies
+- [ ] Position it as "quick capture without leaving the current app"; it does not promise to bypass screen time or hide camera usage traces
+
+#### KeySlot and slot-level steganography (replacing the reserved-area approach)
+
+> The following are design goals, not yet implemented. The current implementation is
+> still a single Base key + v2 manifest + slot record format.
+
+##### KeySlot
+
+- [ ] Each base has exactly 8 independent KeySlots, always present, equal-length, and randomly filled; used/unused status and type are indistinguishable at the byte level
+- [ ] Each KeySlot unlocks the **same base master key** through its own independent factor (passphrase / KDF, etc.); Basic delivers only the master key, while Credential additionally delivers extra data (which may be decoy data)
+- [ ] Basic / Credential types and flags live inside the AEAD ciphertext; there is no plaintext type bit, and unused slots and wrong factors follow the same failure path
+- [ ] Migrate the base-key logic from the original design into Basic KeySlot; this version is unreleased, so no compatibility migration is needed
+- [ ] The KeySlot capacity is explicitly chosen by the user from **8 MiB / 16 MiB / 32 MiB**, with **no default value** (to avoid an attacker guessing the configuration intent); evaluate the storage and initialization cost of 8 × capacity × base count
+- [ ] Credential slots may carry: steganographic slot metadata (index / length / type / derived seed, excluding keys), nested encrypted slot keys, and other extra information; oversized extra data goes into nested slots
+- [ ] Decoy Credential slots: self-consistent content that unlocks to decoy nested content; size/structure must not reveal differences between real and decoy slots
+
+##### Slot-level steganography
+
+- [ ] Drop the 32 MiB per-base reserved hidden area; steganographic content lives only in ordinary Data Slots and does not occupy a dedicated reserved area
+- [ ] Steganographic slots **do not use Base public-key encapsulation**; they use an independent key for whole-slot AEAD, with no plaintext magic / header / length; empty slots and stego slots are indistinguishable at the byte level
+- [ ] The steganographic factor comes directly from outside (user input, external key, image steganography, etc.), and is not derived from the base master key
+- [ ] Optional: the user may encrypt the factor to be steganographically embedded with the Base master key as well (adding a layer, but not as the sole factor)
+- [ ] **Steganography must be manually designated by the user after capture**, not selected/pre-allocated before capture; this avoids leaking intent through the capture UI and write path
+- [ ] Unlocking Credential reveals only steganographic slot metadata (index / length, etc., excluding keys); the stego slot key is derived from the external factor + Credential metadata via HKDF or similar (two factors)
+- [ ] Nested encrypted slots: Credential carries nested slot keys; limit maximum depth, disallow cycles, use an independent AEAD key / nonce per layer, and keep fixed sizes
+- [ ] Images / external carriers only carry factors, not content; evaluate carrier recompression/loss, backups, and optional Shamir sharding
+- [ ] Evaluate before/after block-level snapshots, ctime, flash residue, metadata exposure after Credential unlock, and coercion scenarios; do not treat steganography as the core deniability boundary
+
+---
+
+### Privacy policy
+
+See [PRIVACY.en.md](PRIVACY.en.md) (English) or [PRIVACY.md](PRIVACY.md) (Chinese).
+
+---
+
+### License
+
+This project uses **split licensing**; see [LICENSING.md](LICENSING.md) for details:
+
+| Part | License |
+|---|---|
+| `ShotNoTrack.Core/` and `ShotNoTrack.Core.Tests/` | **GPL-3.0-or-later**, full text in [COPYING](COPYING) |
+| `ShotNoTrack/` (Avalonia UI), `ShotNoTrack.Android/` (Android host and platform glue) | **WinFunan Partial Licence v1.1**, full text in [LICENSE](LICENSE) |
+| Documentation, build/CI configuration | WinFunan Partial Licence v1.1 unless otherwise stated |
+| "Shot No Track", "WinFunan", icons, trademarks, and trade dress | Trademark rights reserved by WinFunan; no trademark license granted |
+| Third-party components | Their respective licenses; see [NOTICE](NOTICE) |
+
+- **The core is GPL-3.0-or-later**: you may freely use, modify, and redistribute it, but distributions must comply with GPL source-availability and license-notice obligations.
+- **The shell/UI is not under an open-source license**: commercial use, modification, and distribution of modified versions require prior explicit written permission; v1.1 adds disclaimers, limitation of liability, governing law, termination, and other terms.
+- **GPL copyleft note**: the UI references the GPL core, so distribution of the combined work must comply with the GPL for the core. As the core copyright holder, WinFunan may separately license official APP builds; that license does not automatically apply to third parties. See [LICENSING.md](LICENSING.md) for details.
+- **Core contribution CLA**: contributions to the GPL core require agreeing to [CLA.md](CLA.md). Contributors retain copyright while granting WinFunan the right to use contributions in the GPL core, in WFPL-licensed non-core parts, and to relicense under another license type after prior notice.
+- Third-party components are not covered by either license above and remain bound by their own licenses; see [NOTICE](NOTICE) for details.

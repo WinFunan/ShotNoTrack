@@ -10,6 +10,7 @@ using AndroidX.Camera.Lifecycle;
 using AndroidX.Camera.View;
 using AndroidX.Core.App;
 using AndroidX.Core.Content;
+using ShotNoTrack.Services;
 
 namespace ShotNoTrack.Android;
 
@@ -31,6 +32,7 @@ public class CameraActivity : AppCompatActivity
     {
         base.OnCreate(savedInstanceState);
 
+        Title = Localization.Current.CameraTitle;
         Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
 
@@ -43,7 +45,7 @@ public class CameraActivity : AppCompatActivity
                 ViewGroup.LayoutParams.MatchParent,
                 ViewGroup.LayoutParams.MatchParent));
 
-        var captureButton = new Button(this) { Text = "Capture" };
+        var captureButton = new Button(this) { Text = Localization.Current.CameraCaptureButton };
         captureButton.Click += (_, _) => Capture();
         var buttonParams = new FrameLayout.LayoutParams(
             420,
@@ -85,7 +87,7 @@ public class CameraActivity : AppCompatActivity
         }
         else
         {
-            Toast.MakeText(this, "Camera permission denied.", ToastLength.Short)?.Show();
+            Toast.MakeText(this, Localization.Current.CameraPermissionDenied, ToastLength.Short)?.Show();
             SetResult(Result.Canceled);
             Finish();
         }
@@ -128,7 +130,7 @@ public class CameraActivity : AppCompatActivity
         }
         catch (Exception ex)
         {
-            Toast.MakeText(this, "Camera start failed: " + ex.Message, ToastLength.Long)?.Show();
+            Toast.MakeText(this, Localization.Current.CameraStartFailed(ex.Message), ToastLength.Long)?.Show();
             SetResult(Result.Canceled);
             Finish();
         }
@@ -167,7 +169,7 @@ public class CameraActivity : AppCompatActivity
     private void OnCaptureError(Exception ex)
     {
         _capturing = false;
-        Toast.MakeText(this, "Capture failed: " + ex.Message, ToastLength.Long)?.Show();
+        Toast.MakeText(this, Localization.Current.CaptureFailed(ex.Message), ToastLength.Long)?.Show();
     }
 
     protected override void OnDestroy()

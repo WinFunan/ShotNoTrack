@@ -1,0 +1,48 @@
+# Shot No Track Privacy Policy
+
+[简体中文](PRIVACY.md) | **English**
+
+Effective date: December 18, 2026
+
+This policy applies to the Shot No Track Android app and its source code repository (the "App").
+
+## 1. What We Collect
+
+The current version is a local-first prototype. It does not create accounts and does not collect, upload, sell, or share your personal information. It contains no advertising or analytics SDKs.
+
+## 2. Camera and Photos
+
+The App requests and uses the camera permission only when you actively initiate capture. Captured JPEGs are encrypted in memory and written to a vault in the App's private directory; the App does not upload photos to any server and does not write them to the system gallery.
+
+## 3. Local Storage
+
+The vault, configuration, and key derivation data are stored in the App's private storage. When you uninstall the App, Android deletes the App's private data (except for system backup/migration behavior; the App declares `allowBackup=false`).
+
+## 4. Network
+
+The business logic of the current version does not include any functionality to upload photos, keys, or usage data. The installed package may contain `INTERNET` / `ACCESS_NETWORK_STATE` permission declarations merged in by third-party frameworks, but the App does not use these permissions to transmit your photos or keys.
+
+When you tap "Privacy policy" and confirm, the App opens this file's language version on GitHub in the system browser. That page is provided by GitHub and is subject to GitHub's own privacy policy. If future versions add network functionality, we will update this policy.
+
+## 5. Permissions
+
+- Camera (`CAMERA`): used only for capture that you actively initiate.
+- Network-related permissions: may be declared by frameworks; see Section 4.
+
+The current version does not request location, contacts, SMS, microphone, or other permissions.
+
+## 6. Third-Party Components
+
+The App uses open-source components such as Avalonia, .NET, BouncyCastle, Argon2, and CameraX. They are not used to collect your personal information for the developer. See [NOTICE](NOTICE) for the relevant licenses.
+
+## 7. Security and Prototype Disclaimer
+
+The App is a prototype that has not yet completed a security audit; the vault's plausible-deniability design does not equal absolute security. Do not use the App to store data whose disclosure would cause unacceptable harm.
+
+## 8. Policy Updates
+
+Updates to this policy will be published in `PRIVACY.md` and `PRIVACY.en.md` in the repository, with the effective date updated.
+
+## 9. Contact
+
+If you have questions, please contact us through GitHub Issues: <https://github.com/WinFunan/ShotNoTrack/issues>

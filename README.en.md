@@ -1,6 +1,6 @@
 # Shot No Track
 
-[简体中文](README.md) | **English**
+[简体中文](README.md#zh-cn) | **English** | [Bilingual main README](README.md)
 
 > A camera app dedicated to leaving no trace of the photos you take — currently an **Android prototype**.
 
@@ -17,6 +17,7 @@ installable Android Debug APKs with GitHub Actions.
 |---|---|
 | .NET 10 | ✅ |
 | Avalonia 12 | ✅ |
+| UI languages | ✅ Simplified Chinese / English (follows system; switchable in About) |
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |
 | Configurable base count / slots per base / slot capacity (default 8 × 16 × 512 KiB) | ✅ v2 manifest + reserved flags bits |
@@ -316,7 +317,7 @@ of recent-apps thumbnails.
 
 ## Privacy policy
 
-See [PRIVACY.md](PRIVACY.md) (currently in Chinese).
+See [PRIVACY.en.md](PRIVACY.en.md) (English) or [PRIVACY.md](PRIVACY.md) (Chinese).
 
 ---
 

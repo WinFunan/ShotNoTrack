@@ -1,0 +1,416 @@
+// SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1
+using System.ComponentModel;
+using System.Globalization;
+using ShotNoTrack.Core;
+
+namespace ShotNoTrack.Services;
+
+public enum AppLanguage
+{
+    Chinese,
+    English,
+}
+
+/// <summary>
+/// Runtime UI localization for the shared Avalonia UI and the Android shell.
+/// The language follows the system locale unless the user picks one in About;
+/// the explicit choice is stored in a small file next to the vault.
+/// </summary>
+public sealed class Localization : INotifyPropertyChanged
+{
+    private const string LanguageFileName = "language.txt";
+
+    private AppLanguage _language;
+
+    public static Localization Current { get; } = new();
+
+    private Localization()
+    {
+        _language = TryLoadLanguage() ?? DetectSystemLanguage();
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public AppLanguage Language => _language;
+
+    public bool IsChinese => _language == AppLanguage.Chinese;
+
+    public bool IsEnglish => _language == AppLanguage.English;
+
+    public void SetLanguage(AppLanguage language)
+    {
+        var changed = _language != language;
+        _language = language;
+        TrySaveLanguage(language);
+
+        if (changed)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+        }
+    }
+
+    private string Pick(string chinese, string english) => IsChinese ? chinese : english;
+
+    // Common / main screen.
+    public string Subtitle => Pick(
+        "可否认 Vault 原型 - Android / Avalonia / .NET 10",
+        "Deniable vault prototype - Android / Avalonia / .NET 10");
+
+    public string VaultLayoutLabel => Pick(
+        "Vault 布局（仅用于新建 Vault；已有 Vault 保持其已保存布局）",
+        "Vault layout (used for a new vault; existing vaults keep their stored layout)");
+
+    public string BaseCountLabel => Pick("Base 数量（1-32）", "Bases (1-32)");
+
+    public string SlotsPerBaseLabel => Pick("每个 Base 的 Slot 数（1-128）", "Slots/base (1-128)");
+
+    public string SlotSizeLabel => Pick("Slot 大小（KiB，16-8192）", "Slot KiB (16-8192)");
+
+    public string BasesLabel => Pick("Base 列表", "Bases");
+
+    public string BasePasswordPlaceholder => Pick("Base 密码", "Base password");
+
+    public string SlotIndexPlaceholder => Pick("Slot 索引", "Slot index");
+
+    public string PayloadPlaceholder => Pick("写入 Slot 的文本内容", "Payload for Write slot");
+
+    public string CreateVaultButton => Pick("创建 Vault", "Create vault");
+
+    public string CapturePhotoButton => Pick("拍摄照片", "Capture photo");
+
+    public string ActivateButton => Pick("激活 / 重新生成密钥", "Activate / re-key");
+
+    public string UnlockBaseButton => Pick("解锁 Base", "Unlock base");
+
+    public string WriteSlotButton => Pick("写入 Slot", "Write slot");
+
+    public string ReadSlotButton => Pick("读取 Slot", "Read slot");
+
+    public string AboutButton => Pick("关于", "About");
+
+    public string UsedSlotsLabel => Pick("已用 Slot（仅解锁后显示）", "Used slots (only after unlock)");
+
+    public string DecryptedPayloadLabel => Pick("解密内容", "Decrypted payload");
+
+    public string PrototypeNotes => Pick(
+        "原型说明：ML-KEM-768 + AES-256-GCM + Argon2id。相机拍摄通过 CameraX 直接在内存中采集。" +
+        "写入只需要 Base 公钥，因此写入从未激活的 Base 会静默丢失数据。激活会重新生成密钥并清空该 Base。" +
+        "这还不是可用于生产环境的可否认存储；威胁模型请参阅 README。",
+        "Prototype notes: ML-KEM-768 + AES-256-GCM + Argon2id. Camera capture uses CameraX into memory. " +
+        "Writing only needs the base public key, so writing to a never-activated base silently loses the data. " +
+        "Activation is a re-key and wipes the base. This is not yet production deniable storage; see README for the threat model.");
+
+    // OOBE.
+    public string OobeSubtitle => Pick(
+        "本地优先的可否认存储相机",
+        "Local-first deniable storage camera");
+
+    public string OobeReadPolicyLead => Pick(
+        "开始前，请先阅读隐私政策。",
+        "Please read the privacy policy before you begin.");
+
+    public string OobePolicyBlurb => Pick(
+        "本应用是本地原型：照片在设备上加密保存，不上传到服务器。完整说明见 GitHub 上的隐私政策。",
+        "This app is a local prototype: photos are encrypted and stored on your device and are never uploaded to a server. See the privacy policy on GitHub for the full details.");
+
+    public string OobeViewPolicyButton => Pick("查看隐私政策", "View privacy policy");
+
+    public string OobeStartButton => Pick("开始使用", "Get started");
+
+    // About.
+    public string AboutTitle => Pick("关于 Shot No Track", "About Shot No Track");
+
+    public string VersionText => Pick($"版本 {AppInfo.Version}", $"Version {AppInfo.Version}");
+
+    public string AboutDescription => Pick(
+        "本地优先的合理推诿存储相机原型。",
+        "A local-first plausible-deniability storage camera prototype.");
+
+    public string AboutLicenseHeading => Pick("许可", "License");
+
+    public string LicenseSummary => Pick(
+        "核心：GPL-3.0-or-later · 界面/外壳：WinFunan Partial Licence v1.1",
+        "Core: GPL-3.0-or-later · UI/shell: WinFunan Partial Licence v1.1");
+
+    public string LanguageLabel => Pick("界面语言", "Language");
+
+    public string AboutPrivacyButton => Pick("隐私政策", "Privacy policy");
+
+    public string AboutCloseButton => Pick("关闭", "Close");
+
+    // External link confirmation.
+    public string ExternalLinkTitle => Pick("打开浏览器？", "Open browser?");
+
+    public string ExternalLinkMessage => Pick(
+        "将在浏览器中打开 GitHub 上的 Shot No Track 隐私政策页面。",
+        "The Shot No Track privacy policy on GitHub will open in your browser.");
+
+    public string ExternalLinkCancelButton => Pick("取消", "Cancel");
+
+    public string ExternalLinkOpenButton => Pick("打开浏览器", "Open browser");
+
+    public string PrivacyPolicyUrl => IsChinese
+        ? AppInfo.PrivacyPolicyUrlZh
+        : AppInfo.PrivacyPolicyUrlEn;
+
+    // Android camera activity.
+    public string CameraTitle => Pick("Shot No Track 相机", "Shot No Track Camera");
+
+    public string CameraCaptureButton => Pick("拍摄", "Capture");
+
+    public string CameraPermissionDenied => Pick("相机权限被拒绝。", "Camera permission denied.");
+
+    public string CameraStartFailed(string message) => Pick(
+        $"相机启动失败：{message}",
+        $"Camera start failed: {message}");
+
+    // Status messages.
+    public string StatusReady => Pick("就绪。", "Ready.");
+
+    public string VaultPathUnavailable(string message) => Pick(
+        $"Vault 路径不可用：{message}",
+        $"Vault path unavailable: {message}");
+
+    public string VaultConfigMustBeIntegers => Pick(
+        "Base 数量、每个 Base 的 Slot 数和 Slot 大小必须是整数。",
+        "Base count, slots per base and slot size must be integers.");
+
+    public string InvalidVaultLayout(string message) => Pick(
+        $"Vault 布局无效：{message}",
+        $"Invalid vault layout: {message}");
+
+    public string NoVaultYet => Pick(
+        "尚未创建 Vault，请先创建一个。",
+        "No vault yet. Create one to begin.");
+
+    public string ExistingVaultOpened(int bases, int slots, int slotSizeKib) => Pick(
+        $"已打开现有 Vault：{bases} 个 Base × {slots} 个 Slot × {slotSizeKib} KiB。请选择 Base 并输入密码。",
+        $"Existing vault opened: {bases} bases x {slots} slots x {slotSizeKib} KiB. Select a base and enter its password.");
+
+    public string CouldNotOpenExistingVault(string message) => Pick(
+        $"无法打开现有 Vault：{message}",
+        $"Could not open the existing vault: {message}");
+
+    public string PasswordForBase00First => Pick(
+        "请先为 Base 00 输入密码。",
+        "Enter a password for base 00 first.");
+
+    public string CreatedVault(int bases, int slots, int slotSizeKib) => Pick(
+        $"已创建 {bases} 个 Base × {slots} 个 Slot × {slotSizeKib} KiB。Base 00 已使用你的密码激活；其他 Base 使用已丢弃的密钥。",
+        $"Created {bases} bases x {slots} slots x {slotSizeKib} KiB. Base 00 is activated with your password; the other bases use discarded keys.");
+
+    public string CreateFailed(string message) => Pick(
+        $"创建失败：{message}",
+        $"Create failed: {message}");
+
+    public string CreateOrOpenVaultFirst => Pick(
+        "请先创建或打开 Vault。",
+        "Create or open a vault first.");
+
+    public string EnterPasswordForThisBase => Pick(
+        "请输入此 Base 的密码。",
+        "Enter a password for this base.");
+
+    public string EnterThePasswordForThisBase => Pick(
+        "请输入此 Base 的密码。",
+        "Enter the password for this base.");
+
+    public string BaseRekeyed(int baseIndex) => Pick(
+        $"Base {baseIndex:00} 已重新生成密钥。激活前写入的内容按设计已永久不可恢复。",
+        $"Base {baseIndex:00} re-keyed. Any content written before activation is now unrecoverable by design.");
+
+    public string ActivationFailed(string message) => Pick(
+        $"激活失败：{message}",
+        $"Activation failed: {message}");
+
+    public string BaseUnlockedNoSlots(int baseIndex) => Pick(
+        $"Base {baseIndex:00} 已解锁，未发现已用 Slot。",
+        $"Base {baseIndex:00} unlocked. No used slots were found.");
+
+    public string BaseUnlocked(int baseIndex, int usedSlots) => Pick(
+        $"Base {baseIndex:00} 已解锁，发现 {usedSlots} 个已用 Slot。",
+        $"Base {baseIndex:00} unlocked. {usedSlots} used slot(s).");
+
+    public string WrongPasswordOrUnactivated => Pick(
+        "密码错误，或此 Base 从未激活。",
+        "Wrong password, or this base was never activated.");
+
+    public string UnlockFailed(string message) => Pick(
+        $"解锁失败：{message}",
+        $"Unlock failed: {message}");
+
+    public string SlotIndexRange(int maxIndex) => Pick(
+        $"Slot 索引必须在 0 到 {maxIndex} 之间。",
+        $"Slot index must be between 0 and {maxIndex}.");
+
+    public string PayloadTooLarge(int payloadBytes, int capacity) => Pick(
+        $"内容过大（{payloadBytes} 字节）；此 Vault 的 Slot 容量为 {capacity} 字节。",
+        $"Payload is too large ({payloadBytes} bytes); this vault's slot capacity is {capacity} bytes.");
+
+    public string SlotWritten(int bytes, int baseIndex, int slotIndex) => Pick(
+        $"已将 {bytes} 字节写入 Base {baseIndex:00} 的 Slot {slotIndex:00}（无需密码）。" +
+        "如果此 Base 从未激活，数据现在已永久不可恢复，而应用无法分辨。",
+        $"Wrote {bytes} bytes to base {baseIndex:00}, slot {slotIndex:00}, without a password. " +
+        "If this base was never activated, the data is now unrecoverable and the app cannot tell.");
+
+    public string WriteFailed(string message) => Pick(
+        $"写入失败：{message}",
+        $"Write failed: {message}");
+
+    public string CameraUnavailable => Pick(
+        "当前平台不支持相机拍摄。",
+        "Camera capture is not available on this platform.");
+
+    public string PhotoCaptureCancelled => Pick(
+        "照片拍摄已取消。",
+        "Photo capture was cancelled.");
+
+    public string PhotoTooLarge(int photoBytes, int capacity) => Pick(
+        $"照片大小为 {photoBytes} 字节；此 Vault 的 Slot 容量为 {capacity} 字节。",
+        $"Photo is {photoBytes} bytes; this vault's slot capacity is {capacity} bytes.");
+
+    public string PhotoCaptured(int bytes, int baseIndex, int slotIndex) => Pick(
+        $"已拍摄 {bytes} 字节并写入 Base {baseIndex:00} 的 Slot {slotIndex:00}。写入后 JPEG 缓冲区已清零。",
+        $"Captured {bytes} bytes and wrote them to base {baseIndex:00}, slot {slotIndex:00}. The JPEG buffer was zeroed after the write.");
+
+    public string CaptureFailed(string message) => Pick(
+        $"拍摄失败：{message}",
+        $"Capture failed: {message}");
+
+    public string UnlockSelectedBaseFirst => Pick(
+        "请先解锁选中的 Base。",
+        "Unlock the selected base first.");
+
+    public string SlotTypeName(SlotMediaType type)
+    {
+        if (!IsChinese)
+        {
+            return type.ToString();
+        }
+
+        return type switch
+        {
+            SlotMediaType.Photo => "照片",
+            SlotMediaType.Video => "视频",
+            SlotMediaType.Audio => "音频",
+            SlotMediaType.Text => "文本",
+            _ => "未知",
+        };
+    }
+
+    public string SlotListItem(int index, SlotMediaType type, int length) => Pick(
+        $"Slot {index:00}  |  {SlotTypeName(type)}  |  {length} 字节",
+        $"Slot {index:00}  |  {type}  |  {length} bytes");
+
+    public string TextPreviewTruncated(int remaining) => Pick(
+        $"\n…（还有 {remaining} 字节未显示）",
+        $"\n… ({remaining} more bytes not shown)");
+
+    public string SlotDetailsSummary(SlotMediaType type, int length, int headerLength, string hex, bool truncated)
+    {
+        var suffix = truncated ? " …" : string.Empty;
+        return IsChinese
+            ? $"[{SlotTypeName(type)}] {length} 字节\n前 {headerLength} 字节（十六进制）：{hex}{suffix}"
+            : $"[{type}] {length} bytes\nFirst {headerLength} bytes (hex): {hex}{suffix}";
+    }
+
+    public string ReadStatus(int length, SlotMediaType type, int slotIndex) => Pick(
+        $"已从 Slot {slotIndex:00} 读取 {length} 字节（{SlotTypeName(type)}）。",
+        $"Read {length} bytes ({type}) from slot {slotIndex:00}.");
+
+    public string ReadFailed(string message) => Pick(
+        $"读取失败：{message}",
+        $"Read failed: {message}");
+
+    public string BrowserUnavailable => Pick(
+        "当前平台不支持浏览器。",
+        "Browser is not available on this platform.");
+
+    public string PrivacyPolicyOpened => Pick(
+        "已在浏览器中打开隐私政策。",
+        "Opened privacy policy in the browser.");
+
+    public string CouldNotOpenBrowser(string message) => Pick(
+        $"无法打开浏览器：{message}",
+        $"Could not open browser: {message}");
+
+    private static AppLanguage DetectSystemLanguage()
+    {
+        foreach (var culture in new[] { CultureInfo.CurrentUICulture, CultureInfo.CurrentCulture })
+        {
+            if (culture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase))
+            {
+                return AppLanguage.Chinese;
+            }
+
+            if (!string.IsNullOrEmpty(culture.Name))
+            {
+                return AppLanguage.English;
+            }
+        }
+
+        return CultureInfo.InstalledUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase)
+            ? AppLanguage.Chinese
+            : AppLanguage.English;
+    }
+
+    private static AppLanguage? TryLoadLanguage()
+    {
+        try
+        {
+            var path = TryGetLanguageFilePath();
+            if (path is null || !File.Exists(path))
+            {
+                return null;
+            }
+
+            return File.ReadAllText(path).Trim().ToLowerInvariant() switch
+            {
+                "zh" or "zh-cn" or "chinese" => AppLanguage.Chinese,
+                "en" or "en-us" or "english" => AppLanguage.English,
+                _ => null,
+            };
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void TrySaveLanguage(AppLanguage language)
+    {
+        try
+        {
+            var path = TryGetLanguageFilePath();
+            if (path is not null)
+            {
+                File.WriteAllText(path, language == AppLanguage.Chinese ? "zh" : "en");
+            }
+        }
+        catch
+        {
+            // Persisting the language preference is best-effort only.
+        }
+    }
+
+    private static string? TryGetLanguageFilePath()
+    {
+        try
+        {
+            var vaultPath = VaultPaths.DefaultVaultPath;
+            if (string.IsNullOrWhiteSpace(vaultPath))
+            {
+                return null;
+            }
+
+            var directory = Path.GetDirectoryName(vaultPath);
+            return string.IsNullOrEmpty(directory)
+                ? null
+                : Path.Combine(directory, LanguageFileName);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+}
