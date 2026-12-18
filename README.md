@@ -226,6 +226,7 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 - [x] 全托管 ML-KEM-768（BouncyCastle）替换 RSA
 - [x] Android 相机采集：CameraX → 内存 → 立即加密 → 擦除
 - [x] base 数量 / 每 base slot 数 / slot 容量可自定义（v2 清单）
+- [ ] KeySlot 重构（8 个彼此独立的密钥槽解出同一个 master key）与槽级隐写（无保留区）
 - [ ] 视频采集与多 slot 分片
 - [ ] 图片/视频分片到多个 slot，加密索引
 - [ ] 单容器内的日志结构随机放置 + 加密索引，降低块级定位
@@ -242,15 +243,31 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG：
 - [ ] 验证 Android 15/16 的后台启动限制、FGS 通知、相机绿点/Privacy Dashboard、OEM 后台策略
 - [ ] 定位为“不离开当前 App 的快捷拍摄”；不承诺绕过屏幕时间或隐藏相机使用痕迹
 
-### 隐写 / 隐藏卷（VeraCrypt 风格）
+### KeySlot 与槽级隐写（替代保留区方案）
 
-- [ ] 每个 base 固定保留 32 MiB 默认随机填充区作为隐藏卷（使用与否在字节层不可区分）
-- [ ] 隐藏区使用随机 256-bit `K_region` 加密；`K_region` 不写入 base，也不从 base 密码派生
-- [ ] 用户另持独立 `K_stego`（口令或独立密钥）；由 `HKDF(K_stego, imageId)` 派生采样/置换位置
-- [ ] 将 `K_region` 以低嵌入率隐写进真实图片（JPEG DCT / 无损 PNG；MAC + ECC；避免重压缩）
-- [ ] 图片存放策略（诱饵 base / 系统相册）与备份；可选 Shamir 分片到多张图片
-- [ ] 隐藏卷 header/body 格式、挂载流程与“保留区永不参与 slot 分配”的约束
-- [ ] 评估块级前后镜像、ctime、重压缩/丢失、胁迫场景；不把隐写当作核心推诿边界
+> 以下为设计目标，尚未实现。当前实现仍是单 Base 密钥 + v2 清单 + 槽记录格式。
+
+#### KeySlot
+
+- [ ] 每个 base 固定 8 个彼此独立的 KeySlot，始终存在、等长、随机填充；使用与否/类型在字节层不可区分
+- [ ] 每个 KeySlot 通过各自独立因子（口令 / KDF 等）解出**同一个 base master key**；Basic 只交付 master key，Credential 额外交付附加数据（可为诱饵）
+- [ ] Basic / Credential 类型与标志放在 AEAD 密文内部，不设明文类型位；未使用与错误因子走同一失败路径
+- [ ] 原设计中的 base 密钥逻辑迁移为 Basic KeySlot；当前未发布版本，无需兼容迁移
+- [ ] KeySlot 容量由用户显式选择 **8 MiB / 16 MiB / 32 MiB**，**不提供默认值**（避免攻击者猜测配置意图）；评估 8 × 容量 × base 数的存储与初始化成本
+- [ ] Credential 槽可携带：隐写槽元数据（索引 / 长度 / 类型 / 派生 seed，不含密钥）、嵌套加密槽密钥、其他附加信息；超长附加信息放进嵌套槽
+- [ ] 诱饵 Credential 槽：内容自洽、可解锁到诱饵嵌套内容；不因大小 / 结构暴露真实与诱饵的差异
+
+#### 槽级隐写
+
+- [ ] 取消每 base 32 MiB 保留隐藏区；隐写内容只放在普通 Data Slot 中，不占用专门保留区
+- [ ] 隐写槽**不使用 Base 公钥封装**；使用独立密钥做整槽 AEAD，无明文 magic / header / length；空槽与隐写槽在字节层不可区分
+- [ ] 隐写因子直接来自外部（用户输入、外部密钥、图片隐写等），不从 base master key 派生
+- [ ] 可选：用户可将要隐写进去的因子本身再用 Base master key 加密（增加一层，但不作为唯一因子）
+- [ ] **隐写必须在拍摄完成后由用户手动指定**，不在拍摄前选择 / 预分配；避免拍摄 UI 与写入路径泄露意图
+- [ ] 解锁 Credential 后只能识别隐写槽元数据（索引 / 长度等，不含密钥）；隐写槽密钥由外部因子 + Credential 元数据经 HKDF 等派生（双因子）
+- [ ] 嵌套加密槽：Credential 携带嵌套槽密钥；限制最大深度、禁止循环、每层独立 AEAD key / nonce、固定大小
+- [ ] 图片 / 外部载体只负责携带因子，不携带内容；评估载体重压缩 / 丢失、备份与可选 Shamir 分片
+- [ ] 评估块级前后镜像、ctime、闪存残留、Credential 解锁后暴露元数据、胁迫场景；不把隐写当作核心推诿边界
 
 ---
 
