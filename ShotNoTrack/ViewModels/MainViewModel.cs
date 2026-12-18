@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ShotNoTrack.Core;
@@ -12,11 +13,18 @@ namespace ShotNoTrack.ViewModels;
 
 public partial class MainViewModel : ViewModelBase
 {
+    private const int MinStartupBaseCount = 8;
+    private const int MaxStartupBaseCount = 20;
+    private const int MinStartupSlotSizeKib = 512;
+    private const int MaxStartupSlotSizeKib = 4096;
+
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Vault? _vault;
     private VaultSession? _session;
     private bool _disposed;
+    private bool _startupCaptureAttempted;
     private string? _pendingExternalUrl;
+    private VaultConfig? _pendingCreateConfig;
 
     public string VaultPath { get; }
 
@@ -63,9 +71,25 @@ public partial class MainViewModel : ViewModelBase
     private bool _isAboutVisible;
 
     [ObservableProperty]
+    private bool _isSettingsVisible;
+
+    [ObservableProperty]
+    private bool _isCreateConfirmVisible;
+
+    [ObservableProperty]
+    private string _createConfirmSummary = string.Empty;
+
+    [ObservableProperty]
+    private string _createConfirmSize = string.Empty;
+
+    [ObservableProperty]
     private bool _isExternalLinkConfirmVisible;
 
     public bool IsMainVisible => !IsOobeVisible;
+
+    public bool IsStartupMain => AppPreferences.StartupScreen == StartupScreenKind.Main;
+
+    public bool IsStartupCamera => AppPreferences.StartupScreen == StartupScreenKind.Camera;
 
     public MainViewModel()
     {
@@ -84,8 +108,42 @@ public partial class MainViewModel : ViewModelBase
         // First-run onboarding: show OOBE only when there is no vault file yet.
         IsOobeVisible = !string.IsNullOrEmpty(VaultPath) && !File.Exists(VaultPath);
 
-        RebuildBases(VaultLayout.DefaultBaseCount);
+        // New-vault defaults fluctuate so the layout does not look like a fixed fingerprint.
+        var defaultBaseCount = RandomNumberGenerator.GetInt32(MinStartupBaseCount, MaxStartupBaseCount + 1);
+        BaseCountText = defaultBaseCount.ToString();
+        SlotsPerBaseText = VaultLayout.DefaultSlotsPerBase.ToString();
+        SlotSizeKibText = RandomNumberGenerator.GetInt32(MinStartupSlotSizeKib, MaxStartupSlotSizeKib + 1).ToString();
+        RebuildBases(defaultBaseCount);
         TryOpenExisting();
+
+        if (!IsOobeVisible && _vault is not null && AppPreferences.StartupScreen == StartupScreenKind.Camera)
+        {
+            // PlatformServices.Camera is wired by MainActivity just after base.OnCreate;
+            // posting lets the Android startup sequence finish first.
+            Dispatcher.UIThread.Post(() => _ = TryStartupCaptureAsync());
+        }
+    }
+
+    private async Task TryStartupCaptureAsync()
+    {
+        if (_startupCaptureAttempted)
+        {
+            return;
+        }
+
+        _startupCaptureAttempted = true;
+
+        if (IsOobeVisible || _vault is null || PlatformServices.Camera is not { IsSupported: true })
+        {
+            return;
+        }
+
+        if (AppPreferences.StartupScreen != StartupScreenKind.Camera)
+        {
+            return;
+        }
+
+        await CapturePhotoAsync();
     }
 
     private void RebuildBases(int count)
@@ -167,7 +225,7 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task CreateVaultAsync()
+    private void CreateVault()
     {
         if (IsBusy)
         {
@@ -185,6 +243,33 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
+        _pendingCreateConfig = config;
+        CreateConfirmSummary = L.CreateConfirmSummary(
+            config.BaseCount,
+            config.SlotsPerBase,
+            config.SlotBodySize / 1024);
+        CreateConfirmSize = L.CreateConfirmSize(L.FormatByteSize(config.TotalSize), config.TotalSize);
+        IsCreateConfirmVisible = true;
+    }
+
+    [RelayCommand]
+    private void CancelCreateVault()
+    {
+        _pendingCreateConfig = null;
+        IsCreateConfirmVisible = false;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmCreateVaultAsync()
+    {
+        var config = _pendingCreateConfig;
+        if (IsBusy || config is null)
+        {
+            return;
+        }
+
+        _pendingCreateConfig = null;
+        IsCreateConfirmVisible = false;
         IsBusy = true;
         try
         {
@@ -399,22 +484,36 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        if (!int.TryParse(SlotIndexText, out var slotIndex) ||
-            slotIndex < 0 ||
-            slotIndex >= vault.Config.SlotsPerBase)
-        {
-            Status = L.SlotIndexRange(vault.Config.SlotsPerBase - 1);
-            return;
-        }
+        var initialBaseIndex = Math.Clamp(SelectedBaseIndex, 0, vault.Config.BaseCount - 1);
+        var initialSlotIndex = int.TryParse(SlotIndexText, out var parsedSlotIndex) &&
+            parsedSlotIndex >= 0 &&
+            parsedSlotIndex < vault.Config.SlotsPerBase
+            ? parsedSlotIndex
+            : 0;
+        var options = new CameraCaptureOptions(
+            vault.Config.BaseCount,
+            vault.Config.SlotsPerBase,
+            initialBaseIndex,
+            initialSlotIndex);
 
         IsBusy = true;
         byte[]? photo = null;
         try
         {
-            photo = await camera.CaptureAsync();
-            if (photo is null || photo.Length == 0)
+            var result = await camera.CaptureAsync(options);
+            photo = result?.Jpeg;
+            if (result is null || photo is null || photo.Length == 0)
             {
                 Status = L.PhotoCaptureCancelled;
+                return;
+            }
+
+            if (result.BaseIndex < 0 ||
+                result.BaseIndex >= vault.Config.BaseCount ||
+                result.SlotIndex < 0 ||
+                result.SlotIndex >= vault.Config.SlotsPerBase)
+            {
+                Status = L.InvalidCaptureTarget;
                 return;
             }
 
@@ -424,12 +523,15 @@ public partial class MainViewModel : ViewModelBase
                 return;
             }
 
-            var baseIndex = SelectedBaseIndex;
+            var baseIndex = result.BaseIndex;
+            var slotIndex = result.SlotIndex;
             await _gate.WaitAsync();
             try
             {
                 var bytes = photo;
                 await Task.Run(() => vault.SaveSlot(baseIndex, slotIndex, bytes, SlotMediaType.Photo));
+                SelectedBaseIndex = baseIndex;
+                SlotIndexText = slotIndex.ToString();
                 Status = L.PhotoCaptured(bytes.Length, baseIndex, slotIndex);
             }
             finally
@@ -525,6 +627,25 @@ public partial class MainViewModel : ViewModelBase
 
     [RelayCommand]
     private void CloseAbout() => IsAboutVisible = false;
+
+    [RelayCommand]
+    private void ShowSettings() => IsSettingsVisible = true;
+
+    [RelayCommand]
+    private void CloseSettings() => IsSettingsVisible = false;
+
+    [RelayCommand]
+    private void SetStartupMain() => SetStartupScreen(StartupScreenKind.Main);
+
+    [RelayCommand]
+    private void SetStartupCamera() => SetStartupScreen(StartupScreenKind.Camera);
+
+    private void SetStartupScreen(StartupScreenKind screen)
+    {
+        AppPreferences.StartupScreen = screen;
+        OnPropertyChanged(nameof(IsStartupMain));
+        OnPropertyChanged(nameof(IsStartupCamera));
+    }
 
     [RelayCommand]
     private void UseChinese() => Localization.Current.SetLanguage(AppLanguage.Chinese);

@@ -88,6 +88,8 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string AboutButton => Pick("关于", "About");
 
+    public string SettingsButton => Pick("设置", "Settings");
+
     public string UsedSlotsLabel => Pick("已用 Slot（仅解锁后显示）", "Used slots (only after unlock)");
 
     public string DecryptedPayloadLabel => Pick("解密内容", "Decrypted payload");
@@ -136,7 +138,52 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string AboutPrivacyButton => Pick("隐私政策", "Privacy policy");
 
-    public string AboutCloseButton => Pick("关闭", "Close");
+    public string CloseButton => Pick("关闭", "Close");
+
+    // Settings.
+    public string SettingsTitle => Pick("设置", "Settings");
+
+    public string StartupScreenHeading => Pick("启动时进入", "Screen on launch");
+
+    public string StartupScreenHint => Pick(
+        "设置将在下次启动 App 时生效。",
+        "Takes effect the next time the app launches.");
+
+    public string StartupMainOption => Pick("主界面", "Main screen");
+
+    public string StartupCameraOption => Pick("拍摄界面", "Camera");
+
+    public string StartupCurrentMain => Pick("当前：主界面", "Current: Main screen");
+
+    public string StartupCurrentCamera => Pick("当前：拍摄界面", "Current: Camera");
+
+    // Create-vault confirmation.
+    public string CreateConfirmTitle => Pick("确认创建 Vault？", "Create vault?");
+
+    public string CreateConfirmSummary(int bases, int slots, int slotSizeKib) => Pick(
+        $"将创建：{bases} 个 Base × {slots} 个 Slot × {slotSizeKib} KiB（每个 Slot）",
+        $"About to create: {bases} bases x {slots} slots x {slotSizeKib} KiB per slot");
+
+    public string CreateConfirmSize(string humanSize, long bytes) => Pick(
+        $"预计占用空间：约 {humanSize}（{bytes.ToString("N0", CultureInfo.InvariantCulture)} 字节）",
+        $"Estimated disk usage: about {humanSize} ({bytes.ToString("N0", CultureInfo.InvariantCulture)} bytes)");
+
+    public string CreateConfirmWarning => Pick(
+        "Vault 文件会预先分配并填充随机数据，因此会立即占用上述磁盘空间；创建可能需要一点时间，且之后不会自动缩小。",
+        "The vault file is preallocated and filled with random data, so it will occupy this disk space immediately. Creation may take a moment, and the file is not shrunk automatically afterwards.");
+
+    public string CreateConfirmButton => Pick("创建", "Create");
+
+    public string CancelButton => Pick("取消", "Cancel");
+
+    public string FormatByteSize(long bytes)
+    {
+        const double MiB = 1024.0 * 1024.0;
+        var mib = bytes / MiB;
+        return mib >= 1024.0
+            ? (mib / 1024.0).ToString("0.##", CultureInfo.InvariantCulture) + " GiB"
+            : mib.ToString("0.##", CultureInfo.InvariantCulture) + " MiB";
+    }
 
     // External link confirmation.
     public string ExternalLinkTitle => Pick("打开浏览器？", "Open browser?");
@@ -157,6 +204,10 @@ public sealed class Localization : INotifyPropertyChanged
     public string CameraTitle => Pick("Shot No Track 相机", "Shot No Track Camera");
 
     public string CameraCaptureButton => Pick("拍摄", "Capture");
+
+    public string CameraFocusButton => Pick("对焦", "Focus");
+
+    public string CameraFocusHint => Pick("点按预览区域对焦", "Tap preview to focus");
 
     public string CameraPermissionDenied => Pick("相机权限被拒绝。", "Camera permission denied.");
 
@@ -276,6 +327,10 @@ public sealed class Localization : INotifyPropertyChanged
     public string CaptureFailed(string message) => Pick(
         $"拍摄失败：{message}",
         $"Capture failed: {message}");
+
+    public string InvalidCaptureTarget => Pick(
+        "相机返回的目标 Base / Slot 无效。",
+        "The camera returned an invalid target base/slot.");
 
     public string UnlockSelectedBaseFirst => Pick(
         "请先解锁选中的 Base。",

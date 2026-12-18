@@ -17,17 +17,19 @@ installable Android Debug APKs with GitHub Actions.
 |---|---|
 | .NET 10 | ✅ |
 | Avalonia 12 | ✅ |
-| UI languages | ✅ Simplified Chinese / English (follows system; switchable in About) |
+| UI languages | ✅ Simplified Chinese / English (follows system; switchable in Settings) |
+| Screen shown on launch | ✅ Configurable in Settings: main screen or camera; takes effect on next launch |
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |
-| Configurable base count / slots per base / slot capacity (default 8 × 16 × 512 KiB) | ✅ v2 manifest + reserved flags bits |
+| Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v2 manifest + reserved flags bits |
+| New-vault confirmation | ✅ Shows estimated disk usage before creation |
 | Argon2id unlocks the base private key | ✅ |
 | ML-KEM-768 encapsulates each slot's AES key | ✅ Managed BouncyCastle 2.7.0 |
 | AES-256-GCM encrypts slot header and body | ✅ |
 | Writing requires no password (writing to an unactivated base silently loses data) | ✅ |
 | Activation = regenerate keys and clear the base | ✅ |
 | Post-quantum KEM | ✅ ML-KEM-768 |
-| Camera capture | ✅ CameraX single JPEG |
+| Camera capture | ✅ CameraX single JPEG; base/slot selectors and tap-to-focus in the camera screen |
 | Video | ⏳ To be implemented |
 | Full metadata resistance (ctime, block-level write patterns) | ⏳ Design phase |
 
@@ -152,8 +154,10 @@ The file starts with a 64-byte plaintext **v2 layout manifest**:
 
 The manifest locates bases before the password is entered; this is a trade-off for
 the prototype, and the layout itself is observable metadata. The total container
-size is capped at 512 MiB. The UI lets you configure the number of bases, slots
+size is capped at 2 GiB. The UI lets you configure the number of bases, slots
 per base, and slot capacity; an existing vault uses its own manifest once opened.
+For a new vault the UI randomizes the defaults (8–20 bases and 512 KiB–4 MiB per
+slot) and shows a confirmation dialog with the estimated disk usage before creating it.
 **Old development vaults (including older v2 manifests without the flags field)
 are no longer compatible.**
 
@@ -217,12 +221,14 @@ empty slots are not mistaken for used slots.
 
 ### Camera capture
 
-The Android side uses CameraX's `ImageCapture` to capture a JPEG directly into memory:
+The Android side uses CameraX's `ImageCapture` to capture a JPEG directly into memory.
+The camera screen lets the user choose the target base and slot, and focus by tapping
+the preview or pressing the focus button:
 
 1. `CameraActivity` receives an `ImageProxy` through `ImageCapture.OnImageCapturedCallback`.
 2. The JPEG bytes are copied out of `PlaneProxy.Buffer`.
-3. The bytes are handed to the Avalonia activity through an in-process static bridge
-   (no temporary files are written).
+3. The bytes and the selected base/slot are handed to the Avalonia activity through an
+   in-process static bridge (no temporary files are written).
 4. `MainViewModel` calls `Vault.SaveSlot` to encrypt and write the bytes to the selected
    base/slot.
 5. After writing, `CryptographicOperations.ZeroMemory` clears the JPEG buffer.

@@ -140,6 +140,17 @@ public sealed class VaultTests : IDisposable
     }
 
     [Fact]
+    public void RandomizedDefaultUpperBounds_AreValid()
+    {
+        var config = new VaultConfig(
+            BaseCount: 20,
+            SlotsPerBase: VaultLayout.DefaultSlotsPerBase,
+            SlotBodySize: 4 * 1024 * 1024);
+        config.Validate();
+        Assert.True(config.TotalSize <= VaultLayout.MaxTotalSize);
+    }
+
+    [Fact]
     public void UnknownVaultFlags_AreRejected()
     {
         var config = new VaultConfig(8, 16, 512 * 1024, (VaultFlags)(1u << 1));

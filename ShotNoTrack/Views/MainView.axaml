@@ -85,6 +85,9 @@
                     <Button Content="{Binding L.ReadSlotButton}"
                             Command="{Binding ReadSlotCommand}"
                             Margin="0,0,8,8" />
+                    <Button Content="{Binding L.SettingsButton}"
+                            Command="{Binding ShowSettingsCommand}"
+                            Margin="0,0,8,8" />
                     <Button Content="{Binding L.AboutButton}"
                             Command="{Binding ShowAboutCommand}"
                             Margin="0,0,8,8" />
@@ -178,6 +181,39 @@
                         <TextBlock Text="{Binding L.LicenseSummary}"
                                    Foreground="#D0D0D0"
                                    TextWrapping="Wrap" />
+                        <Button Content="{Binding L.AboutPrivacyButton}"
+                                Command="{Binding ShowPrivacyPolicyCommand}"
+                                Background="#FF2D6CDF"
+                                Foreground="White"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Margin="0,8,0,0" />
+                        <Button Content="{Binding L.CloseButton}"
+                                Command="{Binding CloseAboutCommand}"
+                                Background="#33FFFFFF"
+                                Foreground="White"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Settings -->
+        <Border IsVisible="{Binding IsSettingsVisible}" Background="#CC000000">
+            <ScrollViewer>
+                <Border Background="#FF1E1E1E"
+                        CornerRadius="10"
+                        Padding="20"
+                        Margin="24"
+                        MaxWidth="480"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="{Binding L.SettingsTitle}"
+                                   FontSize="22"
+                                   FontWeight="Bold"
+                                   Foreground="White" />
                         <TextBlock Text="{Binding L.LanguageLabel}"
                                    FontWeight="SemiBold"
                                    Foreground="White"
@@ -192,22 +228,81 @@
                                     Background="#33FFFFFF"
                                     Foreground="White" />
                         </StackPanel>
-                        <Button Content="{Binding L.AboutPrivacyButton}"
-                                Command="{Binding ShowPrivacyPolicyCommand}"
-                                Background="#FF2D6CDF"
+                        <TextBlock Text="{Binding L.StartupScreenHeading}"
+                                   FontWeight="SemiBold"
+                                   Foreground="White"
+                                   Margin="0,8,0,0" />
+                        <TextBlock Text="{Binding L.StartupScreenHint}"
+                                   Foreground="#B0B0B0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding L.StartupCurrentMain}"
+                                   IsVisible="{Binding IsStartupMain}"
+                                   Foreground="#D0D0D0" />
+                        <TextBlock Text="{Binding L.StartupCurrentCamera}"
+                                   IsVisible="{Binding IsStartupCamera}"
+                                   Foreground="#D0D0D0" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="{Binding L.StartupMainOption}"
+                                    Command="{Binding SetStartupMainCommand}"
+                                    Background="#33FFFFFF"
+                                    Foreground="White" />
+                            <Button Content="{Binding L.StartupCameraOption}"
+                                    Command="{Binding SetStartupCameraCommand}"
+                                    Background="#33FFFFFF"
+                                    Foreground="White" />
+                        </StackPanel>
+                        <Button Content="{Binding L.CloseButton}"
+                                Command="{Binding CloseSettingsCommand}"
+                                Background="#33FFFFFF"
                                 Foreground="White"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Center"
                                 Margin="0,8,0,0" />
-                        <Button Content="{Binding L.AboutCloseButton}"
-                                Command="{Binding CloseAboutCommand}"
-                                Background="#33FFFFFF"
-                                Foreground="White"
-                                HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Center" />
                     </StackPanel>
                 </Border>
             </ScrollViewer>
+        </Border>
+
+        <!-- Create vault confirmation -->
+        <Border IsVisible="{Binding IsCreateConfirmVisible}" Background="#CC000000">
+            <Border Background="#FF1E1E1E"
+                    CornerRadius="10"
+                    Padding="20"
+                    Margin="24"
+                    MaxWidth="440"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="{Binding L.CreateConfirmTitle}"
+                               FontSize="20"
+                               FontWeight="Bold"
+                               Foreground="White" />
+                    <TextBlock Text="{Binding CreateConfirmSummary}"
+                               Foreground="#D0D0D0"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding CreateConfirmSize}"
+                               Foreground="White"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding L.CreateConfirmWarning}"
+                               Foreground="#B0B0B0"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal"
+                                Spacing="8"
+                                HorizontalAlignment="Right">
+                        <Button Content="{Binding L.CancelButton}"
+                                Command="{Binding CancelCreateVaultCommand}"
+                                Background="#33FFFFFF"
+                                Foreground="White" />
+                        <Button Content="{Binding L.CreateConfirmButton}"
+                                Command="{Binding ConfirmCreateVaultCommand}"
+                                Background="#FF2D6CDF"
+                                Foreground="White" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </Border>
 
         <!-- External link confirmation -->

@@ -24,7 +24,8 @@ public static class VaultLayout
     public const int MaxSlotsPerBase = 128;
     public const int MinSlotBodySize = 16 * 1024;
     public const int MaxSlotBodySize = 8 * 1024 * 1024;
-    public const long MaxTotalSize = 512L * 1024 * 1024;
+    // Big enough for the UI's randomized defaults (up to 20 bases x 16 slots x 4 MiB).
+    public const long MaxTotalSize = 2L * 1024 * 1024 * 1024;
 
     // v2 manifest at offset 0. The manifest is plaintext so the app can locate
     // bases before any password is entered; this is a deliberate prototype
