@@ -1,5 +1,7 @@
 # Shot No Track
 
+**简体中文** | [English](README.en.md)
+
 > “致力于让您拍摄的照片无迹可寻”的相机应用 —— 当前为 **Android 雏形**。
 
 这是一个基于 **.NET 10 + Avalonia** 的合理推诿（plausible deniability）存储原型。
