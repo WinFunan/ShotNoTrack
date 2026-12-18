@@ -12,14 +12,33 @@ namespace ShotNoTrack;
 /// </summary>
 public static class AppViewFactory
 {
+    private static MainViewModel? _mainViewModel;
+
     public static Func<Control>? Override { get; set; }
 
     public static Control CreateMainView()
     {
         var factory = Override;
         Override = null;
-        return factory is not null
-            ? factory()
-            : new MainView { DataContext = new MainViewModel() };
+        if (factory is not null)
+        {
+            return factory();
+        }
+
+        var viewModel = new MainViewModel();
+        _mainViewModel = viewModel;
+        return new MainView { DataContext = viewModel };
+    }
+
+    /// <summary>
+    /// Called from MainActivity.OnDestroy. Disposes the main ViewModel so its
+    /// vault file handle is released before a new Activity instance is created
+    /// in the same surviving process (e.g. Back, then relaunch from launcher).
+    /// </summary>
+    public static void ReleaseMainViewModel()
+    {
+        var viewModel = _mainViewModel;
+        _mainViewModel = null;
+        viewModel?.Dispose();
     }
 }

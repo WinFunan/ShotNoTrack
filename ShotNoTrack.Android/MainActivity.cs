@@ -19,6 +19,7 @@ public class MainActivity : AvaloniaMainActivity
 {
     private const string LogTag = "ShotNoTrack";
     private AndroidCameraCaptureLauncher? _cameraLauncher;
+    private AndroidBrowserLauncher? _browserLauncher;
     private AndroidBaseOperationsLauncher? _baseOperationsLauncher;
     private ScreenOffReceiver? _screenOffReceiver;
 
@@ -35,7 +36,8 @@ public class MainActivity : AvaloniaMainActivity
 
         _cameraLauncher = new AndroidCameraCaptureLauncher(this);
         PlatformServices.Camera = _cameraLauncher;
-        PlatformServices.Browser = new AndroidBrowserLauncher(this);
+        _browserLauncher = new AndroidBrowserLauncher(this);
+        PlatformServices.Browser = _browserLauncher;
         _baseOperationsLauncher = new AndroidBaseOperationsLauncher(this);
         PlatformServices.BaseOperations = _baseOperationsLauncher;
         RegisterScreenOffReceiver();
@@ -115,12 +117,23 @@ public class MainActivity : AvaloniaMainActivity
             _screenOffReceiver = null;
         }
 
+        if (ReferenceEquals(PlatformServices.Camera, _cameraLauncher))
+        {
+            PlatformServices.Camera = null;
+        }
+
+        if (ReferenceEquals(PlatformServices.Browser, _browserLauncher))
+        {
+            PlatformServices.Browser = null;
+        }
+
         if (ReferenceEquals(PlatformServices.BaseOperations, _baseOperationsLauncher))
         {
             PlatformServices.BaseOperations = null;
         }
 
         base.OnDestroy();
+        global::ShotNoTrack.AppViewFactory.ReleaseMainViewModel();
     }
 
     private sealed class ScreenOffReceiver : BroadcastReceiver
