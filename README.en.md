@@ -22,9 +22,10 @@ installable Android Debug APKs with GitHub Actions.
 | Danger mode | ✅ Session-only (not persisted); clears sensitive UI and locks the unlocked session after capture; exits the app on screen-off |
 | Secure keyboard & password strength | ✅ Optional in-app secure keyboard (no system IME); lightweight password strength indicator |
 | Post-unlock operations screen | ✅ Unlocking opens a child Activity; the main Activity resets before navigation and reloads a locked vault state on return |
+| Crash-safe transactions (WAL) | ✅ Fixed write-ahead journal; slot writes / base activation survive power loss; vault creation uses temp file + atomic rename |
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |
-| Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v2 manifest + reserved flags bits |
+| Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v3 manifest + reserved flags bits |
 | New-vault confirmation | ✅ Shows estimated disk usage before creation |
 | Argon2id unlocks the base private key | ✅ |
 | ML-KEM-768 encapsulates each slot's AES key | ✅ Managed BouncyCastle 2.7.0 |
@@ -143,11 +144,11 @@ The entire vault is a **pre-allocated, randomly filled** single file. Each base 
 logical region in the file, and each slot is a fixed-size record. Unused slots keep
 random bytes; there is no "used/unused" marker.
 
-The file starts with a 64-byte plaintext **v2 layout manifest**:
+The file starts with a 64-byte plaintext **v3 layout manifest**:
 
 ```
 [0..8)   magic "SNTVAULT"
-[8..12)  version = 2
+[8..12)  version = 3
 [12..16) baseCount        (1..32)
 [16..20) slotsPerBase     (1..128)
 [20..24) slotBodySize     (16 KiB..8 MiB)
@@ -161,7 +162,7 @@ size is capped at 2 GiB. The UI lets you configure the number of bases, slots
 per base, and slot capacity; an existing vault uses its own manifest once opened.
 For a new vault the UI randomizes the defaults (8–20 bases and 512 KiB–4 MiB per
 slot) and shows a confirmation dialog with the estimated disk usage before creating it.
-**Old development vaults (including older v2 manifests without the flags field)
+**Old development vaults (including older v3 manifests without the flags field)
 are no longer compatible.**
 
 Bit 0 of `flags` is reserved for **automatic mtime obfuscation**. The current
@@ -172,10 +173,32 @@ not been implemented yet.
 ### Layout example
 
 ```
-Vault = [Manifest 64 B][Base 00][Base 01]...[Base N-1]
+Vault = [Manifest 64 B][Journal: header 64 B + payload][Base 00]...[Base N-1]
 Base  = [BaseHeader 8 KiB][Slot 0][Slot 1]...[Slot M-1]
 Slot  = [SlotHeader 1280 B][SlotBody: slotBodySize]
 ```
+
+The journal payload area is `max(slotRecordSize, 8192)` bytes; the whole journal region
+is randomly filled when the vault is created.
+
+### Transactions and write-ahead journal (WAL)
+
+- Before writing or overwriting a slot, the complete slot record (header + body
+  ciphertext) is written to the journal payload. Then the journal header (type,
+  base/slot, length, SHA-256 checksum) is written and flushed with `Flush(true)`.
+  Finally the 8-byte magic `"SNTWAL01"` is written and flushed as the commit point.
+- After commit, the payload is written to the target slot and the journal header is
+  overwritten with random bytes. If power is lost during the target write, the next
+  `Vault.Open` detects the committed journal and replays the full record.
+- Base activation (re-key) is also transactional: the new BaseHeader is built and
+  committed to the journal first, then written to the base header and all slots of that
+  base are overwritten with random bytes. Power loss before commit leaves the old base
+  intact; after commit, recovery completes the new header and slot wipe.
+- Uncommitted or torn journals (wrong magic, invalid version/length, or SHA-256 mismatch)
+  are ignored and cleared during open without touching target data.
+- New vault creation writes to a temporary file in the same directory, flushes it with
+  `Flush(true)`, and atomically renames it into place; failures clean up the temporary
+  file so a power loss during creation does not leave a half-written container.
 
 ### Key hierarchy
 
@@ -256,9 +279,13 @@ of recent-apps thumbnails.
 4. **No cover traffic / metadata normalization.** Real-world use requires periodic
    cover writes, excluding backups/indexes/snapshots, and avoiding logs and temporary
    files.
-5. **Overwriting an existing slot is not crash-atomic.** Writes go body → header; if
-   the process crashes between the two steps, the old slot may become unreadable.
-   Journaling/transaction mechanisms are on the roadmap.
+5. **Power-loss recovery depends on `fsync` and storage-device behavior.** Slot writes
+   and base activation are journaled and replayed after a committed transaction, and
+   vault creation uses a temp file + atomic rename; however, the journal is not a
+   replicated/checksummed filesystem and cannot defend against flash firmware ignoring
+   flushes, media corruption, filesystem corruption, or malicious tampering. A committed
+   journal payload (ciphertext only) may remain in the fixed journal area until a later
+   transaction clears it; clearing randomizes only the journal header.
 6. **ML-KEM uses BouncyCastle's managed implementation.** This is for Android
    availability; its implementation, constant-time properties, and performance need
    to be audited before production use.
@@ -271,13 +298,13 @@ of recent-apps thumbnails.
    against an adversary who can image the storage, record the screen, keylog, or force
    disclosure of all passwords.
 9. **The layout manifest is plaintext metadata.** The base count, slot count, and slot
-   capacity at the start of a v2 file are readable; this lets a custom layout be
+   capacity at the start of a v3 file are readable; this lets a custom layout be
    located before the password is entered. A more concealed layout encoding could be
    considered later.
-10. **v1 vaults are incompatible.** Earlier fixed-layout files have no v2 manifest and
+10. **v1 vaults are incompatible.** Earlier fixed-layout files have no v3 manifest and
     cannot be opened by this version.
 11. **Automatic mtime obfuscation only reserves a flag bit.** Bit 0 of `flags` in the
-    v2 manifest is defined and read/write-validated, but normalizing/randomizing mtime
+    v3 manifest is defined and read/write-validated, but normalizing/randomizing mtime
     after writes is not implemented yet.
 
 ---
@@ -286,7 +313,7 @@ of recent-apps thumbnails.
 
 - [x] Replace RSA with fully managed ML-KEM-768 (BouncyCastle)
 - [x] Android camera capture: CameraX → memory → immediate encryption → wipe
-- [x] Configurable base count / slots per base / slot capacity (v2 manifest)
+- [x] Configurable base count / slots per base / slot capacity (v3 manifest)
 - [ ] KeySlot redesign (8 independent key slots all unlock the same master key) and slot-level steganography (no reserved area)
 - [ ] Video capture and multi-slot sharding
 - [ ] Shard photos/videos across multiple slots with an encrypted index
@@ -307,7 +334,7 @@ of recent-apps thumbnails.
 ### KeySlot and slot-level steganography (replacing the reserved-area approach)
 
 > The following are design goals, not yet implemented. The current implementation is
-> still a single Base key + v2 manifest + slot record format.
+> still a single Base key + v3 manifest + slot record format.
 
 #### KeySlot
 

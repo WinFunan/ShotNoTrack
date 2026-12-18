@@ -158,8 +158,178 @@ public sealed class VaultTests : IDisposable
         Assert.Throws<ArgumentOutOfRangeException>(() => Vault.Create(_path, "pw", 0, config));
     }
 
+    [Fact]
+    public void SaveSlot_CrashBeforeJournalCommit_PreservesOldSlot()
+    {
+        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 0))
+        {
+            vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("old content"), SlotMediaType.Text);
+        }
+
+        Vault.FaultHook = point =>
+        {
+            if (point == "BeforeJournalCommit")
+            {
+                throw new IOException("simulated power loss before commit");
+            }
+        };
+
+        var crashed = Vault.Open(_path);
+        try
+        {
+            Assert.Throws<IOException>(() =>
+                crashed.SaveSlot(0, 1, Encoding.UTF8.GetBytes("new content"), SlotMediaType.Text));
+        }
+        finally
+        {
+            crashed.Dispose();
+            Vault.FaultHook = null;
+        }
+
+        using var reopened = Vault.Open(_path);
+        using var session = reopened.UnlockBase(0, "pw");
+        Assert.Equal("old content", Encoding.UTF8.GetString(session.ReadSlot(1)));
+    }
+
+    [Fact]
+    public void SaveSlot_CrashDuringApply_RecoversCommittedSlot()
+    {
+        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 0))
+        {
+            vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("old content"), SlotMediaType.Text);
+        }
+
+        Vault.FaultHook = point =>
+        {
+            if (point == "BetweenSlotWrites")
+            {
+                throw new IOException("simulated power loss during apply");
+            }
+        };
+
+        var crashed = Vault.Open(_path);
+        try
+        {
+            Assert.Throws<IOException>(() =>
+                crashed.SaveSlot(0, 1, Encoding.UTF8.GetBytes("new content"), SlotMediaType.Text));
+        }
+        finally
+        {
+            crashed.Dispose();
+            Vault.FaultHook = null;
+        }
+
+        using (var reopened = Vault.Open(_path))
+        using (var session = reopened.UnlockBase(0, "pw"))
+        {
+            Assert.Equal("new content", Encoding.UTF8.GetString(session.ReadSlot(1)));
+            reopened.SaveSlot(0, 2, Encoding.UTF8.GetBytes("after recovery"), SlotMediaType.Text);
+        }
+
+        using (var reopened = Vault.Open(_path))
+        using (var session = reopened.UnlockBase(0, "pw"))
+        {
+            Assert.Equal("after recovery", Encoding.UTF8.GetString(session.ReadSlot(2)));
+        }
+    }
+
+    [Fact]
+    public void ActivateBase_CrashBeforeJournalCommit_PreservesOldBase()
+    {
+        using (var vault = Vault.Create(_path, "oldpw", activatedBaseIndex: 0))
+        {
+            vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("keep me"), SlotMediaType.Text);
+        }
+
+        Vault.FaultHook = point =>
+        {
+            if (point == "BeforeJournalCommit")
+            {
+                throw new IOException("simulated power loss before activation commit");
+            }
+        };
+
+        var crashed = Vault.Open(_path);
+        try
+        {
+            Assert.Throws<IOException>(() => crashed.ActivateBase(0, "newpw"));
+        }
+        finally
+        {
+            crashed.Dispose();
+            Vault.FaultHook = null;
+        }
+
+        using var reopened = Vault.Open(_path);
+        using var session = reopened.UnlockBase(0, "oldpw");
+        Assert.Equal("keep me", Encoding.UTF8.GetString(session.ReadSlot(1)));
+        Assert.Throws<InvalidPasswordException>(() => reopened.UnlockBase(0, "newpw"));
+    }
+
+    [Fact]
+    public void ActivateBase_CrashAfterJournalCommit_RecoversNewBase()
+    {
+        using (var vault = Vault.Create(_path, "oldpw", activatedBaseIndex: 0))
+        {
+            vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("wipe me"), SlotMediaType.Text);
+        }
+
+        Vault.FaultHook = point =>
+        {
+            if (point == "BeforeBaseWipe")
+            {
+                throw new IOException("simulated power loss before slot wipe");
+            }
+        };
+
+        var crashed = Vault.Open(_path);
+        try
+        {
+            Assert.Throws<IOException>(() => crashed.ActivateBase(0, "newpw"));
+        }
+        finally
+        {
+            crashed.Dispose();
+            Vault.FaultHook = null;
+        }
+
+        using var reopened = Vault.Open(_path);
+        using var session = reopened.UnlockBase(0, "newpw");
+        Assert.Empty(session.ScanSlots());
+        Assert.Throws<InvalidPasswordException>(() => reopened.UnlockBase(0, "oldpw"));
+    }
+
+    [Fact]
+    public void TornJournalHeader_IsIgnoredAndCleared()
+    {
+        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 0))
+        {
+            vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("old content"), SlotMediaType.Text);
+        }
+
+        using (var stream = new FileStream(_path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            stream.Position = VaultLayout.JournalOffset;
+            stream.Write(VaultLayout.JournalMagic);
+            stream.Write(new byte[VaultLayout.JournalHeaderSize - VaultLayout.JournalMagicLength]);
+        }
+
+        using (var reopened = Vault.Open(_path))
+        using (var session = reopened.UnlockBase(0, "pw"))
+        {
+            Assert.Equal("old content", Encoding.UTF8.GetString(session.ReadSlot(1)));
+        }
+
+        using var check = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var header = new byte[VaultLayout.JournalMagicLength];
+        check.Position = VaultLayout.JournalOffset;
+        check.ReadExactly(header);
+        Assert.NotEqual(VaultLayout.JournalMagic.ToArray(), header);
+    }
+
     public void Dispose()
     {
+        Vault.FaultHook = null;
         if (File.Exists(_path))
         {
             File.Delete(_path);

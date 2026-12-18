@@ -36,12 +36,18 @@ public sealed record VaultConfig(
 
     public int SlotRecordSize => checked(VaultLayout.SlotHeaderSize + SlotBodySize);
 
+    public int JournalPayloadSize => Math.Max(SlotRecordSize, VaultLayout.BaseHeaderSize);
+
+    public long JournalSize => checked(VaultLayout.JournalHeaderSize + (long)JournalPayloadSize);
+
+    public long BasesOffset => checked((long)VaultLayout.ManifestSize + JournalSize);
+
     public long BaseStride => checked((long)VaultLayout.BaseHeaderSize + (long)SlotsPerBase * SlotRecordSize);
 
-    public long TotalSize => checked((long)VaultLayout.ManifestSize + (long)BaseCount * BaseStride);
+    public long TotalSize => checked(BasesOffset + (long)BaseCount * BaseStride);
 
     public long BaseOffset(int baseIndex)
-        => checked((long)VaultLayout.ManifestSize + (long)baseIndex * BaseStride);
+        => checked(BasesOffset + (long)baseIndex * BaseStride);
 
     public long SlotOffset(int baseIndex, int slotIndex)
         => checked(BaseOffset(baseIndex) + VaultLayout.BaseHeaderSize + (long)slotIndex * SlotRecordSize);
@@ -118,7 +124,7 @@ public sealed record VaultConfig(
         if (!manifest[..8].SequenceEqual(VaultLayout.ManifestMagic))
         {
             throw new InvalidDataException(
-                "Not a supported Shot No Track vault (missing v2 manifest).");
+                "Not a supported Shot No Track vault (missing v3 manifest).");
         }
 
         var version = BinaryPrimitives.ReadInt32LittleEndian(

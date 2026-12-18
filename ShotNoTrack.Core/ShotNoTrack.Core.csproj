@@ -13,4 +13,8 @@
     <PackageReference Include="BouncyCastle.Cryptography" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="ShotNoTrack.Core.Tests" />
+  </ItemGroup>
+
 </Project>
