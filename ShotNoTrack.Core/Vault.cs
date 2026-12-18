@@ -79,7 +79,9 @@ public sealed class Vault : IDisposable
             stream = null;
 
             File.Move(tempPath, fullPath, overwrite: true);
-            return Open(fullPath);
+            var created = Open(fullPath);
+            created.ApplyMtimeObfuscationIfEnabled();
+            return created;
         }
         catch
         {
@@ -118,7 +120,11 @@ public sealed class Vault : IDisposable
             }
 
             var vault = new Vault(fullPath, stream, config);
-            vault.RecoverJournal();
+            if (vault.RecoverJournal())
+            {
+                vault.ApplyMtimeObfuscationIfEnabled();
+            }
+
             return vault;
         }
         catch
@@ -523,6 +529,7 @@ public sealed class Vault : IDisposable
             // 4. Apply the transaction, then clear the journal header.
             ApplyJournalPayload(type, baseIndex, slotIndex, payload);
             ClearJournal();
+            ApplyMtimeObfuscationIfEnabled();
         }
         finally
         {
@@ -530,13 +537,13 @@ public sealed class Vault : IDisposable
         }
     }
 
-    private void RecoverJournal()
+    private bool RecoverJournal()
     {
         var header = new byte[VaultLayout.JournalHeaderSize];
         ReadExactly(header, VaultLayout.JournalOffset);
         if (!header.AsSpan(0, VaultLayout.JournalMagicLength).SequenceEqual(VaultLayout.JournalMagic))
         {
-            return;
+            return false;
         }
 
         var version = BinaryPrimitives.ReadUInt32LittleEndian(
@@ -556,7 +563,7 @@ public sealed class Vault : IDisposable
             !Enum.IsDefined(typeof(JournalTransactionType), typeRaw))
         {
             ClearJournal();
-            return;
+            return true;
         }
 
         var type = (JournalTransactionType)typeRaw;
@@ -569,7 +576,7 @@ public sealed class Vault : IDisposable
         if (payloadLength != expectedLength)
         {
             ClearJournal();
-            return;
+            return true;
         }
 
         var payload = new byte[payloadLength];
@@ -585,7 +592,7 @@ public sealed class Vault : IDisposable
             {
                 // Torn or forged journal header: the transaction was never committed.
                 ClearJournal();
-                return;
+                return true;
             }
 
             if (type == JournalTransactionType.SlotWrite)
@@ -600,10 +607,77 @@ public sealed class Vault : IDisposable
 
             ApplyJournalPayload(type, baseIndex, slotIndex, payload);
             ClearJournal();
+            return true;
         }
         finally
         {
             CryptographicOperations.ZeroMemory(payload);
+        }
+    }
+
+    /// <summary>
+    /// Randomizes only bytes that are ignored by parsers (slot header padding,
+    /// base header tail padding, and journal random area), then flushes and
+    /// optionally obfuscates the file mtime. Real encrypted slot content is not
+    /// modified, so this is safe to run without any base key/password.
+    /// </summary>
+    public void ApplyCoverTraffic()
+    {
+        ThrowIfDisposed();
+
+        // Base header tail after B_SlotSize (6204..8192) is unused random padding.
+        var basePaddingOffset = VaultLayout.B_SlotSize + sizeof(int);
+        var basePaddingLength = VaultLayout.BaseHeaderSize - basePaddingOffset;
+        var basePadding = new byte[basePaddingLength];
+        for (var baseIndex = 0; baseIndex < Config.BaseCount; baseIndex++)
+        {
+            RandomNumberGenerator.Fill(basePadding);
+            WriteAt(basePadding, Config.BaseOffset(baseIndex) + basePaddingOffset);
+        }
+
+        // Slot header random padding after body tag (1176..1280) is ignored on read.
+        var slotPaddingOffset = VaultLayout.S_BodyTag + VaultLayout.AesTagSize;
+        var slotPaddingLength = VaultLayout.SlotHeaderSize - slotPaddingOffset;
+        var slotPadding = new byte[slotPaddingLength];
+        for (var baseIndex = 0; baseIndex < Config.BaseCount; baseIndex++)
+        {
+            var firstSlotOffset = Config.SlotOffset(baseIndex, 0);
+            for (var slotIndex = 0; slotIndex < Config.SlotsPerBase; slotIndex++)
+            {
+                RandomNumberGenerator.Fill(slotPadding);
+                WriteAt(
+                    slotPadding,
+                    firstSlotOffset + (long)slotIndex * Config.SlotRecordSize + slotPaddingOffset);
+            }
+        }
+
+        // Overwrite the idle journal header plus a small random chunk of its payload area.
+        var journalChunkLength = VaultLayout.JournalHeaderSize + Math.Min(Config.JournalPayloadSize, 4096);
+        var journalChunk = new byte[journalChunkLength];
+        RandomNumberGenerator.Fill(journalChunk);
+        WriteAt(journalChunk, VaultLayout.JournalOffset);
+
+        _stream.Flush(true);
+        ApplyMtimeObfuscationIfEnabled();
+    }
+
+    private void ApplyMtimeObfuscationIfEnabled()
+    {
+        if (!Config.AutoMtimeObfuscation)
+        {
+            return;
+        }
+
+        var daysBack = RandomNumberGenerator.GetInt32(2, 366);
+        var extraSeconds = RandomNumberGenerator.GetInt32(0, 86400);
+        var obscured = DateTime.UtcNow - TimeSpan.FromDays(daysBack) - TimeSpan.FromSeconds(extraSeconds);
+        try
+        {
+            File.SetLastWriteTimeUtc(_stream.SafeFileHandle, obscured);
+        }
+        catch
+        {
+            // mtime obfuscation is best-effort; storage providers may reject handle-based timestamps.
         }
     }
 

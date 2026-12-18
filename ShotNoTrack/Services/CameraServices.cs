@@ -36,4 +36,10 @@ public static class PlatformServices
     public static IExternalBrowserLauncher? Browser { get; set; }
     public static IBaseOperationsLauncher? BaseOperations { get; set; }
     public static ISlotExporter? SlotExporter { get; set; }
+
+    /// <summary>
+    /// Registered by the active vault view model; invoked in the background
+    /// when the screen turns off (unless Danger Mode exits the app first).
+    /// </summary>
+    public static Func<Task>? CoverTrafficHandler { get; set; }
 }

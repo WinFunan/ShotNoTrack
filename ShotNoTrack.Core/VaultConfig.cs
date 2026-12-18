@@ -6,9 +6,8 @@ namespace ShotNoTrack.Core;
 
 /// <summary>
 /// Manifest flags at offset 24. Bits other than the ones listed here are
-/// reserved and must be zero. Bit 0 is reserved for the automatic mtime
-/// obfuscation operation; the current prototype stores and round-trips the
-/// flag but does not yet implement the operation.
+/// reserved and must be zero. Bit 0 enables automatic mtime obfuscation after
+/// writes and cover traffic; new vaults enable it by default.
 /// </summary>
 [Flags]
 public enum VaultFlags : uint
@@ -24,7 +23,7 @@ public sealed record VaultConfig(
     int BaseCount,
     int SlotsPerBase,
     int SlotBodySize,
-    VaultFlags Flags = VaultFlags.None)
+    VaultFlags Flags = VaultFlags.AutoMtimeObfuscation)
 {
     public static VaultConfig Default { get; } = new(
         VaultLayout.DefaultBaseCount,

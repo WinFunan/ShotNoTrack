@@ -26,6 +26,7 @@ public partial class MainViewModel : ViewModelBase
     private bool _keyboardSymbols;
     private string? _pendingExternalUrl;
     private VaultConfig? _pendingCreateConfig;
+    private Func<Task>? _coverTrafficHandler;
 
     public string VaultPath { get; }
 
@@ -47,6 +48,17 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(PasswordStrengthScore));
         OnPropertyChanged(nameof(PasswordStrengthValue));
         OnPropertyChanged(nameof(PasswordStrengthText));
+    }
+
+    [ObservableProperty]
+    private bool _isPrivacyPolicyAccepted;
+
+    [ObservableProperty]
+    private bool _autoCoverTrafficOnScreenOff = AppPreferences.CoverTrafficOnScreenOff;
+
+    partial void OnAutoCoverTrafficOnScreenOffChanged(bool value)
+    {
+        AppPreferences.CoverTrafficOnScreenOff = value;
     }
 
     [ObservableProperty]
@@ -141,6 +153,8 @@ public partial class MainViewModel : ViewModelBase
         DangerModeState.IsEnabled = false;
         Localization.Current.PropertyChanged += OnLocalizationChanged;
         BaseOperationsEvents.Closed += OnBaseOperationsClosed;
+        _coverTrafficHandler = ApplyCoverTrafficAsync;
+        PlatformServices.CoverTrafficHandler = _coverTrafficHandler;
 
         try
         {
@@ -579,7 +593,15 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void CompleteOobe() => IsOobeVisible = false;
+    private void CompleteOobe()
+    {
+        if (!IsPrivacyPolicyAccepted)
+        {
+            return;
+        }
+
+        IsOobeVisible = false;
+    }
 
     [RelayCommand]
     private void ShowAbout()
@@ -874,10 +896,41 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
+        PlatformServices.CoverTrafficHandler = _coverTrafficHandler;
         _vault?.Dispose();
         _vault = null;
         ResetUiFields();
         TryOpenExisting();
+    }
+
+    public async Task ApplyCoverTrafficAsync()
+    {
+        if (_disposed || !AutoCoverTrafficOnScreenOff || _vault is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _gate.WaitAsync();
+            try
+            {
+                if (_disposed || !AutoCoverTrafficOnScreenOff || _vault is null)
+                {
+                    return;
+                }
+
+                await Task.Run(_vault.ApplyCoverTraffic);
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        catch
+        {
+            // Cover traffic is best-effort on screen-off and must never crash the app.
+        }
     }
 
     private void OnLocalizationChanged(object? sender, PropertyChangedEventArgs e)
@@ -899,6 +952,11 @@ public partial class MainViewModel : ViewModelBase
         DangerModeState.IsEnabled = false;
         Localization.Current.PropertyChanged -= OnLocalizationChanged;
         BaseOperationsEvents.Closed -= OnBaseOperationsClosed;
+        if (ReferenceEquals(PlatformServices.CoverTrafficHandler, _coverTrafficHandler))
+        {
+            PlatformServices.CoverTrafficHandler = null;
+        }
+
         _vault?.Dispose();
         _gate.Dispose();
     }

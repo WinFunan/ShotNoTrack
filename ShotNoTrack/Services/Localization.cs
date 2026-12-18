@@ -222,6 +222,18 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string OobeViewPolicyButton => Pick("查看隐私政策", "View privacy policy");
 
+    public string OobePrivacyAgreement => Pick(
+        "我已阅读并同意隐私政策",
+        "I have read and agree to the privacy policy");
+
+    public string CoverTrafficLabel => Pick(
+        "在息屏时自动应用封面流量",
+        "Automatically apply cover traffic when the screen turns off");
+
+    public string CoverTrafficHint => Pick(
+        "默认启用。息屏时会随机改写 Vault 中的填充/随机区域并混淆文件修改时间，以降低写入痕迹的可辨识度。",
+        "Enabled by default. On screen-off this randomizes padding/random areas in the vault and obfuscates file modification time to reduce write-pattern leakage.");
+
     public string OobeStartButton => Pick("开始使用", "Get started");
 
     // About.

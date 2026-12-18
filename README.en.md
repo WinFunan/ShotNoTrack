@@ -26,7 +26,8 @@ installable Android Debug APKs with GitHub Actions.
 | Crash-safe transactions (WAL) | ✅ Fixed write-ahead journal; slot writes / base activation survive power loss; vault creation uses temp file + atomic rename |
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |
-| Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v3 manifest + reserved flags bits |
+| Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v3 manifest + WAL + mtime obfuscation (bit 0 enabled by default) |
+| OOBE & cover traffic | ✅ Privacy policy checkbox required before continuing; automatic cover traffic on screen-off enabled by default |
 | New-vault confirmation | ✅ Shows estimated disk usage before creation |
 | Argon2id unlocks the base private key | ✅ |
 | ML-KEM-768 encapsulates each slot's AES key | ✅ Managed BouncyCastle 2.7.0 |
@@ -153,7 +154,7 @@ The file starts with a 64-byte plaintext **v3 layout manifest**:
 [12..16) baseCount        (1..32)
 [16..20) slotsPerBase     (1..128)
 [20..24) slotBodySize     (16 KiB..8 MiB)
-[24..28) flags             (uint32 LE; bit 0 = AutoMtimeObfuscation reserved; all other bits must be 0)
+[24..28) flags             (uint32 LE; bit 0 = AutoMtimeObfuscation, enabled by default on new vaults; all other bits must be 0)
 [28..64) random padding
 ```
 
@@ -166,10 +167,12 @@ slot) and shows a confirmation dialog with the estimated disk usage before creat
 **Old development vaults (including older v3 manifests without the flags field)
 are no longer compatible.**
 
-Bit 0 of `flags` is reserved for **automatic mtime obfuscation**. The current
-version only writes, reads, and validates this bit
-(`VaultFlags.AutoMtimeObfuscation`); the actual mtime obfuscation behavior has
-not been implemented yet.
+Bit 0 of `flags` enables **automatic mtime obfuscation**
+(`VaultFlags.AutoMtimeObfuscation`) and is set by default on new vaults. When
+enabled, after every slot write, base activation, WAL recovery, and screen-off
+cover traffic the app sets the file mtime (best-effort via the open file handle)
+to a random time 2–365 days in the past to reduce write-time traces. Older
+vaults with this bit cleared keep their mtime untouched.
 
 ### Layout example
 
@@ -285,9 +288,11 @@ of recent-apps thumbnails.
    and clearing the screen on background/foreground transitions are still TODO. The
    current capture path does "memory → encrypt → zero," but CameraX and the system
    camera stack itself may leave temporary buffers/logs and needs further auditing.
-4. **No cover traffic / metadata normalization.** Real-world use requires periodic
-   cover writes, excluding backups/indexes/snapshots, and avoiding logs and temporary
-   files.
+4. **Cover traffic is still basic.** By default, screen-off randomly rewrites the
+   random padding in slot/base headers and the journal area, and obfuscates mtime;
+   it does not write fake slot records and cannot hide real slot-body changes in
+   before/after block-level snapshots. Real-world use still needs full cover writes,
+   excluding backups/indexes/snapshots, and avoiding logs and temporary files.
 5. **Power-loss recovery depends on `fsync` and storage-device behavior.** Slot writes
    and base activation are journaled and replayed after a committed transaction, and
    vault creation uses a temp file + atomic rename; however, the journal is not a
@@ -315,9 +320,11 @@ of recent-apps thumbnails.
    considered later.
 10. **v1 vaults are incompatible.** Earlier fixed-layout files have no v3 manifest and
     cannot be opened by this version.
-11. **Automatic mtime obfuscation only reserves a flag bit.** Bit 0 of `flags` in the
-    v3 manifest is defined and read/write-validated, but normalizing/randomizing mtime
-    after writes is not implemented yet.
+11. **Automatic mtime obfuscation only changes mtime.** With bit 0 of `flags` enabled
+    by default, slot writes, base activation, recovery, and cover traffic set mtime to a
+    random time 2–365 days in the past. This is best-effort (some filesystems may reject
+    handle-based timestamps) and cannot hide ctime/atime, filesystem journals, snapshots,
+    or block-level changes.
 
 ---
 
@@ -330,7 +337,8 @@ of recent-apps thumbnails.
 - [ ] Video capture and multi-slot sharding
 - [ ] Shard photos/videos across multiple slots with an encrypted index
 - [ ] Log-structured random placement inside the single container + encrypted index to reduce block-level localization
-- [ ] Cover traffic / automatic mtime obfuscation (manifest flags bit 0 is reserved, behavior pending) / backup and index exclusion
+- [x] Screen-off automatic cover traffic (padding/journal randomization) and automatic mtime obfuscation (enabled by default on new vaults)
+- [ ] Full cover traffic (fake slot writes / log-structured layout), backup and index exclusion
 - [ ] Screen mask, clear screen on backgrounding, block screenshots (`FLAG_SECURE` already added)
 - [ ] Secure memory: pinned buffers, `ZeroMemory`, avoid storing passwords in `string`
 - [ ] Integration tests and fuzzing

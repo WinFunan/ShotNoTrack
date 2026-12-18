@@ -20,6 +20,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
     private byte[]? _loadedSlotBytes;
     private SlotMediaType _loadedSlotType;
     private int _loadedSlotIndex = -1;
+    private Func<Task>? _coverTrafficHandler;
 
     public Localization L => Localization.Current;
 
@@ -68,6 +69,8 @@ public partial class BaseOperationsViewModel : ViewModelBase
         _context = context;
         _closeAction = closeAction;
         Localization.Current.PropertyChanged += OnLocalizationChanged;
+        _coverTrafficHandler = ApplyCoverTrafficAsync;
+        PlatformServices.CoverTrafficHandler = _coverTrafficHandler;
 
         if (context is null)
         {
@@ -435,6 +438,37 @@ public partial class BaseOperationsViewModel : ViewModelBase
         _loadedSlotIndex = -1;
     }
 
+    public async Task ApplyCoverTrafficAsync()
+    {
+        var context = _context;
+        if (_disposed || context is null || !AppPreferences.CoverTrafficOnScreenOff)
+        {
+            return;
+        }
+
+        try
+        {
+            await _gate.WaitAsync();
+            try
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                await Task.Run(context.Vault.ApplyCoverTraffic);
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        catch
+        {
+            // Cover traffic is best-effort on screen-off and must never crash the app.
+        }
+    }
+
     [RelayCommand]
     private void Close()
     {
@@ -474,6 +508,11 @@ public partial class BaseOperationsViewModel : ViewModelBase
         ClearLoadedSlot();
         _disposed = true;
         Localization.Current.PropertyChanged -= OnLocalizationChanged;
+        if (ReferenceEquals(PlatformServices.CoverTrafficHandler, _coverTrafficHandler))
+        {
+            PlatformServices.CoverTrafficHandler = null;
+        }
+
         _context?.Dispose();
         _gate.Dispose();
     }

@@ -134,12 +134,39 @@ public class MainActivity : AvaloniaMainActivity
 
         public override void OnReceive(Context? context, Intent? intent)
         {
-            if (intent?.Action != Intent.ActionScreenOff || !DangerModeState.IsEnabled)
+            if (intent?.Action != Intent.ActionScreenOff)
             {
                 return;
             }
 
-            _activity.RunOnUiThread(_activity.ExitForDangerMode);
+            if (DangerModeState.IsEnabled)
+            {
+                _activity.RunOnUiThread(_activity.ExitForDangerMode);
+                return;
+            }
+
+            if (!AppPreferences.CoverTrafficOnScreenOff)
+            {
+                return;
+            }
+
+            var handler = PlatformServices.CoverTrafficHandler;
+            if (handler is null)
+            {
+                return;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await handler();
+                }
+                catch
+                {
+                    // Cover traffic is best-effort on screen-off.
+                }
+            });
         }
     }
 

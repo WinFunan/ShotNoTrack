@@ -161,8 +161,20 @@
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Center"
                             Margin="0,8,0,0" />
+                    <CheckBox Content="{Binding L.OobePrivacyAgreement}"
+                              IsChecked="{Binding IsPrivacyPolicyAccepted, Mode=TwoWay}"
+                              Foreground="White"
+                              Margin="0,4,0,0" />
+                    <CheckBox Content="{Binding L.CoverTrafficLabel}"
+                              IsChecked="{Binding AutoCoverTrafficOnScreenOff, Mode=TwoWay}"
+                              Foreground="White" />
+                    <TextBlock Text="{Binding L.CoverTrafficHint}"
+                               Foreground="#B0B0B0"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
                     <Button Content="{Binding L.OobeStartButton}"
                             Command="{Binding CompleteOobeCommand}"
+                            IsEnabled="{Binding IsPrivacyPolicyAccepted}"
                             Background="#33FFFFFF"
                             Foreground="White"
                             HorizontalAlignment="Stretch"
@@ -274,6 +286,14 @@
                                   Foreground="White"
                                   Margin="0,8,0,0" />
                         <TextBlock Text="{Binding L.SecureKeyboardHint}"
+                                   Foreground="#B0B0B0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <CheckBox Content="{Binding L.CoverTrafficLabel}"
+                                  IsChecked="{Binding AutoCoverTrafficOnScreenOff, Mode=TwoWay}"
+                                  Foreground="White"
+                                  Margin="0,8,0,0" />
+                        <TextBlock Text="{Binding L.CoverTrafficHint}"
                                    Foreground="#B0B0B0"
                                    FontSize="12"
                                    TextWrapping="Wrap" />

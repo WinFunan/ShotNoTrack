@@ -17,9 +17,26 @@ public static class AppPreferences
 {
     private const string StartupFileName = "startup.txt";
     private const string SecureKeyboardFileName = "secure_keyboard.txt";
+    private const string CoverTrafficFileName = "cover_traffic.txt";
 
     private static StartupScreenKind? _startupScreen;
     private static bool? _secureKeyboardEnabled;
+    private static bool? _coverTrafficOnScreenOff;
+
+    public static bool CoverTrafficOnScreenOff
+    {
+        get => _coverTrafficOnScreenOff ??= TryLoadBool(CoverTrafficFileName) ?? true;
+        set
+        {
+            if (_coverTrafficOnScreenOff == value)
+            {
+                return;
+            }
+
+            _coverTrafficOnScreenOff = value;
+            TrySaveBool(CoverTrafficFileName, value);
+        }
+    }
 
     public static bool SecureKeyboardEnabled
     {
@@ -121,6 +138,45 @@ public static class AppPreferences
             if (path is not null)
             {
                 File.WriteAllText(path, enabled ? "1" : "0");
+            }
+        }
+        catch
+        {
+            // Persisting preferences is best-effort only.
+        }
+    }
+
+    private static bool? TryLoadBool(string fileName)
+    {
+        try
+        {
+            var path = TryGetFilePath(fileName);
+            if (path is null || !File.Exists(path))
+            {
+                return null;
+            }
+
+            return File.ReadAllText(path).Trim().ToLowerInvariant() switch
+            {
+                "1" or "true" or "yes" => true,
+                "0" or "false" or "no" => false,
+                _ => null,
+            };
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void TrySaveBool(string fileName, bool value)
+    {
+        try
+        {
+            var path = TryGetFilePath(fileName);
+            if (path is not null)
+            {
+                File.WriteAllText(path, value ? "1" : "0");
             }
         }
         catch

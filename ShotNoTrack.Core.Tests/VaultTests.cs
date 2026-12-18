@@ -380,6 +380,75 @@ public sealed class VaultTests : IDisposable
         }
     }
 
+    [Fact]
+    public void DefaultVault_EnablesAutoMtimeObfuscationAndObfuscatesMtime()
+    {
+        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 0))
+        {
+            Assert.True(vault.Config.AutoMtimeObfuscation);
+            vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("x"), SlotMediaType.Text);
+        }
+
+        File.SetLastWriteTimeUtc(_path, DateTime.UtcNow);
+
+        using (var vault = Vault.Open(_path))
+        {
+            vault.SaveSlot(0, 2, Encoding.UTF8.GetBytes("y"), SlotMediaType.Text);
+        }
+
+        var lastWrite = File.GetLastWriteTimeUtc(_path);
+        Assert.True((DateTime.UtcNow - lastWrite).TotalDays >= 1.0);
+    }
+
+    [Fact]
+    public void CoverTraffic_PreservesSlotsAndRandomizesPadding()
+    {
+        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 0))
+        {
+            vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("keep me"), SlotMediaType.Text);
+        }
+
+        var config = VaultConfig.Default;
+        var slotPaddingOffset = config.SlotOffset(0, 1)
+            + VaultLayout.S_BodyTag
+            + VaultLayout.AesTagSize;
+        var slotPaddingLength = VaultLayout.SlotHeaderSize
+            - (VaultLayout.S_BodyTag + VaultLayout.AesTagSize);
+        var basePaddingOffset = config.BaseOffset(0)
+            + VaultLayout.B_SlotSize
+            + sizeof(int);
+        var basePaddingLength = VaultLayout.BaseHeaderSize
+            - (VaultLayout.B_SlotSize + sizeof(int));
+
+        byte[] ReadRegion(long offset, int length)
+        {
+            using var stream = File.OpenRead(_path);
+            stream.Position = offset;
+            var buffer = new byte[length];
+            stream.ReadExactly(buffer);
+            return buffer;
+        }
+
+        var slotBefore = ReadRegion(slotPaddingOffset, slotPaddingLength);
+        var baseBefore = ReadRegion(basePaddingOffset, basePaddingLength);
+
+        using (var vault = Vault.Open(_path))
+        {
+            vault.ApplyCoverTraffic();
+        }
+
+        var slotAfter = ReadRegion(slotPaddingOffset, slotPaddingLength);
+        var baseAfter = ReadRegion(basePaddingOffset, basePaddingLength);
+        Assert.False(slotBefore.AsSpan().SequenceEqual(slotAfter));
+        Assert.False(baseBefore.AsSpan().SequenceEqual(baseAfter));
+
+        using (var vault = Vault.Open(_path))
+        using (var session = vault.UnlockBase(0, "pw"))
+        {
+            Assert.Equal("keep me", Encoding.UTF8.GetString(session.ReadSlot(1)));
+        }
+    }
+
     public void Dispose()
     {
         Vault.FaultHook = null;

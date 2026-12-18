@@ -29,7 +29,8 @@
 | 崩溃安全事务（WAL） | ✅ 固定预写日志区；Slot 写入 / Base 激活断电可恢复；Vault 创建使用临时文件 + 原子重命名 |
 | Android APK | ✅ GitHub Actions 构建 |
 | 单容器文件（随机预填充） | ✅ |
-| base 数量 / 每 base slot 数 / slot 容量可自定义（界面默认随机：8–20 个 base、每 base 16 个 slot、slot 512 KiB–4 MiB） | ✅ v3 清单 + flags 保留位 |
+| base 数量 / 每 base slot 数 / slot 容量可自定义（界面默认随机：8–20 个 base、每 base 16 个 slot、slot 512 KiB–4 MiB） | ✅ v3 清单 + WAL + mtime 混淆（bit 0 默认开启） |
+| OOBE 与封面流量 | ✅ 必须勾选隐私政策才能进入；息屏自动封面流量默认启用 |
 | 创建前空间确认 | ✅ 弹窗提示预计占用空间 |
 | Argon2id 解锁 base 私钥 | ✅ |
 | ML-KEM-768 封装每个 slot 的 AES 密钥 | ✅ 托管 BouncyCastle 2.7.0 |
@@ -146,7 +147,7 @@ base64 -w0 shotnotrack-release.jks > shotnotrack-release.b64
 [12..16) baseCount        (1..32)
 [16..20) slotsPerBase     (1..128)
 [20..24) slotBodySize     (16 KiB..8 MiB)
-[24..28) flags             (uint32 LE；bit 0 = AutoMtimeObfuscation 预留；其余位必须为 0)
+[24..28) flags             (uint32 LE；bit 0 = AutoMtimeObfuscation，新 Vault 默认启用；其余位必须为 0)
 [28..64) random padding
 ```
 
@@ -156,8 +157,10 @@ base64 -w0 shotnotrack-release.jks > shotnotrack-release.b64
 每个 slot 容量 512 KiB–4 MiB），并在创建前弹窗提示预计占用空间。
 **旧开发版 vault（包括无 flags 字段的旧 v3 清单）不再兼容。**
 
-`flags` 的第 0 位预留给**自动 mtime 混淆操作**。当前版本只实现该位的写入、读取和校验
-（`VaultFlags.AutoMtimeObfuscation`）；真正的 mtime 混淆行为尚未实现。
+`flags` 的第 0 位启用**自动 mtime 混淆**（`VaultFlags.AutoMtimeObfuscation`），
+新建 Vault 默认置位。启用后，每次 Slot 写入、Base 激活、WAL 恢复以及息屏封面流量后，
+应用会通过打开的文件句柄把文件 mtime 随机设置为过去 2–365 天内的某个时间（best-effort），
+以降低写入时间痕迹。旧 Vault 若该位为 0 则保持不混淆。
 
 #### 布局示例
 
@@ -253,8 +256,10 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG。
 3. **相机只支持单张 JPEG。** 视频、连拍、缩略图缓存、前后台切换清屏仍是待办。
    当前采集路径已经做到“内存 → 加密 → 清零”，但 CameraX 与系统相机栈本身可能
    留下临时缓冲/日志，需要进一步审计。
-4. **没有封面流量 / 元数据归一。** 真实使用时需要定期 cover write、
-   排除备份/索引/快照，并避免日志与临时文件。
+4. **封面流量仍是基础形态。** 默认在息屏时随机改写 Slot/Base header 的随机填充区和
+   Journal 区域，并混淆 mtime；但不会写入新的假 Slot 记录，也无法掩盖真实 Slot body
+   在块级前后镜像中的变化。真实使用仍需要完整 cover write、排除备份/索引/快照，
+   并避免日志与临时文件。
 5. **断电恢复依赖底层 `fsync` 与存储设备行为。** Slot 写入和 Base 激活已通过固定 WAL
    实现提交/重放恢复，新 vault 创建使用临时文件 + 原子重命名；但日志不是多副本/校验
    文件系统，无法防御闪存固件忽略 flush、存储介质损坏、文件系统损坏或恶意篡改。
@@ -270,8 +275,10 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG。
 9. **布局清单是明文元数据。** v3 文件开头的 base 数量、slot 数、slot 容量可被读取；
    这是为了让自定义布局在输入密码前可定位。后续可考虑更隐蔽的布局编码。
 10. **v1 vault 不兼容。** 之前的固定布局文件没有 v3 清单，当前版本无法打开。
-11. **自动 mtime 混淆只预留了标志位。** v3 清单 `flags` 的 bit 0 已定义并读写校验，
-    但写入后的 mtime 归一/随机化行为尚未实现。
+11. **自动 mtime 混淆只改变 mtime。** v3 清单 `flags` bit 0 默认开启后，Slots 写入、
+    Base 激活、恢复及封面流量后会把 mtime 随机设为过去 2–365 天内的某个时间；
+    但这是 best-effort（部分文件系统可能拒绝通过句柄改时间），且无法隐藏 ctime/atime、
+    文件系统日志、快照或块级变化，也不能保证 mtime 一定早于实际时间线。
 
 ---
 
@@ -284,7 +291,8 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG。
 - [ ] 视频采集与多 slot 分片
 - [ ] 图片/视频分片到多个 slot，加密索引
 - [ ] 单容器内的日志结构随机放置 + 加密索引，降低块级定位
-- [ ] cover traffic / 自动 mtime 混淆（清单 flags bit 0 已预留，行为待实现）/ 备份与索引排除
+- [x] 息屏自动封面流量（填充区/Journal 区随机化）与自动 mtime 混淆（新 Vault 默认开启）
+- [ ] 完整 cover traffic（假 Slot 写入/日志结构布局）、备份与索引排除
 - [ ] 屏幕遮罩、后台切换清屏、禁截图（已加 `FLAG_SECURE`）
 - [ ] 安全内存：pinned buffer、`ZeroMemory`、避免 `string` 保存密码
 - [ ] 集成测试与模糊测试
@@ -379,7 +387,8 @@ installable Android Debug APKs with GitHub Actions.
 | Crash-safe transactions (WAL) | ✅ Fixed write-ahead journal; slot writes / base activation survive power loss; vault creation uses temp file + atomic rename |
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |
-| Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v3 manifest + reserved flags bits |
+| Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v3 manifest + WAL + mtime obfuscation (bit 0 enabled by default) |
+| OOBE & cover traffic | ✅ Privacy policy checkbox required before continuing; automatic cover traffic on screen-off enabled by default |
 | New-vault confirmation | ✅ Shows estimated disk usage before creation |
 | Argon2id unlocks the base private key | ✅ |
 | ML-KEM-768 encapsulates each slot's AES key | ✅ Managed BouncyCastle 2.7.0 |
@@ -506,7 +515,7 @@ The file starts with a 64-byte plaintext **v3 layout manifest**:
 [12..16) baseCount        (1..32)
 [16..20) slotsPerBase     (1..128)
 [20..24) slotBodySize     (16 KiB..8 MiB)
-[24..28) flags             (uint32 LE; bit 0 = AutoMtimeObfuscation reserved; all other bits must be 0)
+[24..28) flags             (uint32 LE; bit 0 = AutoMtimeObfuscation, enabled by default on new vaults; all other bits must be 0)
 [28..64) random padding
 ```
 
@@ -519,10 +528,12 @@ slot) and shows a confirmation dialog with the estimated disk usage before creat
 **Old development vaults (including older v3 manifests without the flags field)
 are no longer compatible.**
 
-Bit 0 of `flags` is reserved for **automatic mtime obfuscation**. The current
-version only writes, reads, and validates this bit
-(`VaultFlags.AutoMtimeObfuscation`); the actual mtime obfuscation behavior has
-not been implemented yet.
+Bit 0 of `flags` enables **automatic mtime obfuscation**
+(`VaultFlags.AutoMtimeObfuscation`) and is set by default on new vaults. When
+enabled, after every slot write, base activation, WAL recovery, and screen-off
+cover traffic the app sets the file mtime (best-effort via the open file handle)
+to a random time 2–365 days in the past to reduce write-time traces. Older
+vaults with this bit cleared keep their mtime untouched.
 
 #### Layout example
 
@@ -638,9 +649,11 @@ of recent-apps thumbnails.
    and clearing the screen on background/foreground transitions are still TODO. The
    current capture path does "memory → encrypt → zero," but CameraX and the system
    camera stack itself may leave temporary buffers/logs and needs further auditing.
-4. **No cover traffic / metadata normalization.** Real-world use requires periodic
-   cover writes, excluding backups/indexes/snapshots, and avoiding logs and temporary
-   files.
+4. **Cover traffic is still basic.** By default, screen-off randomly rewrites the
+   random padding in slot/base headers and the journal area, and obfuscates mtime;
+   it does not write fake slot records and cannot hide real slot-body changes in
+   before/after block-level snapshots. Real-world use still needs full cover writes,
+   excluding backups/indexes/snapshots, and avoiding logs and temporary files.
 5. **Power-loss recovery depends on `fsync` and storage-device behavior.** Slot writes
    and base activation are journaled and replayed after a committed transaction, and
    vault creation uses a temp file + atomic rename; however, the journal is not a
@@ -668,9 +681,11 @@ of recent-apps thumbnails.
    considered later.
 10. **v1 vaults are incompatible.** Earlier fixed-layout files have no v3 manifest and
     cannot be opened by this version.
-11. **Automatic mtime obfuscation only reserves a flag bit.** Bit 0 of `flags` in the
-    v3 manifest is defined and read/write-validated, but normalizing/randomizing mtime
-    after writes is not implemented yet.
+11. **Automatic mtime obfuscation only changes mtime.** With bit 0 of `flags` enabled
+    by default, slot writes, base activation, recovery, and cover traffic set mtime to a
+    random time 2–365 days in the past. This is best-effort (some filesystems may reject
+    handle-based timestamps) and cannot hide ctime/atime, filesystem journals, snapshots,
+    or block-level changes.
 
 ---
 
@@ -683,7 +698,8 @@ of recent-apps thumbnails.
 - [ ] Video capture and multi-slot sharding
 - [ ] Shard photos/videos across multiple slots with an encrypted index
 - [ ] Log-structured random placement inside the single container + encrypted index to reduce block-level localization
-- [ ] Cover traffic / automatic mtime obfuscation (manifest flags bit 0 is reserved, behavior pending) / backup and index exclusion
+- [x] Screen-off automatic cover traffic (padding/journal randomization) and automatic mtime obfuscation (enabled by default on new vaults)
+- [ ] Full cover traffic (fake slot writes / log-structured layout), backup and index exclusion
 - [ ] Screen mask, clear screen on backgrounding, block screenshots (`FLAG_SECURE` already added)
 - [ ] Secure memory: pinned buffers, `ZeroMemory`, avoid storing passwords in `string`
 - [ ] Integration tests and fuzzing
