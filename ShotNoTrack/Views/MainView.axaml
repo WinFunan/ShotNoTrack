@@ -4,6 +4,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:ShotNoTrack.ViewModels"
+             xmlns:input="using:Avalonia.Input.TextInput"
              mc:Ignorable="d"
              d:DesignWidth="420"
              d:DesignHeight="900"
@@ -60,9 +61,13 @@
                          SelectedIndex="{Binding SelectedBaseIndex}"
                          Height="150" />
 
-                <TextBox Text="{Binding Password}"
+                <TextBox Text="{Binding Password, Mode=TwoWay}"
                          PlaceholderText="{Binding L.BasePasswordPlaceholder}"
-                         PasswordChar="*" />
+                         PasswordChar="*"
+                         input:TextInputOptions.ContentType="Password"
+                         input:TextInputOptions.IsSensitive="True"
+                         input:TextInputOptions.ShowSuggestions="False"
+                         input:TextInputOptions.AutoCapitalization="False" />
 
                 <TextBox Text="{Binding SlotIndexText}"
                          PlaceholderText="{Binding L.SlotIndexPlaceholder}" />
