@@ -74,6 +74,35 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string PayloadPlaceholder => Pick("写入 Slot 的文本内容", "Payload for Write slot");
 
+    public string SecureKeyboardLabel => Pick("使用安全键盘", "Use secure keyboard");
+
+    public string SecureKeyboardHint => Pick(
+        "开启后，点击密码框会打开应用内安全键盘，不唤起系统输入法；设置会保存。其他输入框仍使用系统输入法。",
+        "When enabled, tapping the password field opens the in-app secure keyboard instead of the system IME. The setting is saved; other text fields still use the system IME.");
+
+    public string SecurePasswordPlaceholder => Pick(
+        "Base 密码（点按使用安全键盘）",
+        "Base password (tap to use secure keyboard)");
+
+    public string SecureKeyboardClear => Pick("清空", "Clear");
+
+    public string SecureKeyboardClose => Pick("关闭", "Close");
+
+    public string SecureKeyboardSymbols => Pick("符号", "?123");
+
+    public string SecureKeyboardLetters => "ABC";
+
+    public string SecureKeyboardSpace => Pick("空格", "Spc");
+
+    public string PasswordStrengthText(int score) => score switch
+    {
+        >= 4 => Pick("密码强度：很强", "Password strength: very strong"),
+        3 => Pick("密码强度：强", "Password strength: strong"),
+        2 => Pick("密码强度：一般", "Password strength: fair"),
+        1 => Pick("密码强度：弱", "Password strength: weak"),
+        _ => Pick("密码强度：未输入", "Password strength: not entered"),
+    };
+
     public string DangerModeLabel => Pick(
         "危险模式（仅本次运行）",
         "Danger mode (this session only)");

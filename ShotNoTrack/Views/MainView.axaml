@@ -4,6 +4,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:ShotNoTrack.ViewModels"
+             xmlns:views="using:ShotNoTrack.Views"
              xmlns:input="using:Avalonia.Input.TextInput"
              mc:Ignorable="d"
              d:DesignWidth="420"
@@ -61,13 +62,44 @@
                          SelectedIndex="{Binding SelectedBaseIndex}"
                          Height="150" />
 
-                <TextBox Text="{Binding Password, Mode=TwoWay}"
-                         PlaceholderText="{Binding L.BasePasswordPlaceholder}"
-                         PasswordChar="*"
-                         input:TextInputOptions.ContentType="Password"
-                         input:TextInputOptions.IsSensitive="True"
-                         input:TextInputOptions.ShowSuggestions="False"
-                         input:TextInputOptions.AutoCapitalization="False" />
+                <StackPanel Spacing="4">
+                    <TextBox Text="{Binding Password, Mode=TwoWay}"
+                             IsVisible="{Binding UseSystemPasswordBox}"
+                             PlaceholderText="{Binding L.BasePasswordPlaceholder}"
+                             PasswordChar="*"
+                             input:TextInputOptions.ContentType="Password"
+                             input:TextInputOptions.IsSensitive="True"
+                             input:TextInputOptions.ShowSuggestions="False"
+                             input:TextInputOptions.AutoCapitalization="False" />
+                    <Border IsVisible="{Binding SecureKeyboardEnabled}"
+                            Background="Transparent"
+                            BorderBrush="#80808080"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Padding="10,8"
+                            MinHeight="36"
+                            PointerPressed="OnSecurePasswordFieldPressed">
+                        <Grid>
+                            <TextBlock Text="{Binding L.SecurePasswordPlaceholder}"
+                                       IsVisible="{Binding HasNoPassword}"
+                                       Foreground="#80808080"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding MaskedPassword}"
+                                       IsVisible="{Binding HasPassword}"
+                                       TextWrapping="NoWrap"
+                                       TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </Border>
+                    <ProgressBar Minimum="0"
+                                 Maximum="4"
+                                 Value="{Binding PasswordStrengthValue}"
+                                 Height="4"
+                                 Width="140"
+                                 HorizontalAlignment="Left" />
+                    <TextBlock Text="{Binding PasswordStrengthText}"
+                               FontSize="11"
+                               Opacity="0.7" />
+                </StackPanel>
 
                 <TextBox Text="{Binding SlotIndexText}"
                          PlaceholderText="{Binding L.SlotIndexPlaceholder}" />
@@ -264,6 +296,14 @@
                                     Background="#33FFFFFF"
                                     Foreground="White" />
                         </StackPanel>
+                        <CheckBox Content="{Binding L.SecureKeyboardLabel}"
+                                  IsChecked="{Binding SecureKeyboardEnabled, Mode=TwoWay}"
+                                  Foreground="White"
+                                  Margin="0,8,0,0" />
+                        <TextBlock Text="{Binding L.SecureKeyboardHint}"
+                                   Foreground="#B0B0B0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
                         <Button Content="{Binding L.CloseButton}"
                                 Command="{Binding CloseSettingsCommand}"
                                 Background="#33FFFFFF"
@@ -349,5 +389,7 @@
                 </StackPanel>
             </Border>
         </Border>
+
+        <views:SecureKeyboardView IsVisible="{Binding IsSecureKeyboardVisible}" />
     </Grid>
 </UserControl>

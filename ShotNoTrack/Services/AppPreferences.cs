@@ -16,8 +16,25 @@ public enum StartupScreenKind
 public static class AppPreferences
 {
     private const string StartupFileName = "startup.txt";
+    private const string SecureKeyboardFileName = "secure_keyboard.txt";
 
     private static StartupScreenKind? _startupScreen;
+    private static bool? _secureKeyboardEnabled;
+
+    public static bool SecureKeyboardEnabled
+    {
+        get => _secureKeyboardEnabled ??= TryLoadSecureKeyboard() ?? false;
+        set
+        {
+            if (_secureKeyboardEnabled == value)
+            {
+                return;
+            }
+
+            _secureKeyboardEnabled = value;
+            TrySaveSecureKeyboard(value);
+        }
+    }
 
     public static StartupScreenKind StartupScreen
     {
@@ -38,7 +55,7 @@ public static class AppPreferences
     {
         try
         {
-            var path = TryGetFilePath();
+            var path = TryGetFilePath(StartupFileName);
             if (path is null || !File.Exists(path))
             {
                 return null;
@@ -61,7 +78,7 @@ public static class AppPreferences
     {
         try
         {
-            var path = TryGetFilePath();
+            var path = TryGetFilePath(StartupFileName);
             if (path is not null)
             {
                 File.WriteAllText(path, screen == StartupScreenKind.Camera ? "camera" : "main");
@@ -73,7 +90,46 @@ public static class AppPreferences
         }
     }
 
-    private static string? TryGetFilePath()
+    private static bool? TryLoadSecureKeyboard()
+    {
+        try
+        {
+            var path = TryGetFilePath(SecureKeyboardFileName);
+            if (path is null || !File.Exists(path))
+            {
+                return null;
+            }
+
+            return File.ReadAllText(path).Trim().ToLowerInvariant() switch
+            {
+                "1" or "true" or "yes" => true,
+                "0" or "false" or "no" => false,
+                _ => null,
+            };
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void TrySaveSecureKeyboard(bool enabled)
+    {
+        try
+        {
+            var path = TryGetFilePath(SecureKeyboardFileName);
+            if (path is not null)
+            {
+                File.WriteAllText(path, enabled ? "1" : "0");
+            }
+        }
+        catch
+        {
+            // Persisting preferences is best-effort only.
+        }
+    }
+
+    private static string? TryGetFilePath(string fileName)
     {
         try
         {
@@ -86,7 +142,7 @@ public static class AppPreferences
             var directory = Path.GetDirectoryName(vaultPath);
             return string.IsNullOrEmpty(directory)
                 ? null
-                : Path.Combine(directory, StartupFileName);
+                : Path.Combine(directory, fileName);
         }
         catch
         {

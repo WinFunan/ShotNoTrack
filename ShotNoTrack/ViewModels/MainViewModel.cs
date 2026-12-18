@@ -23,6 +23,8 @@ public partial class MainViewModel : ViewModelBase
     private VaultSession? _session;
     private bool _disposed;
     private bool _startupCaptureAttempted;
+    private bool _keyboardShift;
+    private bool _keyboardSymbols;
     private string? _pendingExternalUrl;
     private VaultConfig? _pendingCreateConfig;
 
@@ -41,6 +43,48 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _password = string.Empty;
+
+    partial void OnPasswordChanged(string value)
+    {
+        OnPropertyChanged(nameof(MaskedPassword));
+        OnPropertyChanged(nameof(HasPassword));
+        OnPropertyChanged(nameof(HasNoPassword));
+        OnPropertyChanged(nameof(PasswordStrengthScore));
+        OnPropertyChanged(nameof(PasswordStrengthValue));
+        OnPropertyChanged(nameof(PasswordStrengthText));
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UseSystemPasswordBox))]
+    private bool _secureKeyboardEnabled = AppPreferences.SecureKeyboardEnabled;
+
+    partial void OnSecureKeyboardEnabledChanged(bool value)
+    {
+        AppPreferences.SecureKeyboardEnabled = value;
+        if (!value)
+        {
+            IsSecureKeyboardVisible = false;
+        }
+    }
+
+    [ObservableProperty]
+    private bool _isSecureKeyboardVisible;
+
+    public bool UseSystemPasswordBox => !SecureKeyboardEnabled;
+
+    public string MaskedPassword => new('*', Password.Length);
+
+    public bool HasPassword => Password.Length > 0;
+
+    public bool HasNoPassword => Password.Length == 0;
+
+    public int PasswordStrengthScore => EvaluatePasswordStrength(Password);
+
+    public double PasswordStrengthValue => PasswordStrengthScore;
+
+    public string PasswordStrengthText => L.PasswordStrengthText(PasswordStrengthScore);
+
+    public ObservableCollection<SecureKeyboardRow> SecureKeyboardRows { get; } = new();
 
     [ObservableProperty]
     private string _slotIndexText = "0";
@@ -124,6 +168,7 @@ public partial class MainViewModel : ViewModelBase
         SlotsPerBaseText = VaultLayout.DefaultSlotsPerBase.ToString();
         SlotSizeKibText = RandomNumberGenerator.GetInt32(MinStartupSlotSizeKib, MaxStartupSlotSizeKib + 1).ToString();
         RebuildBases(defaultBaseCount);
+        RebuildSecureKeyboard();
         TryOpenExisting();
 
         if (!IsOobeVisible && _vault is not null && AppPreferences.StartupScreen == StartupScreenKind.Camera)
@@ -249,6 +294,8 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void CreateVault()
     {
+        IsSecureKeyboardVisible = false;
+
         if (IsBusy)
         {
             return;
@@ -664,13 +711,21 @@ public partial class MainViewModel : ViewModelBase
     private void CompleteOobe() => IsOobeVisible = false;
 
     [RelayCommand]
-    private void ShowAbout() => IsAboutVisible = true;
+    private void ShowAbout()
+    {
+        IsSecureKeyboardVisible = false;
+        IsAboutVisible = true;
+    }
 
     [RelayCommand]
     private void CloseAbout() => IsAboutVisible = false;
 
     [RelayCommand]
-    private void ShowSettings() => IsSettingsVisible = true;
+    private void ShowSettings()
+    {
+        IsSecureKeyboardVisible = false;
+        IsSettingsVisible = true;
+    }
 
     [RelayCommand]
     private void CloseSettings() => IsSettingsVisible = false;
@@ -737,12 +792,180 @@ public partial class MainViewModel : ViewModelBase
         _pendingExternalUrl = null;
     }
 
+    public void OpenSecureKeyboard()
+    {
+        if (!SecureKeyboardEnabled)
+        {
+            return;
+        }
+
+        if (SecureKeyboardRows.Count == 0)
+        {
+            RebuildSecureKeyboard();
+        }
+
+        IsSecureKeyboardVisible = true;
+    }
+
+    public void CloseSecureKeyboard()
+    {
+        IsSecureKeyboardVisible = false;
+    }
+
+    private void AppendSecureKey(string value)
+    {
+        Password += value;
+    }
+
+    private void BackspaceSecureKey()
+    {
+        if (Password.Length > 0)
+        {
+            Password = Password[..^1];
+        }
+    }
+
+    private void ToggleSecureKeyboardShift()
+    {
+        _keyboardShift = !_keyboardShift;
+        RebuildSecureKeyboard();
+    }
+
+    private void ToggleSecureKeyboardSymbols()
+    {
+        _keyboardSymbols = !_keyboardSymbols;
+        _keyboardShift = false;
+        RebuildSecureKeyboard();
+    }
+
+    private void RebuildSecureKeyboard()
+    {
+        SecureKeyboardRows.Clear();
+
+        if (_keyboardSymbols)
+        {
+            AddSecureKeyboardRow(
+                CharKey("!"), CharKey("@"), CharKey("#"), CharKey("$"), CharKey("%"),
+                CharKey("^"), CharKey("&"), CharKey("*"), CharKey("("), CharKey(")"));
+            AddSecureKeyboardRow(
+                CharKey("-"), CharKey("_"), CharKey("="), CharKey("+"), CharKey("["),
+                CharKey("]"), CharKey("{"), CharKey("}"), CharKey("/"), CharKey("\\"));
+            AddSecureKeyboardRow(
+                CharKey(";"), CharKey(":"), CharKey("'"), CharKey("\""), CharKey("<"),
+                CharKey(">"), CharKey(","), CharKey("."), CharKey("?"), BackspaceKey());
+            AddSecureKeyboardRow(
+                CharKey("~"),
+                CharKey("`"),
+                CharKey("|"),
+                new SecureKeyboardKey(L.SecureKeyboardSpace, () => AppendSecureKey(" ")),
+                new SecureKeyboardKey(L.SecureKeyboardLetters, ToggleSecureKeyboardSymbols),
+                new SecureKeyboardKey(L.SecureKeyboardClear, () => Password = string.Empty),
+                new SecureKeyboardKey(L.SecureKeyboardClose, CloseSecureKeyboard));
+            return;
+        }
+
+        AddSecureKeyboardRow(
+            CharKey("1"), CharKey("2"), CharKey("3"), CharKey("4"), CharKey("5"),
+            CharKey("6"), CharKey("7"), CharKey("8"), CharKey("9"), CharKey("0"));
+        AddSecureKeyboardRow(
+            LetterKey('q'), LetterKey('w'), LetterKey('e'), LetterKey('r'), LetterKey('t'),
+            LetterKey('y'), LetterKey('u'), LetterKey('i'), LetterKey('o'), LetterKey('p'));
+        AddSecureKeyboardRow(
+            LetterKey('a'), LetterKey('s'), LetterKey('d'), LetterKey('f'), LetterKey('g'),
+            LetterKey('h'), LetterKey('j'), LetterKey('k'), LetterKey('l'), BackspaceKey());
+        AddSecureKeyboardRow(
+            new SecureKeyboardKey("⇧", ToggleSecureKeyboardShift),
+            LetterKey('z'), LetterKey('x'), LetterKey('c'), LetterKey('v'),
+            LetterKey('b'), LetterKey('n'), LetterKey('m'),
+            CharKey("!"), CharKey("?"));
+        AddSecureKeyboardRow(
+            new SecureKeyboardKey(L.SecureKeyboardSymbols, ToggleSecureKeyboardSymbols),
+            new SecureKeyboardKey(L.SecureKeyboardSpace, () => AppendSecureKey(" ")),
+            CharKey("."), CharKey("_"), CharKey("-"), CharKey("@"), CharKey("#"), CharKey(","),
+            new SecureKeyboardKey(L.SecureKeyboardClear, () => Password = string.Empty),
+            new SecureKeyboardKey(L.SecureKeyboardClose, CloseSecureKeyboard));
+    }
+
+    private void AddSecureKeyboardRow(params SecureKeyboardKey[] keys)
+    {
+        var row = new SecureKeyboardRow();
+        foreach (var key in keys)
+        {
+            row.Keys.Add(key);
+        }
+
+        SecureKeyboardRows.Add(row);
+    }
+
+    private SecureKeyboardKey CharKey(string value) => new(value, () => AppendSecureKey(value));
+
+    private SecureKeyboardKey LetterKey(char lower)
+    {
+        var value = _keyboardShift
+            ? char.ToUpperInvariant(lower).ToString()
+            : lower.ToString();
+        return new SecureKeyboardKey(value, () => AppendSecureKey(value));
+    }
+
+    private SecureKeyboardKey BackspaceKey() => new("⌫", BackspaceSecureKey);
+
+    private static int EvaluatePasswordStrength(string password)
+    {
+        if (string.IsNullOrEmpty(password))
+        {
+            return 0;
+        }
+
+        if (password.Length < 6)
+        {
+            return 1;
+        }
+
+        var hasLower = false;
+        var hasUpper = false;
+        var hasDigit = false;
+        var hasOther = false;
+        foreach (var c in password)
+        {
+            if (char.IsLower(c))
+            {
+                hasLower = true;
+            }
+            else if (char.IsUpper(c))
+            {
+                hasUpper = true;
+            }
+            else if (char.IsDigit(c))
+            {
+                hasDigit = true;
+            }
+            else
+            {
+                hasOther = true;
+            }
+        }
+
+        var classes = (hasLower ? 1 : 0) + (hasUpper ? 1 : 0) + (hasDigit ? 1 : 0) + (hasOther ? 1 : 0);
+        if (password.Length >= 14 && classes >= 3)
+        {
+            return 4;
+        }
+
+        if (password.Length >= 10 && classes >= 2)
+        {
+            return 3;
+        }
+
+        return 2;
+    }
+
     /// <summary>
     /// Danger Mode wipe: erase all sensitive UI state and lock any unlocked session.
     /// Vault layout inputs are cleared too so no input field keeps visible data.
     /// </summary>
     private void ClearSensitiveUi()
     {
+        IsSecureKeyboardVisible = false;
         _session?.Dispose();
         _session = null;
 
@@ -769,6 +992,8 @@ public partial class MainViewModel : ViewModelBase
     {
         // Keep the visible status line consistent with the newly selected language.
         Status = Localization.Current.StatusReady;
+        OnPropertyChanged(nameof(PasswordStrengthText));
+        RebuildSecureKeyboard();
     }
 
     public void Dispose()

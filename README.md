@@ -23,6 +23,7 @@
 | 界面语言 | ✅ 简体中文 / English（跟随系统，可在“设置”中切换） |
 | 启动时进入的界面 | ✅ 可在“设置”中选择主界面或拍摄界面；下次启动生效 |
 | 危险模式 | ✅ 仅本次运行（不持久化）；拍摄结束清空敏感界面并锁定已解锁会话；息屏直接退出应用 |
+| 安全键盘与密码强度 | ✅ 可选应用内安全键盘（不唤起系统输入法）；密码框带轻量强度指示 |
 | Android APK | ✅ GitHub Actions 构建 |
 | 单容器文件（随机预填充） | ✅ |
 | base 数量 / 每 base slot 数 / slot 容量可自定义（界面默认随机：8–20 个 base、每 base 16 个 slot、slot 512 KiB–4 MiB） | ✅ v2 清单 + flags 保留位 |
@@ -343,6 +344,7 @@ installable Android Debug APKs with GitHub Actions.
 | UI languages | ✅ Simplified Chinese / English (follows system; switchable in Settings) |
 | Screen shown on launch | ✅ Configurable in Settings: main screen or camera; takes effect on next launch |
 | Danger mode | ✅ Session-only (not persisted); clears sensitive UI and locks the unlocked session after capture; exits the app on screen-off |
+| Secure keyboard & password strength | ✅ Optional in-app secure keyboard (no system IME); lightweight password strength indicator |
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |
 | Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v2 manifest + reserved flags bits |
