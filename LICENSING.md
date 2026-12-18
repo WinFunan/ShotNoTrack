@@ -57,10 +57,15 @@ do not assume you can distribute the WinFunan UI together with the GPL core
 under the WinFunan Partial Licence; treat the combination as GPL-3.0-or-later
 for the core. If in doubt, consult legal counsel.
 
-Contributions to the core may require a contributor licence agreement (CLA) or
-an explicit dual-licence grant so that the official app's separate licensing
-remains possible. Contributions to the UI are subject to the contribution
-clause in the WinFunan Partial Licence.
+Contributions to the GPL core require acceptance of the
+[WinFunan Contributor License Agreement (CLA)](CLA.md). The CLA lets
+contributors retain copyright while granting WinFunan a sublicensable licence
+to use the contribution in the GPL core, in WFPL-licensed non-core parts of
+Shot No Track, and (with prior public notice) under other licence types.
+Contributions to the UI remain subject to the contribution clause in the
+WinFunan Partial Licence.
+
+See [`CLA.md`](CLA.md) for the full text and the notice requirements.
 
 ## Trademarks
 
