@@ -667,9 +667,32 @@ public sealed class Vault : IDisposable
 
     private void ClearJournal()
     {
+        // Clear the commit marker first, flush, then scrub the entire payload area
+        // too. Leaving the last committed slot record in the journal would let an
+        // observer compare it with the target slot and learn which slot was written.
         var randomHeader = new byte[VaultLayout.JournalHeaderSize];
         RandomNumberGenerator.Fill(randomHeader);
         WriteAt(randomHeader, VaultLayout.JournalOffset);
+        _stream.Flush(true);
+
+        var payloadSize = Config.JournalPayloadSize;
+        if (payloadSize <= 0)
+        {
+            return;
+        }
+
+        const int maxChunkSize = 1 << 20;
+        var buffer = new byte[Math.Min(payloadSize, maxChunkSize)];
+        var payloadOffset = VaultLayout.JournalOffset + VaultLayout.JournalHeaderSize;
+        var written = 0;
+        while (written < payloadSize)
+        {
+            var count = Math.Min(buffer.Length, payloadSize - written);
+            RandomNumberGenerator.Fill(buffer.AsSpan(0, count));
+            WriteAt(buffer.AsSpan(0, count), payloadOffset + written);
+            written += count;
+        }
+
         _stream.Flush(true);
     }
 

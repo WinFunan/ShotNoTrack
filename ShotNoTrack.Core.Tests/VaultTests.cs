@@ -327,6 +327,59 @@ public sealed class VaultTests : IDisposable
         Assert.NotEqual(VaultLayout.JournalMagic.ToArray(), header);
     }
 
+    [Fact]
+    public void IdleJournalRegion_DoesNotRetainCommittedRecords()
+    {
+        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 0))
+        {
+            vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("slot content"), SlotMediaType.Text);
+        }
+
+        using (var stream = File.OpenRead(_path))
+        {
+            var header = new byte[VaultLayout.ManifestSize];
+            stream.Position = 0;
+            stream.ReadExactly(header);
+            var config = VaultConfig.Parse(header);
+
+            var slotRecord = new byte[config.SlotRecordSize];
+            stream.Position = config.SlotOffset(0, 1);
+            stream.ReadExactly(slotRecord);
+
+            var journalMagic = new byte[VaultLayout.JournalMagicLength];
+            stream.Position = VaultLayout.JournalOffset;
+            stream.ReadExactly(journalMagic);
+            Assert.False(journalMagic.AsSpan().SequenceEqual(VaultLayout.JournalMagic));
+
+            var journalPayload = new byte[config.JournalPayloadSize];
+            stream.Position = VaultLayout.JournalOffset + VaultLayout.JournalHeaderSize;
+            stream.ReadExactly(journalPayload);
+            Assert.False(journalPayload.AsSpan(0, slotRecord.Length).SequenceEqual(slotRecord));
+        }
+
+        using (var vault = Vault.Open(_path))
+        {
+            vault.ActivateBase(1, "newpw");
+        }
+
+        using (var stream = File.OpenRead(_path))
+        {
+            var header = new byte[VaultLayout.ManifestSize];
+            stream.Position = 0;
+            stream.ReadExactly(header);
+            var config = VaultConfig.Parse(header);
+
+            var baseHeader = new byte[VaultLayout.BaseHeaderSize];
+            stream.Position = config.BaseOffset(1);
+            stream.ReadExactly(baseHeader);
+
+            var journalPayload = new byte[config.JournalPayloadSize];
+            stream.Position = VaultLayout.JournalOffset + VaultLayout.JournalHeaderSize;
+            stream.ReadExactly(journalPayload);
+            Assert.False(journalPayload.AsSpan(0, baseHeader.Length).SequenceEqual(baseHeader));
+        }
+    }
+
     public void Dispose()
     {
         Vault.FaultHook = null;

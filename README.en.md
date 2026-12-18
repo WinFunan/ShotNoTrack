@@ -187,9 +187,10 @@ is randomly filled when the vault is created.
   ciphertext) is written to the journal payload. Then the journal header (type,
   base/slot, length, SHA-256 checksum) is written and flushed with `Flush(true)`.
   Finally the 8-byte magic `"SNTWAL01"` is written and flushed as the commit point.
-- After commit, the payload is written to the target slot and the journal header is
-  overwritten with random bytes. If power is lost during the target write, the next
-  `Vault.Open` detects the committed journal and replays the full record.
+- After commit, the payload is written to the target slot; the journal header is then
+  overwritten with random bytes and flushed, followed by CSPRNG bytes over the entire
+  journal payload area and another flush. If power is lost during the target write,
+  the next `Vault.Open` detects the committed journal and replays the full record.
 - Base activation (re-key) is also transactional: the new BaseHeader is built and
   committed to the journal first, then written to the base header and all slots of that
   base are overwritten with random bytes. Power loss before commit leaves the old base
@@ -199,6 +200,13 @@ is randomly filled when the vault is created.
 - New vault creation writes to a temporary file in the same directory, flushes it with
   `Flush(true)`, and atomically renames it into place; failures clean up the temporary
   file so a power loss during creation does not leave a half-written container.
+- The journal is a fixed single-record area with no history, timestamps, sequence
+  numbers, or operation counters. After a normal commit or recovery the whole region is
+  overwritten with random bytes, so no duplicate ciphertext of the target slot/base header
+  remains. While a transaction is in flight, or after a power loss before the next open
+  recovers it, the journal header necessarily contains the base/slot/type metadata needed
+  for automatic recovery; hiding that transient metadata too would require a device
+  keystore or external key and is not implemented.
 
 ### Key hierarchy
 
@@ -283,9 +291,12 @@ of recent-apps thumbnails.
    and base activation are journaled and replayed after a committed transaction, and
    vault creation uses a temp file + atomic rename; however, the journal is not a
    replicated/checksummed filesystem and cannot defend against flash firmware ignoring
-   flushes, media corruption, filesystem corruption, or malicious tampering. A committed
-   journal payload (ciphertext only) may remain in the fixed journal area until a later
-   transaction clears it; clearing randomizes only the journal header.
+   flushes, media corruption, filesystem corruption, or malicious tampering. After a
+   normal commit or recovery the whole journal region is randomized, but while a
+   transaction is in flight or after a power loss before the next open recovers it, the
+   journal header contains the base/slot/type metadata needed for automatic recovery.
+   Hiding that transient metadata too would require a device keystore or external key,
+   which is not implemented.
 6. **ML-KEM uses BouncyCastle's managed implementation.** This is for Android
    availability; its implementation, constant-time properties, and performance need
    to be audited before production use.

@@ -173,8 +173,9 @@ Journal payload 大小为 `max(slotRecordSize, 8192)` 字节；整个 Journal �
 - 写入或覆写 Slot 前，先把完整的 Slot 记录（header + body 密文）写入 Journal payload，
   再写入 Journal header（类型、base/slot、长度、SHA-256 校验和），并在所有写入后
   `Flush(true)`。最后写入 8 字节 magic `"SNTWAL01"` 并再次 `Flush(true)`，作为提交点。
-- 提交后再把 payload 写入目标 Slot；完成后用随机字节覆盖 Journal header 清除日志。
-  如果断电发生在目标写入期间，下次 `Vault.Open` 会检测到已提交日志并重放完整记录。
+- 提交后再把 payload 写入目标 Slot；完成后先用随机字节覆盖 Journal header 并 flush，
+  再用 CSPRNG 随机字节覆盖整个 Journal payload 区并 flush。如果断电发生在目标写入期间，
+  下次 `Vault.Open` 会检测到已提交日志并重放完整记录。
 - Base 激活（re-key）也走事务：新 BaseHeader 先生成并提交到 Journal，然后才写入
   Base header 并用随机字节覆写该 base 的全部 Slot。提交前断电保持旧 base 不变；
   提交后断电由恢复流程完成新 header 写入和 Slot 清空。
@@ -182,6 +183,10 @@ Journal payload 大小为 `max(slotRecordSize, 8192)` 字节；整个 Journal �
   被忽略并清除，不会改动目标数据。
 - 新 Vault 创建会先写到同目录临时文件，完整 `Flush(true)` 后原子重命名到目标路径，
   失败时清理临时文件；避免创建过程中断电留下半截容器。
+- Journal 是固定单条区域，不记录历史、时间戳、序列号或操作计数；正常提交或恢复后整区
+  被随机字节覆盖，不保留与目标 Slot/BaseHeader 重复的密文。事务进行中或断电后尚未被
+  下次打开恢复时，Journal header 仍包含自动恢复所需的 base/slot/类型元数据；这是无密码
+  自动恢复的固有限制，若需连该短暂窗口也隐藏，需要设备密钥环或外部密钥支持。
 
 #### 密钥层级
 
@@ -252,8 +257,9 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG。
 5. **断电恢复依赖底层 `fsync` 与存储设备行为。** Slot 写入和 Base 激活已通过固定 WAL
    实现提交/重放恢复，新 vault 创建使用临时文件 + 原子重命名；但日志不是多副本/校验
    文件系统，无法防御闪存固件忽略 flush、存储介质损坏、文件系统损坏或恶意篡改。
-   提交后的 journal payload（仅密文）仍可能留在固定 Journal 区直到后续事务清除；
-   清除时只随机化 Journal header。
+   正常提交或恢复后整个 Journal 区会被随机化；但在事务进行中，或断电后尚未被下次
+   打开恢复时，Journal header 包含自动恢复所需的 base/slot/类型等元数据。若需连这
+   一短暂窗口也隐藏，需要设备密钥环或外部密钥支撑，当前未实现。
 6. **ML-KEM 使用 BouncyCastle 托管实现。** 这是为了在 Android 上可用；
    生产前需要审计其实现、常量时间属性和性能。
 7. **Argon2id 参数是公开的。** 这是刻意的：把迭代数当秘密会带来时序泄露、
@@ -533,9 +539,10 @@ is randomly filled when the vault is created.
   ciphertext) is written to the journal payload. Then the journal header (type,
   base/slot, length, SHA-256 checksum) is written and flushed with `Flush(true)`.
   Finally the 8-byte magic `"SNTWAL01"` is written and flushed as the commit point.
-- After commit, the payload is written to the target slot and the journal header is
-  overwritten with random bytes. If power is lost during the target write, the next
-  `Vault.Open` detects the committed journal and replays the full record.
+- After commit, the payload is written to the target slot; the journal header is then
+  overwritten with random bytes and flushed, followed by CSPRNG bytes over the entire
+  journal payload area and another flush. If power is lost during the target write,
+  the next `Vault.Open` detects the committed journal and replays the full record.
 - Base activation (re-key) is also transactional: the new BaseHeader is built and
   committed to the journal first, then written to the base header and all slots of that
   base are overwritten with random bytes. Power loss before commit leaves the old base
@@ -545,6 +552,13 @@ is randomly filled when the vault is created.
 - New vault creation writes to a temporary file in the same directory, flushes it with
   `Flush(true)`, and atomically renames it into place; failures clean up the temporary
   file so a power loss during creation does not leave a half-written container.
+- The journal is a fixed single-record area with no history, timestamps, sequence
+  numbers, or operation counters. After a normal commit or recovery the whole region is
+  overwritten with random bytes, so no duplicate ciphertext of the target slot/base header
+  remains. While a transaction is in flight, or after a power loss before the next open
+  recovers it, the journal header necessarily contains the base/slot/type metadata needed
+  for automatic recovery; hiding that transient metadata too would require a device
+  keystore or external key and is not implemented.
 
 #### Key hierarchy
 
@@ -629,9 +643,12 @@ of recent-apps thumbnails.
    and base activation are journaled and replayed after a committed transaction, and
    vault creation uses a temp file + atomic rename; however, the journal is not a
    replicated/checksummed filesystem and cannot defend against flash firmware ignoring
-   flushes, media corruption, filesystem corruption, or malicious tampering. A committed
-   journal payload (ciphertext only) may remain in the fixed journal area until a later
-   transaction clears it; clearing randomizes only the journal header.
+   flushes, media corruption, filesystem corruption, or malicious tampering. After a
+   normal commit or recovery the whole journal region is randomized, but while a
+   transaction is in flight or after a power loss before the next open recovers it, the
+   journal header contains the base/slot/type metadata needed for automatic recovery.
+   Hiding that transient metadata too would require a device keystore or external key,
+   which is not implemented.
 6. **ML-KEM uses BouncyCastle's managed implementation.** This is for Android
    availability; its implementation, constant-time properties, and performance need
    to be audited before production use.
