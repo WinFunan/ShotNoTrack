@@ -21,16 +21,16 @@ public class MainActivity : AvaloniaMainActivity
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
-        Android.Util.Log.Info(LogTag, "MainActivity.OnCreate begin");
+        global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate begin");
         base.OnCreate(savedInstanceState);
-        Android.Util.Log.Info(LogTag, "MainActivity.OnCreate after base");
+        global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate after base");
 
         // Keep decrypted media out of the recent-apps thumbnail and screenshots.
         Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
 
         _cameraLauncher = new AndroidCameraCaptureLauncher(this);
         PlatformServices.Camera = _cameraLauncher;
-        Android.Util.Log.Info(LogTag, "MainActivity.OnCreate end");
+        global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate end");
     }
 
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
@@ -39,3 +39,4 @@ public class MainActivity : AvaloniaMainActivity
         _cameraLauncher?.HandleActivityResult(requestCode, resultCode, data);
     }
 }
+

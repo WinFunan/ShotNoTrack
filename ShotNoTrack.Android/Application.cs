@@ -14,21 +14,21 @@ namespace ShotNoTrack.Android
         protected Application(nint javaReference, JniHandleOwnership transfer) : base(javaReference, transfer)
         {
             AndroidEnvironment.UnhandledExceptionRaiser += (_, args) =>
-                Android.Util.Log.Error(LogTag, "Managed exception: " + args.Exception);
+                global::Android.Util.Log.Error(LogTag, "Managed exception: " + args.Exception);
             AppDomain.CurrentDomain.UnhandledException += (_, args) =>
-                Android.Util.Log.Error(LogTag, "Unhandled exception: " + args.ExceptionObject);
+                global::Android.Util.Log.Error(LogTag, "Unhandled exception: " + args.ExceptionObject);
         }
 
         public override void OnCreate()
         {
-            Android.Util.Log.Info(LogTag, "Application.OnCreate begin");
+            global::Android.Util.Log.Info(LogTag, "Application.OnCreate begin");
             base.OnCreate();
-            Android.Util.Log.Info(LogTag, "Application.OnCreate end");
+            global::Android.Util.Log.Info(LogTag, "Application.OnCreate end");
         }
 
         protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
         {
-            Android.Util.Log.Info(LogTag, "CustomizeAppBuilder begin");
+            global::Android.Util.Log.Info(LogTag, "CustomizeAppBuilder begin");
 
             // Use the Android system family as the default. The compositor's
             // diagnostic text renderer can otherwise try to resolve the
@@ -45,8 +45,9 @@ namespace ShotNoTrack.Android
                     },
                 });
 
-            Android.Util.Log.Info(LogTag, "CustomizeAppBuilder end");
+            global::Android.Util.Log.Info(LogTag, "CustomizeAppBuilder end");
             return result;
         }
     }
 }
+
