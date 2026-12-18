@@ -25,6 +25,16 @@
         <PackageVersion Include="Xamarin.AndroidX.Camera.Lifecycle" Version="1.6.2" />
         <PackageVersion Include="Xamarin.AndroidX.Camera.View" Version="1.6.2" />
 
+        <!-- Keep AndroidX Lifecycle aligned: CameraX 1.6.2 pulls 2.11.0.1,
+             while other dependencies resolve 2.11.1. -->
+        <PackageVersion Include="Xamarin.AndroidX.Lifecycle.Common" Version="2.11.1" />
+        <PackageVersion Include="Xamarin.AndroidX.Lifecycle.Runtime" Version="2.11.1" />
+        <PackageVersion Include="Xamarin.AndroidX.Lifecycle.Runtime.Android" Version="2.11.1" />
+        <PackageVersion Include="Xamarin.AndroidX.Lifecycle.ViewModelSavedState" Version="2.11.1" />
+        <PackageVersion Include="Xamarin.AndroidX.Lifecycle.ViewModelSavedState.Android" Version="2.11.1" />
+        <PackageVersion Include="Xamarin.AndroidX.Lifecycle.LiveData.Core" Version="2.11.1" />
+        <PackageVersion Include="Xamarin.AndroidX.Lifecycle.LiveData" Version="2.11.1" />
+
         <!-- Test packages -->
         <PackageVersion Include="coverlet.collector" Version="6.0.4" />
         <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
