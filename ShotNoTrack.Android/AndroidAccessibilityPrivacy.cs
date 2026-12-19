@@ -28,13 +28,29 @@ internal static class AndroidAccessibilityPrivacy
                 return;
             }
 
-            decor.ImportantForAccessibility = allowAccessibility
+            var target = allowAccessibility
                 ? ImportantForAccessibility.Auto
                 : ImportantForAccessibility.NoHideDescendants;
+            decor.ImportantForAccessibility = target;
+            // Apply to the content root as well: some accessibility clients
+            // start their traversal at android.R.id.content rather than the
+            // DecorView, so mark both layers.
+            var content = decor.FindViewById(global::Android.Resource.Id.Content);
+            if (content is not null)
+            {
+                content.ImportantForAccessibility = target;
+            }
+
+            global::Android.Util.Log.Info(
+                "ShotNoTrack",
+                $"Accessibility policy allow={allowAccessibility} decor={decor.ImportantForAccessibility} content={content?.ImportantForAccessibility}");
         }
-        catch
+        catch (Exception ex)
         {
             // Accessibility hardening must never crash the app.
+            global::Android.Util.Log.Warn(
+                "ShotNoTrack",
+                "Failed to apply accessibility policy: " + ex.Message);
         }
     }
 
@@ -53,9 +69,15 @@ internal static class AndroidAccessibilityPrivacy
                 return;
             }
 
-            decor.ImportantForAccessibility = AppPreferences.AccessibilityBlocked
+            var target = AppPreferences.AccessibilityBlocked
                 ? ImportantForAccessibility.NoHideDescendants
                 : ImportantForAccessibility.Auto;
+            decor.ImportantForAccessibility = target;
+            var content = decor.FindViewById(global::Android.Resource.Id.Content);
+            if (content is not null)
+            {
+                content.ImportantForAccessibility = target;
+            }
         }
         catch
         {

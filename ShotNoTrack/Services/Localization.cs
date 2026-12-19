@@ -72,7 +72,7 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string SlotsPerBaseLabel => Pick("每个 Base 的 Slot 数（1-128）", "Slots/base (1-128)");
 
-    public string SlotSizeLabel => Pick("Slot 大小（KiB，16-8192）", "Slot KiB (16-8192)");
+    public string SlotSizeLabel => Pick("Slot 大小（KiB，16-10240）", "Slot KiB (16-10240)");
 
     public string BasesLabel => Pick("Base 列表", "Bases");
 
