@@ -277,16 +277,17 @@ public sealed class VaultTests : IDisposable
         // The logical content must be stored at the mapped physical record.
         var physicalSlotSize = config.SlotRecordSize;
         var physicalAtMapped = new byte[physicalSlotSize];
-        var physicalAtLogical = new byte[physicalSlotSize];
+        var physicalAtOther = new byte[physicalSlotSize];
+        var otherPhysical = (physical7 + 1) % config.SlotsPerBase;
         using (var stream = File.OpenRead(_path))
         {
             stream.Position = config.SlotOffset(0, physical7);
             stream.ReadExactly(physicalAtMapped);
-            stream.Position = config.SlotOffset(0, 7);
-            stream.ReadExactly(physicalAtLogical);
+            stream.Position = config.SlotOffset(0, otherPhysical);
+            stream.ReadExactly(physicalAtOther);
         }
 
-        Assert.False(physicalAtMapped.AsSpan().SequenceEqual(physicalAtLogical));
+        Assert.False(physicalAtMapped.AsSpan().SequenceEqual(physicalAtOther));
 
         using var reopened = Vault.Open(_path, recoveryCode);
         Assert.Equal(firstMapping, reopened.GetSlotMappingSnapshot(0));
