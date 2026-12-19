@@ -26,6 +26,8 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
     public ObservableCollection<string> Slots { get; } = new();
 
+    private readonly List<int> _slotIndices = new();
+
     public string Header => _context is null
         ? L.BaseOperationsNoSessionTitle
         : L.BaseOperationsHeader(
@@ -45,6 +47,19 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _slotIndexText = "0";
+
+    [ObservableProperty]
+    private int _selectedSlotListIndex = -1;
+
+    partial void OnSelectedSlotListIndexChanged(int value)
+    {
+        // The list only contains used slots, so its position is not necessarily
+        // the slot index; map the selected row back to the real slot number.
+        if (value >= 0 && value < _slotIndices.Count)
+        {
+            SlotIndexText = _slotIndices[value].ToString();
+        }
+    }
 
     [ObservableProperty]
     private string _payload = "Hello from Shot No Track";
@@ -132,9 +147,12 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
     private void ApplySlots(IReadOnlyList<SlotInfo> found)
     {
+        SelectedSlotListIndex = -1;
+        _slotIndices.Clear();
         Slots.Clear();
         foreach (var slot in found)
         {
+            _slotIndices.Add(slot.Index);
             Slots.Add(L.SlotListItem(slot.Index, slot.Type, slot.Length));
         }
     }

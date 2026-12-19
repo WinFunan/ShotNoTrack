@@ -24,7 +24,9 @@
                 <TextBlock Text="{Binding L.UsedSlotsLabel}"
                            FontWeight="SemiBold"
                            Margin="0,10,0,0" />
-                <ListBox ItemsSource="{Binding Slots}" Height="150" />
+                <ListBox ItemsSource="{Binding Slots}"
+                         SelectedIndex="{Binding SelectedSlotListIndex, Mode=TwoWay}"
+                         Height="150" />
 
                 <TextBlock Text="{Binding SlotIndexLabel}"
                            FontSize="11"
