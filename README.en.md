@@ -35,7 +35,7 @@ Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, 
 - **Hidden write locations**: each Base has an encrypted random "logical Slot → physical Slot" permutation; UI, shard indexes, and APIs use stable logical Slot numbers, while unused Slots stay random bytes.
 - **Crash-safe storage**: the encrypted WAL uses the AEAD tag as the commit marker and supports power-loss recovery for Slot writes/Base activation; vault creation uses a temp file + atomic rename.
 - **Privacy before capture/storage**: JPEG photos are stripped of EXIF/XMP/ICC/IPTC/COM and post-EOI data before storage and again before export, keeping only a minimal orientation tag. Oversized media is sharded with an encrypted index; video recording has confirmation, Slot budgets, overflow selection, and temp-file cleanup.
-- **Protections for real device threats**: optional strict Android Keystore binding (with Android 10→11+ legacy-key upgrade), external recovery key, secure keyboard, `FLAG_SECURE`, accessibility blocking, Danger Mode stress exit, and a recovery-key flow that never writes to the clipboard.
+- **Protections for real device threats**: optional strict Android Keystore binding (with Android 10→11+ legacy-key upgrade), external recovery key, secure keyboard, `FLAG_SECURE`, accessibility blocking, tapjacking protection (`SetFilterTouchesWhenObscured`) enabled by default, Danger Mode stress exit, and a recovery-key flow that never writes to the clipboard.
 
 ## Feature overview
 
@@ -47,7 +47,7 @@ Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, 
 | Camera & media | CameraX single JPEG + silent video; JPEG metadata sanitization; sharding/non-contiguous shards; video confirmation/Slot budget/overflow picker/near-limit warnings |
 | Unlock & viewing | independent Base passwords; separate child Activity after unlock; photo preview/full-screen viewer; controlled export with JPEG re-sanitization |
 | Danger Mode | session-only; clears sensitive UI/revokes caches; screen-off, strong shake, or releasing hold-to-enable triggers stress exit and removes app tasks |
-| Privacy & accessibility | OOBE legal-use warning, privacy policy gate, Keystore recommendation, accessibility blocking by default (OOBE accessible), secure keyboard, `FLAG_SECURE` |
+| Privacy & accessibility | OOBE legal-use warning, privacy policy gate, Keystore recommendation, accessibility blocking by default (OOBE accessible), tapjacking protection by default (configurable in OOBE/Settings), secure keyboard, `FLAG_SECURE` |
 | Build & verification | GitHub Actions APK, Artifact Attestation, weekly emulator smoke, Dependabot, 62 Core tests and deterministic fuzzing |
 
 ## Building and APK

@@ -66,6 +66,18 @@ public interface IAccessibilityPrivacyController
     void Apply(bool blockAccessibility, bool allowOobe);
 }
 
+public interface ITapjackingProtectionController
+{
+    bool IsSupported { get; }
+
+    /// <summary>
+    /// Applies or clears the platform tapjacking touch filter on the active
+    /// window. The setting is enabled by default and configurable in OOBE
+    /// or Settings.
+    /// </summary>
+    void Apply(bool enabled);
+}
+
 public static class PlatformServices
 {
     public static ICameraCaptureLauncher? Camera { get; set; }
@@ -76,6 +88,7 @@ public static class PlatformServices
     public static IDangerStressTrigger? DangerStressTrigger { get; set; }
     public static IToastNotifier? ToastNotifier { get; set; }
     public static IAccessibilityPrivacyController? AccessibilityPrivacy { get; set; }
+    public static ITapjackingProtectionController? TapjackingProtection { get; set; }
 
     /// <summary>
     /// Registered by the active vault view model; invoked in the background

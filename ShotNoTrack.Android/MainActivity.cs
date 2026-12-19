@@ -24,6 +24,7 @@ public class MainActivity : AvaloniaMainActivity
     private AndroidBaseOperationsLauncher? _baseOperationsLauncher;
     private AndroidHeaderKeyProtector? _headerKeyProtector;
     private AndroidAccessibilityPrivacyController? _accessibilityPrivacy;
+    private AndroidTapjackingProtectionController? _tapjackingProtection;
     private AndroidDangerStressTrigger? _dangerStressTrigger;
     private AndroidShakeMonitor? _shakeMonitor;
     private ScreenOffReceiver? _screenOffReceiver;
@@ -57,10 +58,13 @@ public class MainActivity : AvaloniaMainActivity
         PlatformServices.DangerStressTrigger = _dangerStressTrigger;
         _accessibilityPrivacy = new AndroidAccessibilityPrivacyController(this);
         PlatformServices.AccessibilityPrivacy = _accessibilityPrivacy;
+        _tapjackingProtection = new AndroidTapjackingProtectionController(this);
+        PlatformServices.TapjackingProtection = _tapjackingProtection;
         _shakeMonitor = new AndroidShakeMonitor(this, HandleDangerShake);
         RegisterScreenOffReceiver();
         global::ShotNoTrack.AppViewFactory.RefreshPlatformCapabilities();
         global::ShotNoTrack.AppViewFactory.UpdateAccessibilityPolicy();
+        global::ShotNoTrack.AppViewFactory.UpdateTapjackingProtectionPolicy();
 #if DEBUG
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate end");
 #endif
@@ -162,6 +166,11 @@ public class MainActivity : AvaloniaMainActivity
             PlatformServices.AccessibilityPrivacy = null;
         }
 
+        if (ReferenceEquals(PlatformServices.TapjackingProtection, _tapjackingProtection))
+        {
+            PlatformServices.TapjackingProtection = null;
+        }
+
         _shakeMonitor?.Stop();
         _shakeMonitor?.Dispose();
         _shakeMonitor = null;
@@ -244,6 +253,11 @@ public class MainActivity : AvaloniaMainActivity
         {
             global::ShotNoTrack.AppViewFactory.RefreshPlatformCapabilities();
             global::ShotNoTrack.AppViewFactory.UpdateAccessibilityPolicy();
+        }
+
+        if (ReferenceEquals(PlatformServices.TapjackingProtection, _tapjackingProtection))
+        {
+            global::ShotNoTrack.AppViewFactory.UpdateTapjackingProtectionPolicy();
         }
 
         _shakeMonitor?.Start();

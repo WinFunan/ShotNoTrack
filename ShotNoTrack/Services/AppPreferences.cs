@@ -24,6 +24,7 @@ public static class AppPreferences
     private const string DangerEnhancedStressFileName = "danger_enhanced_stress.txt";
     private const string VideoOverflowSlotPickerFileName = "video_overflow_slot_picker.txt";
     private const string AccessibilityBlockedFileName = "accessibility_blocked.txt";
+    private const string TapjackingProtectionFileName = "tapjacking_protection.txt";
     private const string OobeKeystoreRequestedFileName = "oobe_keystore_requested.txt";
 
     private static StartupScreenKind? _startupScreen;
@@ -35,7 +36,28 @@ public static class AppPreferences
     private static bool? _dangerEnhancedStressEnabled;
     private static bool? _videoOverflowSlotPickerEnabled;
     private static bool? _accessibilityBlocked;
+    private static bool? _tapjackingProtectionEnabled;
     private static bool? _oobeKeystoreRequested;
+
+    /// <summary>
+    /// Default true: apply Android's filterTouchesWhenObscured to sensitive
+    /// windows so touches passing through another app's overlay are discarded.
+    /// Persisted; can be disabled in OOBE or Settings.
+    /// </summary>
+    public static bool TapjackingProtectionEnabled
+    {
+        get => _tapjackingProtectionEnabled ??= TryLoadBool(TapjackingProtectionFileName) ?? true;
+        set
+        {
+            if (_tapjackingProtectionEnabled == value)
+            {
+                return;
+            }
+
+            _tapjackingProtectionEnabled = value;
+            TrySaveBool(TapjackingProtectionFileName, value);
+        }
+    }
 
     /// <summary>
     /// Default true: hide the app's UI from accessibility services (except

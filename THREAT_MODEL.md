@@ -84,6 +84,7 @@ Shot No Track 是一个本地优先、以**合理推诿（plausible deniability�
 | Keystore 绑定退化/失效 | 非导出 AES-256-GCM，StrongBox 优先；Android 11+ 按次认证、Android 10 时间绑定；Android 10→11+ 检测旧 key 后自动重认证升级；密钥失效检测删除；resume 等待 5 秒超时且销毁取消；失败回退恢复密钥 | Keystore wrap 更新不是 WAL 事务；Android 10 有 30 秒认证窗口；15 分钟进程内缓存不是逐操作认证；缺少 Android 仪器测试 |
 | 肩窥、截图与最近任务残留 | Activity 与相机确认/溢出对话框 `FLAG_SECURE`；Danger Mode 清空 UI、吊销缓存、移出最近任务并终止进程；危险模式强晃动/按住使能区应激退出 | 部分 OEM 最近任务/桌面会缓存旧卡片；系统截图/录屏或外部相机可绕过应用内保护；best-effort |
 | 无障碍服务读取界面 | 默认对 DecorView/content 设置 `importantForAccessibility=NoHideDescendants`，覆盖主界面/Base/相机/对话框；OOBE 保持可访问以便取消；可在设置关闭 | best-effort 标准 API；系统 IME、系统权限/安装器/导出界面、Toast、Root/特权/屏幕录制工具不在控制范围内 |
+| 点击劫持/悬浮窗遮挡触摸 | 默认对主界面/Base/相机/OOBE 窗口及相机对话框的 DecorView/content 启用 Android `filterTouchesWhenObscured`，丢弃被其他应用悬浮窗遮挡时的触摸事件；可在 OOBE 或设置关闭 | best-effort 标准触摸过滤；不隐藏或阻止其他应用绘制悬浮窗；忽略系统 IME/可信无障碍等平台判定为可信的窗口；关闭后无此保护 |
 | 异常信息、日志与外部链接泄露 | UI 使用固定本地化错误消息，不拼接原始异常文本；详细日志仅 Debug；Release 只输出通用消息；浏览器仅允许 `https://github.com/WinFunan/ShotNoTrack/...` 且检查可解析 Activity；恢复密钥不进入剪贴板 | Debug 日志仍可能含诊断信息，不应在敏感环境分发 Debug 构建；外部浏览器/系统网页行为不受应用控制 |
 | 供应链/构建篡改 | 工作流拆分 `build`（`contents: read`）、`attest`、`release`；第三方 Action 按完整 SHA 固定；Dependabot 每周检查 Actions/NuGet；签名 Secrets 仅手动 Release 读取，keystore `chmod 600` 且结束删除；Artifact Attestation | 第三方依赖/运行器/基础镜像自身被攻破；Attestation 证明来源与构建链但不替代 APK 签名校验；Dependabot 更新需人工审查 |
 | 胁迫/强制解锁 | Danger Mode 应激退出可降低设备被检查时的明文暴露；支持外部恢复密钥与可否认容器设计 | 不承诺抵御强制交出密码或设备长期解锁；屏幕关闭/强晃动退出可能被对手阻止或观察 |
@@ -186,11 +187,12 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 - **权限与组件**：仅相机与生物识别权限；`allowBackup=false`、`usesCleartextTraffic=false`、Activity 未导出；不请求存储/FGS 权限。
 - **FLAG_SECURE**：主界面、Base 页面、相机界面及相机确认/溢出对话框设置 Secure，避免截图/最近任务缩略图；视频/预览路径与相机 Activity 同样设置。
 - **无障碍屏蔽**：默认对 DecorView/content 设置 `NoHideDescendants`，覆盖主界面、Base 页面、拍摄界面和相机对话框；OOBE 始终允许无障碍访问，方便屏幕阅读器用户取消；设置中可关闭。属于 Android 标准机制上的 best-effort，系统 IME、系统权限/安装器/导出界面、Toast、Root/特权或屏幕录制工具不在控制范围内。
+- **防点击劫持（tapjacking）**：默认开启（文件 `tapjacking_protection.txt`，缺省为真）。对主界面、Base 页面、拍摄界面、OOBE 和相机确认/溢出对话框的 DecorView/content 设置 `FilterTouchesWhenObscured = true`（Java `setFilterTouchesWhenObscured(true)`），被其他应用悬浮窗/遮挡窗口覆盖时丢弃触摸事件；可在 OOBE 或设置中关闭，关闭后设为 `false` 恢复系统默认行为。属于 best-effort 触摸过滤，不隐藏其他应用悬浮窗，也不改变系统 IME/可信无障碍窗口等平台可信窗口的处理。
 - **恢复密钥与密码**：恢复密钥只显示一次，无剪贴板复制按钮且不写入系统剪贴板；恢复码输入框掩码；创建/激活后清除密码；显式锁定后释放内存中的头密钥；Base 页面清空/销毁时清空解密预览、文本输入与状态；安全键盘可选，密码尽量保存在 pinned 缓冲并支持 `ZeroMemory`。
 - **错误与日志**：UI 失败消息使用固定本地化文案，不拼接原始异常细节；详细异常、事件、路径日志仅 Debug 构建输出，Release 只输出通用消息。
 - **外部链接**：浏览器仅允许 HTTPS、`github.com`、路径前缀 `/WinFunan/ShotNoTrack/`，并检查可解析 Activity。
 - **Screen-off receiver**：Android 13+ 使用 `NotExported`；Android <13 依赖受保护系统广播 `ACTION_SCREEN_OFF`，普通第三方应用无法伪造；状态转换幂等。
-- **OOBE**：必须阅读并勾选隐私政策；顶部显示醒目合法使用警告；默认勾选推荐启用 Android Keystore（可用设备）和默认开启无障碍屏蔽；同意隐私政策前开始按钮禁用。
+- **OOBE**：必须阅读并勾选隐私政策；顶部显示醒目合法使用警告；默认勾选推荐启用 Android Keystore（可用设备），并默认开启无障碍屏蔽和防点击劫持；同意隐私政策前开始按钮禁用。
 
 ### 4.8 构建、供应链与测试
 

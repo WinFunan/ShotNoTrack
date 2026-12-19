@@ -60,6 +60,7 @@ public class BaseOperationsActivity : AvaloniaMainActivity
             });
         PlatformServices.DangerStressTrigger = _dangerStressTrigger;
         AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToNonOobeActivity(this);
+        AndroidTapjackingProtection.ApplyCurrentPreferenceToActivity(this);
         _shakeMonitor = new AndroidShakeMonitor(this, HandleDangerShake);
 #if DEBUG
         global::Android.Util.Log.Info(LogTag, "BaseOperationsActivity.OnCreate end");
@@ -80,6 +81,7 @@ public class BaseOperationsActivity : AvaloniaMainActivity
     {
         base.OnResume();
         AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToNonOobeActivity(this);
+        AndroidTapjackingProtection.ApplyCurrentPreferenceToActivity(this);
         _shakeMonitor?.Start();
     }
 

@@ -296,6 +296,18 @@ public sealed class Localization : INotifyPropertyChanged
         "默认开启。开启时，主界面、Base 页面、拍摄界面和确认对话框会对无障碍服务隐藏；OOBE 本身仍可访问。关闭后无障碍服务可重新读取应用界面。屏幕阅读器用户如果无法读取当前界面，需要在 OOBE 中取消勾选，或由视力正常的使用者在设置中关闭。",
         "Enabled by default. When on, the main UI, Base screens, camera screen and confirmation dialogs are hidden from accessibility services; OOBE itself stays accessible. Turning it off lets accessibility services read the app UI again. Screen-reader users who cannot read this screen must uncheck it in OOBE, or have a sighted user turn it off here.");
 
+    public string TapjackingProtectionLabel => Pick(
+        "阻止被遮挡窗口的触摸（防点击劫持，推荐，默认开启）",
+        "Block touches through obscured windows (anti-tapjacking, recommended, on by default)");
+
+    public string TapjackingProtectionOobeHint => Pick(
+        "默认开启。启用后会丢弃经过其他应用悬浮窗/遮挡窗口的触摸事件，降低点击劫持风险；关闭后恢复系统默认行为。若悬浮窗遮挡导致无法点击本页，请先关闭悬浮窗或由他人协助在设置中关闭。",
+        "Enabled by default. When on, touches that pass through an overlay or other obscuring window are discarded to reduce tapjacking risk; turning it off restores the system default. If an overlay makes this screen untappable, close the overlay first or have someone help disable this option in Settings.");
+
+    public string TapjackingProtectionSettingsHint => Pick(
+        "默认开启。开启时主界面、Base 页面、拍摄界面、OOBE 及确认对话框会启用 Android filterTouchesWhenObscured，丢弃被其他窗口遮挡时的触摸事件。关闭后恢复系统默认行为。",
+        "Enabled by default. When on, the main UI, Base screen, camera screen, OOBE and confirmation dialogs enable Android's filterTouchesWhenObscured, discarding touches when another window obscures the app. Turning it off restores the system default.");
+
     public string OobeKeystoreLabel => Pick(
         "推荐：创建 Vault 后启用 Android Keystore 生物识别/锁屏严格绑定",
         "Recommended: enable Android Keystore biometric/lockscreen binding after creating the vault");
@@ -322,8 +334,8 @@ public sealed class Localization : INotifyPropertyChanged
     public string AboutLicenseHeading => Pick("许可", "License");
 
     public string LicenseSummary => Pick(
-        "核心：GPL-3.0-or-later · 界面/外壳：WinFunan Partial Licence v1.1",
-        "Core: GPL-3.0-or-later · UI/shell: WinFunan Partial Licence v1.1");
+        "核心：LGPL-3.0-or-later · 界面/外壳：WinFunan Partial Licence v1.1",
+        "Core: LGPL-3.0-or-later · UI/shell: WinFunan Partial Licence v1.1");
 
     public string LanguageLabel => Pick("界面语言", "Language");
 

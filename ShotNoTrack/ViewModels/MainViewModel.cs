@@ -177,6 +177,15 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [ObservableProperty]
+    private bool _isTapjackingProtectionEnabled = AppPreferences.TapjackingProtectionEnabled;
+
+    partial void OnIsTapjackingProtectionEnabledChanged(bool value)
+    {
+        AppPreferences.TapjackingProtectionEnabled = value;
+        ApplyTapjackingProtectionPolicy();
+    }
+
+    [ObservableProperty]
     private bool _isOobeKeystoreRequested = AppPreferences.OobeKeystoreRequested;
 
     partial void OnIsOobeKeystoreRequestedChanged(bool value)
@@ -495,6 +504,15 @@ public partial class MainViewModel : ViewModelBase
     public void ApplyAccessibilityPolicy()
     {
         PlatformServices.AccessibilityPrivacy?.Apply(IsAccessibilityBlocked, IsOobeVisible);
+    }
+
+    /// <summary>
+    /// Applies the tapjacking touch-filter policy to the active window. The
+    /// option is enabled by default and can be disabled in OOBE or Settings.
+    /// </summary>
+    public void ApplyTapjackingProtectionPolicy()
+    {
+        PlatformServices.TapjackingProtection?.Apply(IsTapjackingProtectionEnabled);
     }
 
     /// <summary>

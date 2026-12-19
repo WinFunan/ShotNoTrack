@@ -87,6 +87,7 @@ public class CameraActivity : AppCompatActivity
     {
         base.OnResume();
         AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToNonOobeActivity(this);
+        AndroidTapjackingProtection.ApplyCurrentPreferenceToActivity(this);
     }
 
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -223,6 +224,7 @@ public class CameraActivity : AppCompatActivity
 
         SetContentView(root);
         AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToNonOobeActivity(this);
+        AndroidTapjackingProtection.ApplyCurrentPreferenceToActivity(this);
         UpdateModeUi();
 
         if (ContextCompat.CheckSelfPermission(this, global::Android.Manifest.Permission.Camera) != Permission.Granted)
@@ -1722,6 +1724,7 @@ public class CameraActivity : AppCompatActivity
         }
 
         AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToDialog(dialog);
+        AndroidTapjackingProtection.ApplyCurrentPreferenceToDialog(dialog);
     }
 
     private int Dp(int value)

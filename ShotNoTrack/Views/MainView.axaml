@@ -263,6 +263,14 @@
                                Foreground="#B0B0B0"
                                FontSize="12"
                                TextWrapping="Wrap" />
+                    <CheckBox Content="{Binding L.TapjackingProtectionLabel}"
+                              IsChecked="{Binding IsTapjackingProtectionEnabled, Mode=TwoWay}"
+                              Foreground="White"
+                              Margin="0,6,0,0" />
+                    <TextBlock Text="{Binding L.TapjackingProtectionOobeHint}"
+                               Foreground="#B0B0B0"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
                     <CheckBox Content="{Binding L.CoverTrafficLabel}"
                               IsChecked="{Binding AutoCoverTrafficOnScreenOff, Mode=TwoWay}"
                               Foreground="White" />
@@ -425,6 +433,14 @@
                                   Foreground="White"
                                   Margin="0,8,0,0" />
                         <TextBlock Text="{Binding L.AccessibilityBlockSettingsHint}"
+                                   Foreground="#B0B0B0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <CheckBox Content="{Binding L.TapjackingProtectionLabel}"
+                                  IsChecked="{Binding IsTapjackingProtectionEnabled, Mode=TwoWay}"
+                                  Foreground="White"
+                                  Margin="0,8,0,0" />
+                        <TextBlock Text="{Binding L.TapjackingProtectionSettingsHint}"
                                    Foreground="#B0B0B0"
                                    FontSize="12"
                                    TextWrapping="Wrap" />

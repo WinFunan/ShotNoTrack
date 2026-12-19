@@ -25,6 +25,9 @@ public static class AppViewFactory
     public static void UpdateAccessibilityPolicy() =>
         _mainViewModel?.ApplyAccessibilityPolicy();
 
+    public static void UpdateTapjackingProtectionPolicy() =>
+        _mainViewModel?.ApplyTapjackingProtectionPolicy();
+
     public static Control CreateMainView()
     {
         var factory = Override;
