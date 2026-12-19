@@ -43,6 +43,10 @@
                          AcceptsReturn="True"
                          TextWrapping="Wrap"
                          Height="90" />
+                <TextBlock Text="{Binding L.WriteSlotProtectionHint}"
+                           FontSize="11"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
 
                 <WrapPanel>
                     <Button Content="{Binding L.ReadSlotButton}"

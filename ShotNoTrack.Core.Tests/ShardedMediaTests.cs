@@ -80,6 +80,11 @@ public sealed class ShardedMediaTests : IDisposable
             CryptographicOperations.ZeroMemory(readPhoto.Data);
 
             Assert.Equal(SlotMediaType.Shard, session.ReadSlotWithInfo(2).Info.Type);
+            Assert.Equal(SlotMediaType.Index, session.TryGetSlotInfo(1)?.Type);
+            Assert.Equal(SlotMediaType.Shard, session.TryGetSlotInfo(2)?.Type);
+            Assert.Null(session.TryGetSlotInfo(0));
+            Assert.Null(session.TryGetSlotInfo(8));
+            Assert.Throws<ArgumentOutOfRangeException>(() => session.TryGetSlotInfo(10));
             Assert.Throws<InvalidDataException>(() => session.ReadShardedMedia(2));
             Assert.Throws<InvalidDataException>(() => session.ReadShardedMedia(4));
             Assert.Throws<ArgumentOutOfRangeException>(() => session.ReadShardedMedia(10));

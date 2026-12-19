@@ -102,6 +102,29 @@ public sealed class VaultSession : IDisposable
     }
 
     /// <summary>
+    /// Reads only the encrypted metadata of one slot without decrypting its
+    /// body. Returns null for an empty/unreadable slot.
+    /// </summary>
+    public SlotInfo? TryGetSlotInfo(int slotIndex)
+    {
+        ThrowIfDisposed();
+        if (slotIndex < 0 || slotIndex >= _slotCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(slotIndex));
+        }
+
+        var header = new byte[VaultLayout.SlotHeaderSize];
+        _vault.ReadSlotHeader(BaseIndex, slotIndex, header);
+        if (!TryReadMeta(header, out var meta, out var slotKey))
+        {
+            return null;
+        }
+
+        CryptographicOperations.ZeroMemory(slotKey);
+        return new SlotInfo(slotIndex, (SlotMediaType)meta.Type, (int)meta.Length);
+    }
+
+    /// <summary>
     /// Reads an encrypted media index from <paramref name="indexSlotIndex"/>,
     /// then reads and reassembles all referenced shard slots. The returned data
     /// buffer is the caller's responsibility to zero after use.

@@ -43,7 +43,7 @@
 | 激活 = 重新生成密钥并清空该 base | ✅ |
 | 后量子 KEM | ✅ ML-KEM-768 |
 | 相机采集 | ✅ CameraX 单张 JPEG + 无声视频（切换照片/视频模式）；拍摄界面可选 Base/Slot，支持点按预览对焦 |
-| 视频与 Slot 分片 | ✅ 超过单 Slot 容量的照片/视频自动分片：起始 Slot 保存加密索引，后续连续 Slot 保存分片；Base 页面按索引重组读取/预览/导出。视频录制前弹窗二次确认起始 Base/Slot 并要求输入最大使用 Slot 数（含索引），超限不写入；接近容量/时长上限时提示并建议停止。多 Slot 写入非单个 WAL 事务；视频录制短暂使用应用私有临时文件（见已知限制 3） |
+| 视频与 Slot 分片 | ✅ 超过单 Slot 容量的照片/视频自动分片：起始 Slot 保存加密索引，后续连续 Slot 保存分片；Base 页面按索引重组读取/预览/导出。视频录制前弹窗二次确认起始 Base/Slot 并要求输入最大使用 Slot 数（含索引），实时显示预计可拍摄时间，超限不写入；接近容量/时长上限时提示并建议停止；保存成功后 Toast 告知实际占用的 Slot 编号范围；Base 页面禁止向索引/分片 Slot 写入文本并显示提示。多 Slot 写入非单个 WAL 事务；视频录制短暂使用应用私有临时文件（见已知限制 3） |
 | 完整元数据对抗（ctime、块级写入模式） | ⏳ 设计阶段 |
 
 > 说明：.NET 10 内置的 `MLKem` 在 Android/iOS/macOS 上**不受支持**
@@ -297,6 +297,8 @@ Android 端使用 CameraX 的 `ImageCapture` 采集 JPEG、`Recorder`/`VideoCapt
    Slot 不足则拒绝且不写入任何部分。
 4. 写入后 `CryptographicOperations.ZeroMemory` 清零 JPEG/MP4 缓冲。
 5. Base 操作页面隐藏分片条目；读取索引 Slot 时按加密索引重组完整媒体，再用于预览/导出。
+   索引 Slot 与分片 Slot 禁止通过页面写入文本，并在输入区下方显示防呆提示，避免误覆盖分片媒体；
+   视频保存成功后通过长 Toast 告知实际占用的 Slot 编号范围（单 Slot 或起始–结束连续范围）。
 
 相机活动本身也设置了 `FLAG_SECURE`，避免预览与截图进入最近任务缩略图。
 
@@ -502,7 +504,7 @@ installable Android Debug APKs with GitHub Actions.
 | Activation = regenerate keys and clear the base | ✅ |
 | Post-quantum KEM | ✅ ML-KEM-768 |
 | Camera capture | ✅ CameraX single JPEG + silent video (photo/video mode switch); base/slot selectors and tap-to-focus in the camera screen |
-| Video & slot sharding | ✅ Photos/videos larger than one slot are automatically sharded: the starting slot stores an encrypted index and the following consecutive slots store shards; the Base screen reassembles by index for reading/preview/export. Before video recording a dialog requires confirming the starting Base/slot and explicitly entering the max slots (including index); over-limit results are not written; near size/time limits the UI warns and recommends stopping. Multi-slot writes are not one WAL transaction; video recording briefly uses an app-private temp file (see limitation 3) |
+| Video & slot sharding | ✅ Photos/videos larger than one slot are automatically sharded: the starting slot stores an encrypted index and the following consecutive slots store shards; the Base screen reassembles by index for reading/preview/export. Before video recording a dialog requires confirming the starting Base/slot and explicitly entering the max slots (including index), live-displays an estimated recording time, and refuses over-limit results; near size/time limits the UI warns and recommends stopping; after saving a video a long Toast reports the exact occupied slot range; the Base screen blocks text writes to index/shard slots and shows a hint. Multi-slot writes are not one WAL transaction; video recording briefly uses an app-private temp file (see limitation 3) |
 | Full metadata resistance (ctime, block-level write patterns) | ⏳ Design phase |
 
 > Note: .NET 10's built-in `MLKem` is **not supported** on Android/iOS/macOS
@@ -815,7 +817,10 @@ base/slot, and focus by tapping the preview or pressing the focus button:
    AEAD encryption. If not enough consecutive slots remain, nothing is written.
 4. After writing, `CryptographicOperations.ZeroMemory` clears the JPEG/MP4 buffer.
 5. The Base screen hides shard rows; reading an index slot reassembles the full media
-   from the encrypted index for preview/export.
+   from the encrypted index for preview/export. Text writes to index/shard slots are
+   blocked and a hint is shown below the payload field, preventing accidental
+   overwrites of sharded media. After a video is saved, a long Toast reports the exact
+   occupied slot range (single slot or start–end contiguous range).
 
 The camera activity also sets `FLAG_SECURE`, keeping the preview and screenshots out
 of recent-apps thumbnails.

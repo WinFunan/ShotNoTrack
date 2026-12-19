@@ -40,7 +40,7 @@ installable Android Debug APKs with GitHub Actions.
 | Activation = regenerate keys and clear the base | ✅ |
 | Post-quantum KEM | ✅ ML-KEM-768 |
 | Camera capture | ✅ CameraX single JPEG + silent video (photo/video mode switch); base/slot selectors and tap-to-focus in the camera screen |
-| Video & slot sharding | ✅ Photos/videos larger than one slot are automatically sharded: the starting slot stores an encrypted index and the following consecutive slots store shards; the Base screen reassembles by index for reading/preview/export. Before video recording a dialog requires confirming the starting Base/slot and explicitly entering the max slots (including index); over-limit results are not written; near size/time limits the UI warns and recommends stopping. Multi-slot writes are not one WAL transaction; video recording briefly uses an app-private temp file (see limitation 3) |
+| Video & slot sharding | ✅ Photos/videos larger than one slot are automatically sharded: the starting slot stores an encrypted index and the following consecutive slots store shards; the Base screen reassembles by index for reading/preview/export. Before video recording a dialog requires confirming the starting Base/slot and explicitly entering the max slots (including index), live-displays an estimated recording time, and refuses over-limit results; near size/time limits the UI warns and recommends stopping; after saving a video a long Toast reports the exact occupied slot range; the Base screen blocks text writes to index/shard slots and shows a hint. Multi-slot writes are not one WAL transaction; video recording briefly uses an app-private temp file (see limitation 3) |
 | Full metadata resistance (ctime, block-level write patterns) | ⏳ Design phase |
 
 > Note: .NET 10's built-in `MLKem` is **not supported** on Android/iOS/macOS
@@ -353,7 +353,10 @@ base/slot, and focus by tapping the preview or pressing the focus button:
    AEAD encryption. If not enough consecutive slots remain, nothing is written.
 4. After writing, `CryptographicOperations.ZeroMemory` clears the JPEG/MP4 buffer.
 5. The Base screen hides shard rows; reading an index slot reassembles the full media
-   from the encrypted index for preview/export.
+   from the encrypted index for preview/export. Text writes to index/shard slots are
+   blocked and a hint is shown below the payload field, preventing accidental
+   overwrites of sharded media. After a video is saved, a long Toast reports the exact
+   occupied slot range (single slot or start–end contiguous range).
 
 The camera activity also sets `FLAG_SECURE`, keeping the preview and screenshots out
 of recent-apps thumbnails.

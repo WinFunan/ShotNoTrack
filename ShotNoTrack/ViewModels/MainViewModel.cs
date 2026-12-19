@@ -1218,6 +1218,26 @@ public partial class MainViewModel : ViewModelBase
                 {
                     Status = L.PhotoCaptured(bytes.Length, baseIndex, slotIndex);
                 }
+
+                if (mediaType == SlotMediaType.Video)
+                {
+                    var endSlot = slotIndex;
+                    var totalSlots = 1;
+                    if (shardedResult is not null)
+                    {
+                        totalSlots = shardedResult.ShardSlots.Count + 1;
+                        foreach (var shardSlot in shardedResult.ShardSlots)
+                        {
+                            if (shardSlot > endSlot)
+                            {
+                                endSlot = shardSlot;
+                            }
+                        }
+                    }
+
+                    PlatformServices.ToastNotifier?.Show(
+                        L.VideoSavedSlotRangeToast(baseIndex, slotIndex, endSlot, totalSlots));
+                }
             }
             finally
             {

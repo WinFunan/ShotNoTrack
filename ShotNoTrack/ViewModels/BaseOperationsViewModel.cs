@@ -525,6 +525,27 @@ public partial class BaseOperationsViewModel : ViewModelBase
             await _gate.WaitAsync();
             try
             {
+                var existing = await Task.Run(() => context.Session.TryGetSlotInfo(slotIndex));
+                if (existing is { Type: SlotMediaType.Index })
+                {
+                    if (!_disposed)
+                    {
+                        Status = L.WriteBlockedIndexSlot(slotIndex);
+                    }
+
+                    return;
+                }
+
+                if (existing is { Type: SlotMediaType.Shard })
+                {
+                    if (!_disposed)
+                    {
+                        Status = L.WriteBlockedShardSlot(slotIndex);
+                    }
+
+                    return;
+                }
+
                 var baseIndex = context.BaseIndex;
                 await Task.Run(() => context.Vault.SaveSlot(baseIndex, slotIndex, bytes, SlotMediaType.Text));
                 var found = await Task.Run(() => context.Session.ScanSlots());

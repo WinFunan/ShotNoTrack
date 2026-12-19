@@ -20,6 +20,7 @@ public class MainActivity : AvaloniaMainActivity
     private const string LogTag = "ShotNoTrack";
     private AndroidCameraCaptureLauncher? _cameraLauncher;
     private AndroidBrowserLauncher? _browserLauncher;
+    private AndroidToastNotifier? _toastNotifier;
     private AndroidBaseOperationsLauncher? _baseOperationsLauncher;
     private AndroidHeaderKeyProtector? _headerKeyProtector;
     private AndroidDangerStressTrigger? _dangerStressTrigger;
@@ -41,6 +42,8 @@ public class MainActivity : AvaloniaMainActivity
         PlatformServices.Camera = _cameraLauncher;
         _browserLauncher = new AndroidBrowserLauncher(this);
         PlatformServices.Browser = _browserLauncher;
+        _toastNotifier = new AndroidToastNotifier(this);
+        PlatformServices.ToastNotifier = _toastNotifier;
         _baseOperationsLauncher = new AndroidBaseOperationsLauncher(this);
         PlatformServices.BaseOperations = _baseOperationsLauncher;
         _headerKeyProtector = new AndroidHeaderKeyProtector(this);
@@ -111,6 +114,11 @@ public class MainActivity : AvaloniaMainActivity
         if (ReferenceEquals(PlatformServices.Browser, _browserLauncher))
         {
             PlatformServices.Browser = null;
+        }
+
+        if (ReferenceEquals(PlatformServices.ToastNotifier, _toastNotifier))
+        {
+            PlatformServices.ToastNotifier = null;
         }
 
         if (ReferenceEquals(PlatformServices.BaseOperations, _baseOperationsLauncher))

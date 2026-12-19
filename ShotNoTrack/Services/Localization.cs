@@ -699,6 +699,32 @@ public sealed class Localization : INotifyPropertyChanged
         $"内容过大（{payloadBytes} 字节）；此 Vault 的 Slot 容量为 {capacity} 字节。",
         $"Payload is too large ({payloadBytes} bytes); this vault's slot capacity is {capacity} bytes.");
 
+    public string WriteSlotProtectionHint => Pick(
+        "提示：索引 Slot 和媒体分片 Slot 禁止写入文本，以免破坏已保存的分片图片/视频。",
+        "Note: text writes to index slots and media shard slots are blocked to avoid corrupting sharded photos/videos.");
+
+    public string WriteBlockedIndexSlot(int slotIndex) => Pick(
+        $"已阻止写入：Slot {slotIndex:00} 是分片媒体的索引 Slot，覆盖它会破坏由它索引的图片/视频。请改用其他 Slot（该媒体的分片 Slot 同样受保护）。",
+        $"Write blocked: slot {slotIndex:00} is an index slot for sharded media; overwriting it would corrupt the photo/video it indexes. Use another slot (its shard slots are protected too).");
+
+    public string WriteBlockedShardSlot(int slotIndex) => Pick(
+        $"已阻止写入：Slot {slotIndex:00} 是分片媒体的分片 Slot，覆盖它会破坏完整图片/视频。请读取对应的索引 Slot，或改用其他 Slot。",
+        $"Write blocked: slot {slotIndex:00} is a shard slot of sharded media; overwriting it would corrupt the full photo/video. Read its index slot or use another slot.");
+
+    public string VideoSavedSlotRangeToast(int baseIndex, int startSlot, int endSlot, int totalSlots)
+    {
+        if (startSlot == endSlot)
+        {
+            return Pick(
+                $"视频已保存到 Base {baseIndex:00} 的 Slot {startSlot:00}（共 1 个 Slot）。",
+                $"Video saved to base {baseIndex:00}, slot {startSlot:00} (1 slot).");
+        }
+
+        return Pick(
+            $"视频已保存到 Base {baseIndex:00}：占用 Slot {startSlot:00}–{endSlot:00}，共 {totalSlots} 个 Slot（Slot {startSlot:00} 为索引 Slot）。",
+            $"Video saved to base {baseIndex:00}: slots {startSlot:00}–{endSlot:00} ({totalSlots} slots total; slot {startSlot:00} is the index slot).");
+    }
+
     public string SlotWritten(int bytes, int baseIndex, int slotIndex) => Pick(
         $"已将 {bytes} 字节写入 Base {baseIndex:00} 的 Slot {slotIndex:00}（无需密码）。" +
         "如果此 Base 从未激活，数据现在已永久不可恢复，而应用无法分辨。",

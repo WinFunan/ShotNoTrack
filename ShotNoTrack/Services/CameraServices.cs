@@ -47,6 +47,12 @@ public interface IDangerStressTrigger
     void Trigger();
 }
 
+public interface IToastNotifier
+{
+    bool IsSupported { get; }
+    void Show(string message);
+}
+
 public static class PlatformServices
 {
     public static ICameraCaptureLauncher? Camera { get; set; }
@@ -55,6 +61,7 @@ public static class PlatformServices
     public static ISlotExporter? SlotExporter { get; set; }
     public static IVaultHeaderKeyProtector? HeaderKeyProtector { get; set; }
     public static IDangerStressTrigger? DangerStressTrigger { get; set; }
+    public static IToastNotifier? ToastNotifier { get; set; }
 
     /// <summary>
     /// Registered by the active vault view model; invoked in the background
