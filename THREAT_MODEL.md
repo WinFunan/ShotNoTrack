@@ -298,4 +298,4 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 - [README](README.md) — 项目定位、核心创新点、构建与使用入口
 - [SECURITY.md](SECURITY.md) — 漏洞报告、支持范围与安全边界
 - [PRIVACY.md](PRIVACY.md) — 隐私政策
-- [LICENSING.md](LICENSING.md) / [NOTICE](NOTICE) — 分层许可、第三方组件与 GPL Google Play 附加许可
+- [LICENSING.md](LICENSING.md) / [NOTICE](NOTICE) — 分层许可、第三方组件与 LGPL/GPL Google Play 附加许可

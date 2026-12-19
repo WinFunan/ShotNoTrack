@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Additional permission for Google Play distribution: see GPL-ADDITIONAL-PERMISSIONS.md.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// LGPL/GPLv3 additional permission for Google Play distribution: see GPL-ADDITIONAL-PERMISSIONS.md.
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 

@@ -83,8 +83,8 @@ Debug APK 输出在 `ShotNoTrack.Android/bin/Debug/net10.0-android/`（CI 产物
 - [威胁模型与应对](THREAT_MODEL.md) — 资产/威胁主体、威胁矩阵、容器/WAL/密钥/相机等详细设计与已知限制（从 README 迁移的技术细节）
 - [SECURITY.md](SECURITY.md) — 漏洞报告、支持版本与安全边界
 - [PRIVACY.md](PRIVACY.md)（中文）/ [PRIVACY.en.md](PRIVACY.en.md)（English） — 隐私政策
-- [LICENSING.md](LICENSING.md)、[LICENSE](LICENSE)、[COPYING](COPYING)、[NOTICE](NOTICE) — 分层许可与第三方组件
-- [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md) — GPLv3 第 7 条 Google Play 分发附加许可
+- [LICENSING.md](LICENSING.md)、[LICENSE](LICENSE)、[COPYING.LESSER](COPYING.LESSER)、[COPYING](COPYING)、[NOTICE](NOTICE) — 分层许可与第三方组件
+- [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md) — LGPL/GPLv3 第 7 条 Google Play 分发附加许可
 - [CLA.md](CLA.md) — 核心贡献者许可协议
 - [路线图与后续设计](THREAT_MODEL.md#6-后续路线与技术设计) — KeySlot、槽级隐写、悬浮窗拍摄等设计目标
 
@@ -94,16 +94,16 @@ Debug APK 输出在 `ShotNoTrack.Android/bin/Debug/net10.0-android/`（CI 产物
 
 | 部分 | 许可证 |
 |---|---|
-| `ShotNoTrack.Core/` 与 `ShotNoTrack.Core.Tests/` | **GPL-3.0-or-later**，全文见 [COPYING](COPYING) |
+| `ShotNoTrack.Core/` 与 `ShotNoTrack.Core.Tests/` | **LGPL-3.0-or-later**，全文见 [COPYING.LESSER](COPYING.LESSER)（并入 [COPYING](COPYING) 的 GPLv3 条款） |
 | `ShotNoTrack/`（Avalonia UI）、`ShotNoTrack.Android/`（Android 宿主与平台胶水） | **WinFunan Partial Licence v1.1**，全文见 [LICENSE](LICENSE) |
 | 文档、构建/CI 配置 | WinFunan Partial Licence v1.1，除非另有说明 |
 | “Shot No Track”“WinFunan”、图标、商标与商业外观 | WinFunan 保留商标权，不授予商标许可 |
 | 第三方组件 | 各自许可证，见 [NOTICE](NOTICE) |
 
-- **核心是 GPL-3.0-or-later**：可自由使用、修改、再分发，但须遵守 GPL 源码提供与许可声明义务。
-- **GPLv3 第 7 条 Google Play 附加许可**：允许在满足 GPL 源码/许可声明等义务的前提下通过 Google Play 分发 GPL 核心或包含它的组合软件包（APK/AAB）；不适用于第三方 GPL 代码，也不改变 WFPL 外壳或商标条款。全文见 [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md)。
+- **核心是 LGPL-3.0-or-later**：新版本自 2026-12-19 起改为 LGPL（此前已分发版本仍为 GPL-3.0-or-later）；可自由使用、修改、再分发，允许闭源应用在履行 LGPL 条件（源码/许可声明、可替换/重新链接、调试反向工程等）的前提下链接，但分发时须遵守 LGPL/GPLv3 义务。
+- **附加许可：Google Play 分发**：依据 GPLv3 第 7 条（经 LGPLv3 并入），允许在满足 LGPL/GPL 源码、声明与可重新链接等义务的前提下通过 Google Play 分发核心或包含它的组合软件包（APK/AAB）；不适用于第三方 GPL/LGPL 代码，也不改变 WFPL 外壳或商标条款。全文见 [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md)。
 - **外壳/UI 不是开源许可证**：商业性使用、修改以及修改版本的分发需要事先取得书面明确许可。
-- **GPL copyleft 注意**：UI 引用了 GPL 核心，组合分发须对核心遵守 GPL；WinFunan 官方构建的单独授权不自动适用于第三方。
+- **LGPL copyleft 注意**：UI 引用了 LGPL 核心，组合分发须对核心遵守 LGPL（Android APK 内嵌、裁剪或单文件发布时请确认可重新链接义务）；WinFunan 官方构建的单独授权不自动适用于第三方。
 - 第三方组件不适用上述许可证，仍受各自许可证约束。
 
 ---
@@ -178,9 +178,9 @@ The Debug APK is written to `ShotNoTrack.Android/bin/Debug/net10.0-android/` (CI
 - [Threat Model & Mitigations](THREAT_MODEL.en.md) — assets/threat actors, threat matrix, detailed container/WAL/key/camera design, and known limitations (technical details moved from README)
 - [SECURITY.md](SECURITY.md) — vulnerability reporting, supported versions, and security boundaries
 - [PRIVACY.en.md](PRIVACY.en.md) / [PRIVACY.md](PRIVACY.md) — privacy policy
-- [LICENSING.md](LICENSING.md), [LICENSE](LICENSE), [COPYING](COPYING), [NOTICE](NOTICE) — split licensing and third-party components
-- [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md) — GPLv3 section 7 additional permission for Google Play distribution
-- [CLA.md](CLA.md) — contributor license agreement for the GPL core
+- [LICENSING.md](LICENSING.md), [LICENSE](LICENSE), [COPYING.LESSER](COPYING.LESSER), [COPYING](COPYING), [NOTICE](NOTICE) — split licensing and third-party components
+- [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md) — LGPL/GPLv3 section 7 additional permission for Google Play distribution
+- [CLA.md](CLA.md) — contributor license agreement for the LGPL core
 - [Roadmap and future design](THREAT_MODEL.en.md#6-future-work-and-technical-design) — KeySlot, slot-level steganography, floating-window capture, etc.
 
 ### License
@@ -189,14 +189,14 @@ This project uses **split licensing**; see [LICENSING.md](LICENSING.md) for deta
 
 | Part | License |
 |---|---|
-| `ShotNoTrack.Core/` and `ShotNoTrack.Core.Tests/` | **GPL-3.0-or-later**, full text in [COPYING](COPYING) |
+| `ShotNoTrack.Core/` and `ShotNoTrack.Core.Tests/` | **LGPL-3.0-or-later**, full text in [COPYING.LESSER](COPYING.LESSER) (incorporating GPLv3 terms in [COPYING](COPYING)) |
 | `ShotNoTrack/` (Avalonia UI), `ShotNoTrack.Android/` (Android host/platform glue) | **WinFunan Partial Licence v1.1**, full text in [LICENSE](LICENSE) |
 | Documentation, build/CI configuration | WinFunan Partial Licence v1.1 unless otherwise stated |
 | "Shot No Track", "WinFunan", icons, trademarks, trade dress | Trademark rights reserved by WinFunan; no trademark license granted |
 | Third-party components | Their respective licenses; see [NOTICE](NOTICE) |
 
-- **The core is GPL-3.0-or-later**: you may freely use, modify, and redistribute it, but distributions must comply with GPL source-availability and license-notice obligations.
-- **GPLv3 section 7 additional permission for Google Play**: distribution of the GPL-covered core, or a combined package containing it (APK/AAB), through Google Play is permitted while complying with GPL source/notice and other obligations; it does not apply to third-party GPL code and does not alter WFPL shell or trademark terms. Full text: [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md).
+- **The core is LGPL-3.0-or-later**: new versions use LGPL from 2026-12-19 (previously distributed versions remain GPL-3.0-or-later). You may freely use, modify, and redistribute it; proprietary apps may link it under LGPL conditions (source/license notices, replace/relink ability, reverse engineering for debugging, etc.), and distributions must comply with LGPL/GPLv3 obligations.
+- **Additional permission for Google Play**: under GPLv3 section 7 (as incorporated by LGPLv3), distribution of the core or a combined package containing it (APK/AAB) through Google Play is permitted while complying with LGPL/GPL source, notice, relinking and other obligations; it does not apply to third-party GPL/LGPL code and does not alter WFPL shell or trademark terms. Full text: [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md).
 - **The shell/UI is not under an open-source license**: commercial use, modification, and distribution of modified versions require prior explicit written permission.
-- **GPL copyleft note**: the UI references the GPL core, so combined distribution must comply with the GPL for the core; separate authorization for WinFunan's official builds does not automatically apply to third parties.
+- **LGPL copyleft note**: the UI references the LGPL core, so combined distribution must comply with the LGPL for the core (verify relinking obligations when embedding/trimming/single-file publishing Android APKs); separate authorization for WinFunan's official builds does not automatically apply to third parties.
 - Third-party components remain under their own licenses.

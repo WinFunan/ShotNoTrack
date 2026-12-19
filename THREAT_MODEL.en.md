@@ -298,4 +298,4 @@ An unused Slot's entire record is random bytes; without the Base private key, us
 - [README](README.en.md) — positioning, core innovations, build and usage entry points
 - [SECURITY.md](SECURITY.md) — vulnerability reporting, supported versions, security boundaries
 - [PRIVACY.en.md](PRIVACY.en.md) — privacy policy
-- [LICENSING.md](LICENSING.md) / [NOTICE](NOTICE) — split licensing, third-party components, GPL Google Play additional permission
+- [LICENSING.md](LICENSING.md) / [NOTICE](NOTICE) — split licensing, third-party components, LGPL/GPL Google Play additional permission

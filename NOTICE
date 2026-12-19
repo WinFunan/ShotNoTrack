@@ -12,11 +12,14 @@ for the purpose of the licences.
 Shot No Track uses split licensing:
 
 - ShotNoTrack.Core/ and ShotNoTrack.Core.Tests/ (the core vault/crypto
-  library and its tests) are licensed under the GNU General Public
-  License v3.0 or later (GPL-3.0-or-later). See COPYING. An additional
-  permission under GPLv3 section 7 permits distribution through Google Play
-  subject to the conditions in GPL-ADDITIONAL-PERMISSIONS.md; it does not
-  change source/notice obligations or the licensing of non-GPL parts.
+  library and its tests) are licensed under the GNU Lesser General Public
+  License v3.0 or later (LGPL-3.0-or-later). See COPYING.LESSER and COPYING.
+  New versions from 2026-12-19 use LGPL-3.0-or-later; copies previously
+  distributed under GPL-3.0-or-later retain that grant. An additional
+  permission under GPLv3 section 7 (as incorporated by LGPLv3) permits
+  distribution through Google Play subject to the conditions in
+  GPL-ADDITIONAL-PERMISSIONS.md; it does not change source/notice/relinking
+  obligations or the licensing of non-core parts.
 
 - ShotNoTrack/ (the Avalonia shared UI), ShotNoTrack.Android/ (the Android
   host and platform glue), documentation, assets and the "Shot No Track" /
@@ -29,8 +32,8 @@ Shot No Track uses split licensing:
 - Third-party components remain under their own licences.
 
 See LICENSING.md for the directory-level scope, SPDX identifiers, and the
-GPL copyleft note about combined works. The Android APK combines the GPL
-core with the WinFunan shell; see LICENSING.md before redistributing it.
+LGPL copyleft note about combined works. The Android APK combines the
+LGPL/GPL core with the WinFunan shell; see LICENSING.md before redistributing it.
 
 Third-party components
 ----------------------
