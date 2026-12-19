@@ -923,6 +923,19 @@ public partial class MainViewModel : ViewModelBase
                     CryptographicOperations.ZeroMemory(_headerKey);
                 }
 
+                // A newly created container has fresh random wrap slots; old
+                // Keystore / convenience-unlock material must not linger.
+                PlatformServices.HeaderKeyProtector?.DeleteKeystoreKey();
+                LocalAutoUnlockStore.DeleteKey();
+                AppPreferences.KeystoreHeaderEnabled = false;
+                AppPreferences.LocalAutoUnlockEnabled = false;
+                IsKeystoreHeaderEnabled = false;
+                IsLocalAutoUnlockEnabled = false;
+                IsLocalAutoUnlockConfirmVisible = false;
+                IsLocalAutoUnlockWarningAccepted = false;
+                RefreshKeystoreProperties();
+                RefreshLocalAutoUnlockProperties();
+
                 _headerKey = vault.GetHeaderKeyCopy();
                 if (IsDangerModeEnabled)
                 {
