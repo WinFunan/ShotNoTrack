@@ -20,7 +20,8 @@ public sealed record CameraCaptureResult(
     CameraCaptureMode Mode,
     int BaseIndex,
     int SlotIndex,
-    int MaxSlots);
+    int MaxSlots,
+    int[]? ShardSlotCandidates = null);
 
 public interface ICameraCaptureLauncher
 {

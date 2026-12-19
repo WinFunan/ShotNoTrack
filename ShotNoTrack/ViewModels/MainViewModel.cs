@@ -141,6 +141,14 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [ObservableProperty]
+    private bool _isVideoOverflowSlotPickerEnabled = AppPreferences.VideoOverflowSlotPickerEnabled;
+
+    partial void OnIsVideoOverflowSlotPickerEnabledChanged(bool value)
+    {
+        AppPreferences.VideoOverflowSlotPickerEnabled = value;
+    }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsMainVisible))]
     private bool _isOobeVisible;
 
@@ -1154,6 +1162,7 @@ public partial class MainViewModel : ViewModelBase
             var mediaType = result.Mode == CameraCaptureMode.Video
                 ? SlotMediaType.Video
                 : SlotMediaType.Photo;
+            var isVideo = mediaType == SlotMediaType.Video;
             var config = vault.Config;
             var baseIndex = result.BaseIndex;
             var slotIndex = result.SlotIndex;
@@ -1162,9 +1171,25 @@ public partial class MainViewModel : ViewModelBase
                 mediaBytes.Length,
                 config.SlotBodySize);
             var availableSlots = config.SlotsPerBase - slotIndex;
-            if (mediaType == SlotMediaType.Video)
+            var videoShardCandidates = isVideo ? result.ShardSlotCandidates : null;
+            if (isVideo)
             {
-                if (result.MaxSlots < 1 || result.MaxSlots > availableSlots)
+                if (result.MaxSlots < 1 || result.MaxSlots > config.SlotsPerBase)
+                {
+                    Status = L.InvalidCaptureTarget;
+                    return;
+                }
+
+                if (videoShardCandidates is not null)
+                {
+                    if (result.MaxSlots != 1 + videoShardCandidates.Length ||
+                        !AreValidShardCandidates(videoShardCandidates, slotIndex, config.SlotsPerBase))
+                    {
+                        Status = L.InvalidCaptureTarget;
+                        return;
+                    }
+                }
+                else if (result.MaxSlots > availableSlots)
                 {
                     Status = L.InvalidCaptureTarget;
                     return;
@@ -1177,10 +1202,13 @@ public partial class MainViewModel : ViewModelBase
                 }
             }
 
-            if (requiredSlots > availableSlots)
+            if (!isVideo || videoShardCandidates is null)
             {
-                Status = L.MediaNeedsMoreSlots(requiredSlots, availableSlots, slotIndex);
-                return;
+                if (requiredSlots > availableSlots)
+                {
+                    Status = L.MediaNeedsMoreSlots(requiredSlots, availableSlots, slotIndex);
+                    return;
+                }
             }
 
             await _gate.WaitAsync();
@@ -1191,6 +1219,14 @@ public partial class MainViewModel : ViewModelBase
                 if (fitsSingleSlot)
                 {
                     await Task.Run(() => vault.SaveSlot(baseIndex, slotIndex, bytes, mediaType));
+                }
+                else if (videoShardCandidates is not null)
+                {
+                    var requiredShardCount = requiredSlots - 1;
+                    var usedShards = new int[requiredShardCount];
+                    Array.Copy(videoShardCandidates, usedShards, requiredShardCount);
+                    shardedResult = await Task.Run(
+                        () => vault.SaveShardedMedia(baseIndex, slotIndex, mediaType, bytes, usedShards));
                 }
                 else
                 {
@@ -1210,7 +1246,7 @@ public partial class MainViewModel : ViewModelBase
                         shardedResult.ShardSlots.Count,
                         shardedResult.ShardSlots.Count + 1);
                 }
-                else if (mediaType == SlotMediaType.Video)
+                else if (isVideo)
                 {
                     Status = L.VideoCaptured(bytes.Length, baseIndex, slotIndex);
                 }
@@ -1219,24 +1255,40 @@ public partial class MainViewModel : ViewModelBase
                     Status = L.PhotoCaptured(bytes.Length, baseIndex, slotIndex);
                 }
 
-                if (mediaType == SlotMediaType.Video)
+                if (isVideo)
                 {
-                    var endSlot = slotIndex;
-                    var totalSlots = 1;
+                    var usedSlots = new List<int> { slotIndex };
                     if (shardedResult is not null)
                     {
-                        totalSlots = shardedResult.ShardSlots.Count + 1;
-                        foreach (var shardSlot in shardedResult.ShardSlots)
-                        {
-                            if (shardSlot > endSlot)
-                            {
-                                endSlot = shardSlot;
-                            }
-                        }
+                        usedSlots.AddRange(shardedResult.ShardSlots);
                     }
 
-                    PlatformServices.ToastNotifier?.Show(
-                        L.VideoSavedSlotRangeToast(baseIndex, slotIndex, endSlot, totalSlots));
+                    usedSlots.Sort();
+                    var totalSlots = usedSlots.Count;
+                    if (totalSlots == 1)
+                    {
+                        PlatformServices.ToastNotifier?.Show(
+                            L.VideoSavedSlotRangeToast(baseIndex, slotIndex, slotIndex, 1));
+                    }
+                    else
+                    {
+                        var contiguous = usedSlots[totalSlots - 1] - usedSlots[0] + 1 == totalSlots;
+                        if (contiguous)
+                        {
+                            PlatformServices.ToastNotifier?.Show(
+                                L.VideoSavedSlotRangeToast(
+                                    baseIndex,
+                                    usedSlots[0],
+                                    usedSlots[totalSlots - 1],
+                                    totalSlots));
+                        }
+                        else
+                        {
+                            var slotList = string.Join(", ", usedSlots.Select(s => s.ToString("00")));
+                            PlatformServices.ToastNotifier?.Show(
+                                L.VideoSavedSlotsListToast(baseIndex, slotList, totalSlots));
+                        }
+                    }
                 }
             }
             finally
@@ -1270,6 +1322,28 @@ public partial class MainViewModel : ViewModelBase
             IsBusy = false;
             RevokeDangerGraceSession();
         }
+    }
+
+    private static bool AreValidShardCandidates(int[] candidates, int indexSlot, int slotsPerBase)
+    {
+        if (indexSlot < 0 || indexSlot >= slotsPerBase)
+        {
+            return false;
+        }
+
+        var seen = new bool[slotsPerBase];
+        seen[indexSlot] = true;
+        foreach (var slot in candidates)
+        {
+            if (slot < 0 || slot >= slotsPerBase || seen[slot])
+            {
+                return false;
+            }
+
+            seen[slot] = true;
+        }
+
+        return true;
     }
 
     [RelayCommand]

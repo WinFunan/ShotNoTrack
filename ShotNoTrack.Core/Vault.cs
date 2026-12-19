@@ -657,6 +657,86 @@ public sealed class Vault : IDisposable
             shardSlots[i] = startSlotIndex + 1 + i;
         }
 
+        return SaveShardedMedia(baseIndex, startSlotIndex, mediaType, data, shardSlots);
+    }
+
+    /// <summary>
+    /// Sharded media write with an explicit, possibly non-contiguous shard slot
+    /// list. <paramref name="indexSlotIndex"/> holds the encrypted index and
+    /// must not appear in <paramref name="shardSlots"/>; every shard slot must
+    /// be unique and in range. Shards are written first and the index last.
+    /// </summary>
+    public ShardedMediaWriteResult SaveShardedMedia(
+        int baseIndex,
+        int indexSlotIndex,
+        SlotMediaType mediaType,
+        byte[] data,
+        IReadOnlyList<int> shardSlots)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return SaveShardedMedia(baseIndex, indexSlotIndex, mediaType, data.AsSpan(), shardSlots);
+    }
+
+    public ShardedMediaWriteResult SaveShardedMedia(
+        int baseIndex,
+        int indexSlotIndex,
+        SlotMediaType mediaType,
+        ReadOnlySpan<byte> data,
+        IReadOnlyList<int> shardSlots)
+    {
+        ThrowIfDisposed();
+        ValidateBaseIndex(baseIndex);
+        ValidateSlotIndex(indexSlotIndex);
+        if (mediaType is not (SlotMediaType.Photo or SlotMediaType.Video))
+        {
+            throw new ArgumentException("Sharded media must be Photo or Video.", nameof(mediaType));
+        }
+
+        if (data.IsEmpty)
+        {
+            throw new ArgumentException("Media data must not be empty.", nameof(data));
+        }
+
+        ArgumentNullException.ThrowIfNull(shardSlots);
+        var slotSize = Config.SlotBodySize;
+        var shardCountLong = ((long)data.Length + slotSize - 1) / slotSize;
+        if (shardCountLong > int.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(data));
+        }
+
+        var shardCount = (int)shardCountLong;
+        if (shardSlots.Count != shardCount)
+        {
+            throw new ArgumentException(
+                $"Expected {shardCount} shard slot(s), received {shardSlots.Count}.",
+                nameof(shardSlots));
+        }
+
+        var shardSlotsCopy = new int[shardCount];
+        var seen = new bool[Config.SlotsPerBase];
+        seen[indexSlotIndex] = true;
+        for (var i = 0; i < shardCount; i++)
+        {
+            var slot = shardSlots[i];
+            if (slot < 0 || slot >= Config.SlotsPerBase)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(shardSlots),
+                    $"Shard slot {slot} is out of range.");
+            }
+
+            if (seen[slot])
+            {
+                throw new ArgumentException(
+                    $"Slot {slot} is duplicated or equals the index slot.",
+                    nameof(shardSlots));
+            }
+
+            seen[slot] = true;
+            shardSlotsCopy[i] = slot;
+        }
+
         // Shards first, index last: readers only treat the media as present once
         // the index slot has been committed.
         for (var i = 0; i < shardCount; i++)
@@ -665,7 +745,7 @@ public sealed class Vault : IDisposable
             var length = (int)Math.Min(slotSize, data.Length - offset);
             SaveSlot(
                 baseIndex,
-                shardSlots[i],
+                shardSlotsCopy[i],
                 data.Slice((int)offset, length),
                 SlotMediaType.Shard);
         }
@@ -674,18 +754,18 @@ public sealed class Vault : IDisposable
             mediaType,
             data.Length,
             slotSize,
-            startSlotIndex,
-            shardSlots);
+            indexSlotIndex,
+            shardSlotsCopy);
         try
         {
-            SaveSlot(baseIndex, startSlotIndex, indexPayload.AsSpan(), SlotMediaType.Index);
+            SaveSlot(baseIndex, indexSlotIndex, indexPayload.AsSpan(), SlotMediaType.Index);
         }
         finally
         {
             CryptographicOperations.ZeroMemory(indexPayload);
         }
 
-        return new ShardedMediaWriteResult(startSlotIndex, mediaType, data.Length, shardSlots);
+        return new ShardedMediaWriteResult(indexSlotIndex, mediaType, data.Length, shardSlotsCopy);
     }
 
     public VaultSession UnlockBase(int baseIndex, string password)

@@ -102,6 +102,69 @@ public sealed class ShardedMediaTests : IDisposable
     }
 
     [Fact]
+    public void ShardedMedia_ExplicitNonContiguousShardSlots_RoundTrip()
+    {
+        var config = new VaultConfig(1, 8, 16 * 1024, VaultFlags.AutoMtimeObfuscation);
+        var path = NewPath("noncontiguous.vault");
+        var data = new byte[config.SlotBodySize * 2 + 1234];
+        RandomNumberGenerator.Fill(data);
+        var shardSlots = new[] { 7, 0, 5 };
+        var recoveryCode = string.Empty;
+
+        using (var vault = Vault.Create(path, "pw", 0, config))
+        {
+            recoveryCode = vault.TakeRecoveryCode();
+            var result = vault.SaveShardedMedia(0, 3, SlotMediaType.Video, data, shardSlots);
+            Assert.Equal(3, result.IndexSlot);
+            Assert.Equal(shardSlots, result.ShardSlots);
+            Assert.Equal(data.Length, result.TotalLength);
+        }
+
+        using (var vault = Vault.Open(path, recoveryCode))
+        using (var session = vault.UnlockBase(0, "pw"))
+        {
+            var slots = session.ScanSlots();
+            Assert.Equal(4, slots.Count);
+            Assert.Contains(slots, s => s.Index == 3 && s.Type == SlotMediaType.Index);
+            foreach (var shardSlot in shardSlots)
+            {
+                Assert.Contains(slots, s => s.Index == shardSlot && s.Type == SlotMediaType.Shard);
+            }
+
+            var read = session.ReadShardedMedia(3);
+            Assert.Equal(SlotMediaType.Video, read.MediaType);
+            Assert.Equal(shardSlots, read.ShardSlots);
+            Assert.Equal(data, read.Data);
+            CryptographicOperations.ZeroMemory(read.Data);
+        }
+    }
+
+    [Fact]
+    public void SaveShardedMedia_ExplicitSlotList_Validation()
+    {
+        var config = new VaultConfig(1, 4, 16 * 1024, VaultFlags.AutoMtimeObfuscation);
+        var path = NewPath("explicit-invalid.vault");
+        var data = new byte[config.SlotBodySize + 1];
+        using var vault = Vault.Create(path, "pw", 0, config);
+
+        Assert.Throws<ArgumentException>(
+            () => vault.SaveShardedMedia(0, 0, SlotMediaType.Photo, data, new[] { 2 }));
+        Assert.Throws<ArgumentException>(
+            () => vault.SaveShardedMedia(0, 0, SlotMediaType.Photo, data, new[] { 0, 2 }));
+        Assert.Throws<ArgumentException>(
+            () => vault.SaveShardedMedia(0, 0, SlotMediaType.Photo, data, new[] { 2, 2 }));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => vault.SaveShardedMedia(0, 0, SlotMediaType.Photo, data, new[] { 2, 4 }));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => vault.SaveShardedMedia(0, 0, SlotMediaType.Photo, data, new[] { 2, -1 }));
+        Assert.Throws<ArgumentNullException>(
+            () => vault.SaveShardedMedia(0, 0, SlotMediaType.Photo, data, null!));
+
+        using var session = vault.UnlockBase(0, "pw");
+        Assert.Empty(session.ScanSlots());
+    }
+
+    [Fact]
     public void SaveShardedMedia_InsufficientSlots_DoesNotPartiallyWrite()
     {
         var config = new VaultConfig(1, 4, 16 * 1024, VaultFlags.AutoMtimeObfuscation);

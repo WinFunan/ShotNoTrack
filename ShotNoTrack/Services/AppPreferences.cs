@@ -22,6 +22,7 @@ public static class AppPreferences
     private const string KeystoreHeaderFileName = "keystore_header.txt";
     private const string LocalAutoUnlockFileName = "local_auto_unlock.txt";
     private const string DangerEnhancedStressFileName = "danger_enhanced_stress.txt";
+    private const string VideoOverflowSlotPickerFileName = "video_overflow_slot_picker.txt";
 
     private static StartupScreenKind? _startupScreen;
     private static bool? _secureKeyboardEnabled;
@@ -30,6 +31,27 @@ public static class AppPreferences
     private static bool? _keystoreHeaderEnabled;
     private static bool? _localAutoUnlockEnabled;
     private static bool? _dangerEnhancedStressEnabled;
+    private static bool? _videoOverflowSlotPickerEnabled;
+
+    /// <summary>
+    /// Off by default. When enabled, reaching the confirmed video slot budget
+    /// pauses recording and opens a slot picker so the user can explicitly
+    /// check additional slots (not required to be contiguous) for the overflow.
+    /// </summary>
+    public static bool VideoOverflowSlotPickerEnabled
+    {
+        get => _videoOverflowSlotPickerEnabled ??= TryLoadBool(VideoOverflowSlotPickerFileName) ?? false;
+        set
+        {
+            if (_videoOverflowSlotPickerEnabled == value)
+            {
+                return;
+            }
+
+            _videoOverflowSlotPickerEnabled = value;
+            TrySaveBool(VideoOverflowSlotPickerFileName, value);
+        }
+    }
 
     /// <summary>
     /// Danger Mode sub-option: treat strong shaking like screen-off emergency

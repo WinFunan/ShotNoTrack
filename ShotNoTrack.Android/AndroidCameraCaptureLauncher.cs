@@ -73,11 +73,13 @@ public sealed class AndroidCameraCaptureLauncher : ICameraCaptureLauncher
             var baseIndex = CameraCaptureBridge.PendingBaseIndex;
             var slotIndex = CameraCaptureBridge.PendingSlotIndex;
             var maxSlots = CameraCaptureBridge.PendingMaxSlots;
+            var shardSlots = CameraCaptureBridge.PendingShardSlots;
             CameraCaptureBridge.PendingData = null;
             CameraCaptureBridge.PendingMode = CameraCaptureMode.Photo;
             CameraCaptureBridge.PendingBaseIndex = 0;
             CameraCaptureBridge.PendingSlotIndex = 0;
             CameraCaptureBridge.PendingMaxSlots = 0;
+            CameraCaptureBridge.PendingShardSlots = null;
 
             if (bytes is null || bytes.Length == 0)
             {
@@ -90,7 +92,13 @@ public sealed class AndroidCameraCaptureLauncher : ICameraCaptureLauncher
                 return;
             }
 
-            pending.TrySetResult(new CameraCaptureResult(bytes, mode, baseIndex, slotIndex, maxSlots));
+            pending.TrySetResult(new CameraCaptureResult(
+                bytes,
+                mode,
+                baseIndex,
+                slotIndex,
+                maxSlots,
+                shardSlots));
         }
         else
         {

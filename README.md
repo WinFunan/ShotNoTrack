@@ -43,7 +43,7 @@
 | 激活 = 重新生成密钥并清空该 base | ✅ |
 | 后量子 KEM | ✅ ML-KEM-768 |
 | 相机采集 | ✅ CameraX 单张 JPEG + 无声视频（切换照片/视频模式）；拍摄界面可选 Base/Slot，支持点按预览对焦 |
-| 视频与 Slot 分片 | ✅ 超过单 Slot 容量的照片/视频自动分片：起始 Slot 保存加密索引，后续连续 Slot 保存分片；Base 页面按索引重组读取/预览/导出。视频录制前弹窗二次确认起始 Base/Slot 并要求输入最大使用 Slot 数（含索引），实时显示预计可拍摄时间，超限不写入；接近容量/时长上限时提示并建议停止；保存成功后 Toast 告知实际占用的 Slot 编号范围；Base 页面禁止向索引/分片 Slot 写入文本并显示提示。多 Slot 写入非单个 WAL 事务；视频录制短暂使用应用私有临时文件（见已知限制 3） |
+| 视频与 Slot 分片 | ✅ 超过单 Slot 容量的照片/视频自动分片：起始 Slot 保存加密索引，后续连续 Slot 保存分片；Base 页面按索引重组读取/预览/导出。视频录制前弹窗二次确认起始 Base/Slot 并要求输入最大使用 Slot 数（含索引），实时显示预计可拍摄时间，超限不写入；接近容量/时长上限时提示并建议停止；默认关闭的设置可在达到已确认 Slot 上限时暂停并让用户勾选额外 Slot（可不连续）；保存成功后 Toast 告知实际占用的 Slot 编号/列表；Base 页面禁止向索引/分片 Slot 写入文本并显示提示。多 Slot 写入非单个 WAL 事务；视频录制短暂使用应用私有临时文件（见已知限制 3） |
 | 完整元数据对抗（ctime、块级写入模式） | ⏳ 设计阶段 |
 
 > 说明：.NET 10 内置的 `MLKem` 在 Android/iOS/macOS 上**不受支持**
@@ -291,6 +291,12 @@ Android 端使用 CameraX 的 `ImageCapture` 采集 JPEG、`Recorder`/`VideoCapt
    并把按钮改为“立即停止”且弹出一次 Toast。`CameraActivity` 将无声 MP4 录制到应用私有 cache
    目录临时文件；停止后后台读取到内存，尽力覆写清零并删除临时文件，再通过进程内静态桥交接字节。
    `MainViewModel` 写入前再次校验实际所需 Slot 数不超过用户确认的最大值；超过则拒绝且不写入。
+   设置中可开启（默认关闭）“视频达到已确认 Slot 上限时暂停并让我勾选额外 Slot”：达到当前已确认
+   Slot 预算时自动暂停录制（`Recording.Pause` best-effort；若设备不支持暂停会继续短时间录制并在下一次
+   检测重试），弹窗列出当前 Base 中未被确认的 Slot 复选框，由用户自行勾选额外位置（不要求连续，可位于
+   起始 Slot 之前或之后），确认后把这些 Slot 追加到该视频的分片 Slot 列表并继续录制；未勾选的 Slot
+   不会被写入。可用 Slot 用尽时只能停止并丢弃；10 分钟 / 256 MiB 硬上限仍会结束录制。分片索引支持
+   任意顺序、非连续的 Shard Slot 列表；多 Slot 集合仍不是单个 WAL 事务。
 3. `MainViewModel` 如果媒体不超过单 Slot 容量，调用 `Vault.SaveSlot` 写入所选 Slot；如果超过，
    调用 `Vault.SaveShardedMedia`：从所选起始 Slot 起，后续连续 Slot 保存分片（`SlotMediaType.Shard`），
    起始 Slot 最后写入加密索引（`SlotMediaType.Index`，索引内容本身也由 Slot AEAD 加密）。若剩余连续
@@ -298,7 +304,7 @@ Android 端使用 CameraX 的 `ImageCapture` 采集 JPEG、`Recorder`/`VideoCapt
 4. 写入后 `CryptographicOperations.ZeroMemory` 清零 JPEG/MP4 缓冲。
 5. Base 操作页面隐藏分片条目；读取索引 Slot 时按加密索引重组完整媒体，再用于预览/导出。
    索引 Slot 与分片 Slot 禁止通过页面写入文本，并在输入区下方显示防呆提示，避免误覆盖分片媒体；
-   视频保存成功后通过长 Toast 告知实际占用的 Slot 编号范围（单 Slot 或起始–结束连续范围）。
+   视频保存成功后通过长 Toast 告知实际占用的 Slot 编号（单 Slot、连续范围，或非连续 Slot 列表）。
 
 相机活动本身也设置了 `FLAG_SECURE`，避免预览与截图进入最近任务缩略图。
 
@@ -504,7 +510,7 @@ installable Android Debug APKs with GitHub Actions.
 | Activation = regenerate keys and clear the base | ✅ |
 | Post-quantum KEM | ✅ ML-KEM-768 |
 | Camera capture | ✅ CameraX single JPEG + silent video (photo/video mode switch); base/slot selectors and tap-to-focus in the camera screen |
-| Video & slot sharding | ✅ Photos/videos larger than one slot are automatically sharded: the starting slot stores an encrypted index and the following consecutive slots store shards; the Base screen reassembles by index for reading/preview/export. Before video recording a dialog requires confirming the starting Base/slot and explicitly entering the max slots (including index), live-displays an estimated recording time, and refuses over-limit results; near size/time limits the UI warns and recommends stopping; after saving a video a long Toast reports the exact occupied slot range; the Base screen blocks text writes to index/shard slots and shows a hint. Multi-slot writes are not one WAL transaction; video recording briefly uses an app-private temp file (see limitation 3) |
+| Video & slot sharding | ✅ Photos/videos larger than one slot are automatically sharded: the starting slot stores an encrypted index and the following consecutive slots store shards; the Base screen reassembles by index for reading/preview/export. Before video recording a dialog requires confirming the starting Base/slot and explicitly entering the max slots (including index), live-displays an estimated recording time, and refuses over-limit results; near size/time limits the UI warns and recommends stopping; an off-by-default Settings option can pause at the confirmed slot limit and let the user check extra slots (no contiguity required); after saving a video a long Toast reports the exact occupied slot number(s)/list; the Base screen blocks text writes to index/shard slots and shows a hint. Multi-slot writes are not one WAL transaction; video recording briefly uses an app-private temp file (see limitation 3) |
 | Full metadata resistance (ctime, block-level write patterns) | ⏳ Design phase |
 
 > Note: .NET 10's built-in `MLKem` is **not supported** on Android/iOS/macOS
@@ -809,7 +815,17 @@ base/slot, and focus by tapping the preview or pressing the focus button:
    temp file, then reads it into memory on a background thread, best-effort overwrites
    and deletes the temp file, and hands the bytes over through the same in-process
    bridge. `MainViewModel` rechecks that the actual required slot count does not
-   exceed the user-confirmed max and writes nothing if it does.
+   exceed the user-confirmed max and writes nothing if it does. An off-by-default
+   Settings option ("pause at the confirmed video slot limit and let me pick extra
+   slots") pauses recording when the current confirmed slot budget is exceeded
+   (`Recording.Pause` best-effort; if pause is unsupported recording continues briefly
+   and retries on the next timer tick), shows checkboxes for the Base's unconfirmed
+   slots, and lets the user pick extra slots without requiring contiguity (slots before
+   or after the start slot are allowed). Confirmed picks are appended to the media's
+   shard-slot list and recording resumes; unchecked slots are never written. If all
+   slots are exhausted the recording can only be stopped/discarded; the 10-minute /
+   256 MiB hard limits still end recording. The shard index supports arbitrary-order,
+   non-contiguous shard slot lists; the multi-slot set is still not one WAL transaction.
 3. `MainViewModel` calls `Vault.SaveSlot` if the media fits in one slot; otherwise it
    calls `Vault.SaveShardedMedia`: consecutive slots after the chosen start slot store
    shards (`SlotMediaType.Shard`), and the start slot receives an encrypted index
@@ -820,7 +836,7 @@ base/slot, and focus by tapping the preview or pressing the focus button:
    from the encrypted index for preview/export. Text writes to index/shard slots are
    blocked and a hint is shown below the payload field, preventing accidental
    overwrites of sharded media. After a video is saved, a long Toast reports the exact
-   occupied slot range (single slot or start–end contiguous range).
+   occupied slot number(s) (single slot, contiguous range, or non-contiguous slot list).
 
 The camera activity also sets `FLAG_SECURE`, keeping the preview and screenshots out
 of recent-apps thumbnails.

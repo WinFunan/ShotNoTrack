@@ -598,6 +598,43 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string CameraVideoConfirmButton => Pick("确认并录制", "Confirm & record");
 
+    public string CameraVideoOverflowTitle => Pick(
+        "视频超出已确认的 Slot 上限",
+        "Video exceeded the confirmed slot limit");
+
+    public string CameraVideoOverflowMessage(
+        int baseIndex,
+        int indexSlot,
+        int allowedSlots,
+        int requiredSlots,
+        int neededExtra) => Pick(
+        $"当前视频约需 {requiredSlots} 个 Slot，已确认 {allowedSlots} 个（Base {baseIndex:00}，索引 Slot {indexSlot:00}）。\n\n" +
+        $"请勾选额外使用的 Slot（至少 {neededExtra} 个，不要求连续）；未勾选的 Slot 不会被写入。\n" +
+        "被勾选 Slot 中的已有数据可能被覆盖，请确认后再继续。",
+        $"The current video needs about {requiredSlots} slot(s); {allowedSlots} are confirmed (base {baseIndex:00}, index slot {indexSlot:00}).\n\n" +
+        $"Check the extra slots to use (at least {neededExtra}, no contiguity required); unchecked slots are not written.\n" +
+        "Existing data in checked slots may be overwritten; confirm before continuing.");
+
+    public string CameraVideoOverflowNoSpace(int neededExtra, int availableExtra) => Pick(
+        $"当前 Base 只有 {availableExtra} 个额外可用 Slot，少于所需的 {neededExtra} 个；无法继续录制，只能停止并丢弃本次录制。",
+        $"This base has only {availableExtra} extra available slot(s), fewer than the required {neededExtra}; recording cannot continue and must be stopped/discarded.");
+
+    public string CameraVideoOverflowConfirmButton => Pick("追加并继续", "Add slots & continue");
+
+    public string CameraVideoOverflowSelectEnough(int neededExtra) => Pick(
+        $"请至少勾选 {neededExtra} 个额外 Slot。",
+        $"Select at least {neededExtra} extra slot(s).");
+
+    public string CameraVideoOverflowAdded(int addedSlots, int totalSlots) => Pick(
+        $"已追加 {addedSlots} 个 Slot（当前最多使用 {totalSlots} 个），继续录制。",
+        $"Added {addedSlots} slot(s) (current max {totalSlots} slot(s)); recording continues.");
+
+    public string CameraVideoStopDiscardButton => Pick("停止并丢弃", "Stop & discard");
+
+    public string CameraRecordingDiscarded => Pick(
+        "已停止并丢弃本次录制。",
+        "Recording stopped and discarded.");
+
     public string CameraVideoFinalizeError(int error, string? message) => Pick(
         $"视频录制失败（{error}）：{message ?? "未知错误"}",
         $"Video recording failed ({error}): {message ?? "unknown error"}");
@@ -724,6 +761,22 @@ public sealed class Localization : INotifyPropertyChanged
             $"视频已保存到 Base {baseIndex:00}：占用 Slot {startSlot:00}–{endSlot:00}，共 {totalSlots} 个 Slot（Slot {startSlot:00} 为索引 Slot）。",
             $"Video saved to base {baseIndex:00}: slots {startSlot:00}–{endSlot:00} ({totalSlots} slots total; slot {startSlot:00} is the index slot).");
     }
+
+    public string VideoSavedSlotsListToast(int baseIndex, string slotList, int totalSlots) => Pick(
+        $"视频已保存到 Base {baseIndex:00}：使用 Slot {slotList}，共 {totalSlots} 个 Slot。",
+        $"Video saved to base {baseIndex:00}: used slots {slotList} ({totalSlots} slots total).");
+
+    public string VideoOverflowSlotPickerLabel => Pick(
+        "视频达到已确认 Slot 上限时，暂停并让我勾选额外 Slot",
+        "Pause at the confirmed video slot limit and let me pick extra slots");
+
+    public string VideoOverflowSlotPickerCheckbox => Pick(
+        "启用视频溢出 Slot 选择器（默认关闭）",
+        "Enable video overflow slot picker (off by default)");
+
+    public string VideoOverflowSlotPickerHint => Pick(
+        "默认关闭。开启后，录制视频达到当前确认的 Slot 上限时会自动暂停并弹窗：由你勾选额外使用的 Slot（不要求连续，可位于起始 Slot 之前或之后）；已确认占用的 Slot 不会重复列出，未勾选的 Slot 不会被写入。可用 Slot 用尽时仍需停止；超过 10 分钟 / 256 MiB 硬限制仍会结束录制。",
+        "Off by default. When enabled, reaching the currently confirmed video slot limit pauses recording and opens a picker: you explicitly check extra slots to use (no contiguity required; slots before or after the start slot are allowed). Already confirmed slots are not listed again, and unchecked slots are never written. If all slots are exhausted recording must still stop; the 10-minute / 256 MiB hard limits still end recording.");
 
     public string SlotWritten(int bytes, int baseIndex, int slotIndex) => Pick(
         $"已将 {bytes} 字节写入 Base {baseIndex:00} 的 Slot {slotIndex:00}（无需密码）。" +

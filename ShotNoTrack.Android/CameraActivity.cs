@@ -66,14 +66,20 @@ public class CameraActivity : AppCompatActivity
     private bool _finalizing;
     private bool _nearLimitWarning;
     private bool _nearLimitToastShown;
+    private bool _overflowPickerEnabled;
+    private bool _overflowPromptVisible;
+    private bool _discardRecording;
     private bool _destroyed;
     private long _recordingStartedAtMs;
     private long _maxVideoBytes = MaxVideoBytesCap;
+    private long _recordingFileSizeLimit = MaxVideoBytesCap;
     private int _slotsPerBase = 1;
     private int _slotBodySize = 2 * 1024 * 1024;
     private int _pendingBaseIndex;
     private int _pendingSlotIndex;
     private int _pendingMaxSlots;
+    private readonly List<int> _confirmedShardSlots = new();
+    private byte[]? _pendingOverflowBytes;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -678,27 +684,43 @@ public class CameraActivity : AppCompatActivity
         string? path = null;
         try
         {
+            ZeroPendingOverflowBytes();
+            _overflowPickerEnabled = AppPreferences.VideoOverflowSlotPickerEnabled;
+            _confirmedShardSlots.Clear();
+            for (var i = 1; i < maxSlots; i++)
+            {
+                _confirmedShardSlots.Add(startSlot + i);
+            }
+
             var maxVideoBytes = Math.Min(
                 MaxVideoBytesCap,
                 MediaSlotSizing.GetMaxMediaBytes(maxSlots, _slotBodySize));
+            var hardLimit = _overflowPickerEnabled
+                ? Math.Min(
+                    MaxVideoBytesCap,
+                    MediaSlotSizing.GetMaxMediaBytes(_slotsPerBase, _slotBodySize))
+                : maxVideoBytes;
             var directory = CacheDir?.AbsolutePath ?? FilesDir?.AbsolutePath
                 ?? throw new InvalidOperationException("Temporary directory is unavailable.");
             Directory.CreateDirectory(directory);
             path = System.IO.Path.Combine(directory, $"snt-rec-{Guid.NewGuid():N}.mp4");
             var optionsBuilder = new FileOutputOptions.Builder(new Java.IO.File(path));
             optionsBuilder.SetDurationLimitMillis(MaxVideoDurationMillis);
-            optionsBuilder.SetFileSizeLimitReturnJavaLangObject(maxVideoBytes);
+            optionsBuilder.SetFileSizeLimitReturnJavaLangObject(hardLimit);
             var outputOptions = optionsBuilder.Build();
 
             _pendingBaseIndex = baseIndex;
             _pendingSlotIndex = startSlot;
             _pendingMaxSlots = maxSlots;
             _maxVideoBytes = maxVideoBytes;
+            _recordingFileSizeLimit = hardLimit;
             _tempVideoPath = path;
             _recordingInProgress = true;
             _stoppingRecording = false;
             _nearLimitWarning = false;
             _nearLimitToastShown = false;
+            _overflowPromptVisible = false;
+            _discardRecording = false;
             _capturing = true;
             _recordingStartedAtMs = SystemClock.ElapsedRealtime();
             if (_statusText is not null)
@@ -722,8 +744,11 @@ public class CameraActivity : AppCompatActivity
             _recording = null;
             _recordingInProgress = false;
             _stoppingRecording = false;
+            _overflowPromptVisible = false;
+            _discardRecording = false;
             _capturing = false;
             _tempVideoPath = null;
+            _confirmedShardSlots.Clear();
             if (!string.IsNullOrEmpty(path))
             {
                 var cleanupPath = path;
@@ -802,6 +827,34 @@ public class CameraActivity : AppCompatActivity
         _stoppingRecording = false;
         _nearLimitWarning = false;
         _nearLimitToastShown = false;
+        _overflowPromptVisible = false;
+        var discardRequested = _discardRecording;
+        _discardRecording = false;
+
+        if (discardRequested)
+        {
+            if (!string.IsNullOrEmpty(path))
+            {
+                var cleanupPath = path;
+                Task.Run(() => OverwriteAndDeleteFile(cleanupPath));
+            }
+
+            _confirmedShardSlots.Clear();
+            _pendingMaxSlots = 0;
+            _capturing = false;
+            _finalizing = false;
+            if (_statusText is not null)
+            {
+                _statusText.Visibility = ViewStates.Gone;
+            }
+
+            UpdateModeUi();
+            Toast.MakeText(
+                this,
+                Localization.Current.CameraRecordingDiscarded,
+                ToastLength.Long)?.Show();
+            return;
+        }
 
         var success = error == VideoRecordEvent.Finalize.ErrorNone &&
             !string.IsNullOrEmpty(path) &&
@@ -809,6 +862,7 @@ public class CameraActivity : AppCompatActivity
         if (!success)
         {
             _capturing = false;
+            _confirmedShardSlots.Clear();
             if (!string.IsNullOrEmpty(path))
             {
                 var cleanupPath = path;
@@ -838,12 +892,11 @@ public class CameraActivity : AppCompatActivity
 
         var baseIndex = _pendingBaseIndex;
         var slotIndex = _pendingSlotIndex;
-        var maxSlots = _pendingMaxSlots;
-        var maxVideoBytes = _maxVideoBytes;
+        var maxFileBytes = _recordingFileSizeLimit;
         var finalizePath = path!;
-        Task.Run(() => ReadZeroAndDeleteVideo(finalizePath, maxVideoBytes))
+        Task.Run(() => ReadZeroAndDeleteVideo(finalizePath, maxFileBytes))
             .ContinueWith(
-                task => RunOnUiThread(() => CompleteVideoHandoff(task, baseIndex, slotIndex, maxSlots)),
+                task => RunOnUiThread(() => CompleteVideoHandoff(task, baseIndex, slotIndex)),
                 TaskScheduler.Default);
     }
 
@@ -869,8 +922,7 @@ public class CameraActivity : AppCompatActivity
     private void CompleteVideoHandoff(
         Task<byte[]> task,
         int baseIndex,
-        int slotIndex,
-        int maxSlots)
+        int slotIndex)
     {
         if (_destroyed || IsFinishing || IsDestroyed)
         {
@@ -898,12 +950,58 @@ public class CameraActivity : AppCompatActivity
             return;
         }
 
+        var requiredSlots = MediaSlotSizing.GetRequiredSlots(bytes.Length, _slotBodySize);
+        var allowedSlots = 1 + _confirmedShardSlots.Count;
+        if (requiredSlots > allowedSlots)
+        {
+            var neededExtra = requiredSlots - allowedSlots;
+            var available = GetAvailableExtraSlots();
+            if (!_overflowPickerEnabled || available.Count < neededExtra)
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);
+                var errorMessage = _overflowPickerEnabled
+                    ? Localization.Current.CameraVideoOverflowNoSpace(neededExtra, available.Count)
+                    : Localization.Current.MediaExceedsConfirmedSlots(requiredSlots, allowedSlots);
+                ResetAfterVideoReadFailure(errorMessage);
+                return;
+            }
+
+            _pendingOverflowBytes = bytes;
+            ShowOverflowSlotDialog(
+                neededExtra,
+                requiredSlots,
+                allowedSlots,
+                available,
+                selected =>
+                {
+                    _pendingOverflowBytes = null;
+                    AppendExtraSlots(selected);
+                    _pendingMaxSlots = 1 + _confirmedShardSlots.Count;
+                    FinishVideoHandoff(bytes, baseIndex, slotIndex);
+                },
+                () =>
+                {
+                    _pendingOverflowBytes = null;
+                    System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);
+                    ResetAfterVideoDiscarded();
+                });
+            return;
+        }
+
+        FinishVideoHandoff(bytes, baseIndex, slotIndex);
+    }
+
+    private void FinishVideoHandoff(byte[] bytes, int baseIndex, int slotIndex)
+    {
+        var maxSlots = 1 + _confirmedShardSlots.Count;
+        _pendingMaxSlots = maxSlots;
         CameraCaptureBridge.Clear();
         CameraCaptureBridge.PendingData = bytes;
         CameraCaptureBridge.PendingMode = CameraCaptureMode.Video;
         CameraCaptureBridge.PendingBaseIndex = baseIndex;
         CameraCaptureBridge.PendingSlotIndex = slotIndex;
         CameraCaptureBridge.PendingMaxSlots = maxSlots;
+        CameraCaptureBridge.PendingShardSlots = _confirmedShardSlots.ToArray();
         SetResult(Result.Ok);
         Finish();
     }
@@ -912,6 +1010,8 @@ public class CameraActivity : AppCompatActivity
     {
         _finalizing = false;
         _capturing = false;
+        _overflowPromptVisible = false;
+        _discardRecording = false;
         if (_statusText is not null)
         {
             _statusText.Visibility = ViewStates.Gone;
@@ -919,6 +1019,26 @@ public class CameraActivity : AppCompatActivity
 
         UpdateModeUi();
         Toast.MakeText(this, Localization.Current.CaptureFailed(message), ToastLength.Long)?.Show();
+    }
+
+    private void ResetAfterVideoDiscarded()
+    {
+        _finalizing = false;
+        _capturing = false;
+        _overflowPromptVisible = false;
+        _discardRecording = false;
+        _confirmedShardSlots.Clear();
+        _pendingMaxSlots = 0;
+        if (_statusText is not null)
+        {
+            _statusText.Visibility = ViewStates.Gone;
+        }
+
+        UpdateModeUi();
+        Toast.MakeText(
+            this,
+            Localization.Current.CameraRecordingDiscarded,
+            ToastLength.Long)?.Show();
     }
 
     private void CancelVideoRecording(string message)
@@ -931,7 +1051,11 @@ public class CameraActivity : AppCompatActivity
         _stoppingRecording = false;
         _nearLimitWarning = false;
         _nearLimitToastShown = false;
+        _overflowPromptVisible = false;
+        _discardRecording = false;
         _capturing = false;
+        _confirmedShardSlots.Clear();
+        ZeroPendingOverflowBytes();
         if (!string.IsNullOrEmpty(path))
         {
             var cleanupPath = path;
@@ -945,6 +1069,228 @@ public class CameraActivity : AppCompatActivity
 
         UpdateModeUi();
         Toast.MakeText(this, Localization.Current.CaptureFailed(message), ToastLength.Long)?.Show();
+    }
+
+    private List<int> GetAvailableExtraSlots()
+    {
+        var allocated = new HashSet<int>(_confirmedShardSlots) { _pendingSlotIndex };
+        var available = new List<int>();
+        for (var slot = 0; slot < _slotsPerBase; slot++)
+        {
+            if (!allocated.Contains(slot))
+            {
+                available.Add(slot);
+            }
+        }
+
+        return available;
+    }
+
+    private void AppendExtraSlots(IReadOnlyList<int> selectedSlots)
+    {
+        foreach (var slot in selectedSlots)
+        {
+            if (slot >= 0 && slot < _slotsPerBase && !_confirmedShardSlots.Contains(slot))
+            {
+                _confirmedShardSlots.Add(slot);
+            }
+        }
+    }
+
+    private bool TryPauseRecording()
+    {
+        if (_recording is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            _recording.Pause();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            global::Android.Util.Log.Warn("ShotNoTrack", "Recording pause failed: " + ex.Message);
+            return false;
+        }
+    }
+
+    private void TryResumeRecording()
+    {
+        try
+        {
+            _recording?.Resume();
+        }
+        catch (Exception ex)
+        {
+            global::Android.Util.Log.Warn("ShotNoTrack", "Recording resume failed: " + ex.Message);
+        }
+    }
+
+    private void DiscardCurrentRecording()
+    {
+        StopRecordingTimer();
+        _nearLimitWarning = false;
+        _nearLimitToastShown = false;
+        _overflowPromptVisible = false;
+        if (_recording is null)
+        {
+            ResetAfterVideoDiscarded();
+            return;
+        }
+
+        _discardRecording = true;
+        _stoppingRecording = true;
+        UpdateModeUi();
+        try
+        {
+            _recording.Stop();
+        }
+        catch (Exception ex)
+        {
+            _discardRecording = false;
+            CancelVideoRecording(ex.Message);
+        }
+    }
+
+    private void ShowOverflowSlotDialogForRecording(
+        int neededExtra,
+        int requiredSlots,
+        int allowedSlots,
+        bool paused)
+    {
+        var available = GetAvailableExtraSlots();
+        ShowOverflowSlotDialog(
+            neededExtra,
+            requiredSlots,
+            allowedSlots,
+            available,
+            selected =>
+            {
+                AppendExtraSlots(selected);
+                _pendingMaxSlots = 1 + _confirmedShardSlots.Count;
+                _maxVideoBytes = Math.Min(
+                    MaxVideoBytesCap,
+                    MediaSlotSizing.GetMaxMediaBytes(_pendingMaxSlots, _slotBodySize));
+                _nearLimitWarning = false;
+                _nearLimitToastShown = false;
+                _overflowPromptVisible = false;
+                if (paused)
+                {
+                    TryResumeRecording();
+                }
+
+                UpdateModeUi();
+                Toast.MakeText(
+                    this,
+                    Localization.Current.CameraVideoOverflowAdded(selected.Count, _pendingMaxSlots),
+                    ToastLength.Long)?.Show();
+                StartRecordingTimer();
+            },
+            () =>
+            {
+                _overflowPromptVisible = false;
+                DiscardCurrentRecording();
+            });
+    }
+
+    private void ShowOverflowSlotDialog(
+        int neededExtra,
+        int requiredSlots,
+        int allowedSlots,
+        IReadOnlyList<int> available,
+        Action<List<int>> onSelected,
+        Action onDiscard)
+    {
+        var localization = Localization.Current;
+        var layout = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        var horizontalPadding = Dp(20);
+        layout.SetPadding(horizontalPadding, Dp(8), horizontalPadding, 0);
+
+        var messageText = localization.CameraVideoOverflowMessage(
+            _pendingBaseIndex,
+            _pendingSlotIndex,
+            allowedSlots,
+            requiredSlots,
+            neededExtra);
+        if (available.Count < neededExtra)
+        {
+            messageText += "\n\n" + localization.CameraVideoOverflowNoSpace(
+                neededExtra,
+                available.Count);
+        }
+
+        var message = new TextView(this) { Text = messageText };
+        message.SetTextSize(global::Android.Util.ComplexUnitType.Sp, 14);
+        layout.AddView(message);
+
+        var slotListLayout = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        var checks = new List<(int Slot, CheckBox Box)>();
+        foreach (var slot in available)
+        {
+            var checkBox = new CheckBox(this) { Text = $"Slot {slot:00}" };
+            checks.Add((slot, checkBox));
+            slotListLayout.AddView(checkBox);
+        }
+
+        var scroll = new ScrollView(this);
+        scroll.AddView(slotListLayout);
+        var listHeight = Math.Min(Dp(300), Math.Max(Dp(72), available.Count * Dp(48)));
+        layout.AddView(
+            scroll,
+            new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, listHeight));
+
+        var builder = new global::Android.App.AlertDialog.Builder(this)
+            .SetTitle(localization.CameraVideoOverflowTitle)
+            .SetView(layout)
+            .SetCancelable(false)
+            .SetNegativeButton(localization.CameraVideoStopDiscardButton, (_, _) => onDiscard());
+        if (available.Count >= neededExtra)
+        {
+            builder.SetPositiveButton(localization.CameraVideoOverflowConfirmButton, (_, _) =>
+            {
+                var selected = new List<int>();
+                foreach (var (slot, box) in checks)
+                {
+                    if (box.Checked)
+                    {
+                        selected.Add(slot);
+                    }
+                }
+
+                selected.Sort();
+                if (selected.Count < neededExtra)
+                {
+                    Toast.MakeText(
+                        this,
+                        localization.CameraVideoOverflowSelectEnough(neededExtra),
+                        ToastLength.Long)?.Show();
+                    ShowOverflowSlotDialog(
+                        neededExtra,
+                        requiredSlots,
+                        allowedSlots,
+                        available,
+                        onSelected,
+                        onDiscard);
+                    return;
+                }
+
+                onSelected(selected);
+            });
+        }
+
+        builder.Show();
+    }
+
+    private void ZeroPendingOverflowBytes()
+    {
+        var pending = _pendingOverflowBytes;
+        _pendingOverflowBytes = null;
+        if (pending is not null)
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(pending);
+        }
     }
 
     private void StartRecordingTimer()
@@ -966,6 +1312,25 @@ public class CameraActivity : AppCompatActivity
         var elapsedSeconds = (int)(elapsedMillis / 1000);
         var timeRemainingMillis = Math.Max(0, MaxVideoDurationMillis - elapsedMillis);
         var bytesRecorded = TryGetRecordingBytes();
+        if (_overflowPickerEnabled && !_overflowPromptVisible && bytesRecorded > 0)
+        {
+            var recordedLength = (int)Math.Min(bytesRecorded, int.MaxValue);
+            var requiredSlots = MediaSlotSizing.GetRequiredSlots(recordedLength, _slotBodySize);
+            var allowedSlots = 1 + _confirmedShardSlots.Count;
+            if (requiredSlots > allowedSlots)
+            {
+                StopRecordingTimer();
+                _overflowPromptVisible = true;
+                var paused = TryPauseRecording();
+                ShowOverflowSlotDialogForRecording(
+                    requiredSlots - allowedSlots,
+                    requiredSlots,
+                    allowedSlots,
+                    paused);
+                return;
+            }
+        }
+
         var bytesRemaining = Math.Max(0, _maxVideoBytes - bytesRecorded);
         var bytesFraction = _maxVideoBytes > 0 ? (double)bytesRecorded / _maxVideoBytes : 1.0;
         var nearLimit = bytesFraction >= NearLimitBytesFraction ||
@@ -1110,7 +1475,11 @@ public class CameraActivity : AppCompatActivity
 
         _recordingInProgress = false;
         _stoppingRecording = false;
+        _overflowPromptVisible = false;
+        _discardRecording = false;
         _capturing = false;
+        _confirmedShardSlots.Clear();
+        ZeroPendingOverflowBytes();
 
         _cameraProvider?.UnbindAll();
         _cameraProvider = null;
