@@ -36,6 +36,16 @@
                            FontSize="11"
                            Opacity="0.7"
                            TextWrapping="Wrap" />
+                <CheckBox Content="{Binding L.DangerEnhancedStressLabel}"
+                          IsChecked="{Binding IsDangerEnhancedStressEnabled, Mode=TwoWay}"
+                          IsVisible="{Binding IsDangerModeEnabled}"
+                          Margin="20,0,0,0" />
+                <TextBlock Text="{Binding L.DangerEnhancedStressHint}"
+                           IsVisible="{Binding IsDangerModeEnabled}"
+                           FontSize="11"
+                           Opacity="0.7"
+                           TextWrapping="Wrap"
+                           Margin="20,0,0,0" />
 
                 <TextBlock Text="{Binding L.VaultLayoutLabel}"
                            FontWeight="SemiBold"

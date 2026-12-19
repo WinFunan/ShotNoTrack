@@ -23,6 +23,7 @@
 | 界面语言 | ✅ 简体中文 / English（跟随系统，可在“设置”中切换） |
 | 启动时进入的界面 | ✅ 可在“设置”中选择主界面或拍摄界面；下次启动生效 |
 | 危险模式 | ✅ 仅本次运行（不持久化）；拍摄结束清空敏感界面并锁定已解锁会话；尽可能高频吊销 15 分钟认证会话缓存（不影响当前打开界面）；息屏直接退出应用 |
+| Danger 增强子选项 | ✅ 可选：强烈晃动等同息屏触发应激退出；进入 Slot 页面后必须用一根手指持续按住页面底部固定使能区（不随 ScrollViewer 滚动，支持多点触控，另一指操作）；松开触发应激退出 |
 | 安全键盘与密码强度 | ✅ 可选应用内安全键盘（不唤起系统输入法）；密码框带轻量强度指示 |
 | 解密后操作子页面 | ✅ 解锁 Base 后进入独立子 Activity；主界面在跳转前重置，返回后重新锁定并刷新 Vault 状态 |
 | 解密内容查看/导出 | ✅ 照片 Slot 提供应用内预览和全屏查看；导出需二次确认；Android 10+ 通过 MediaStore 导出到 Pictures/ShotNoTrack（文本/其他导出到 Download/ShotNoTrack） |
@@ -174,6 +175,13 @@ HeaderEnvelope (512 B，全部看似随机)
   退出时尽可能高频地清空 15 分钟头密钥认证会话缓存；当前已打开的 Vault 实例继续使用内存中的
   HK，因此不影响当前正常使用，但之后的 Activity 重建/重启需要重新认证（若开启便捷自动解锁，
   仍由本地密钥自动解包，这是便捷模式自担的风险之一）。
+- **Danger 增强子选项**（默认关闭，仅在危险模式开启时显示；偏好持久化但只在危险模式生效）：
+  - 本地加速度计检测强烈晃动（约超过重力偏差 18 m/s²，1.5 秒冷却；数据不存储/不上传），
+    触发后等同息屏执行应激退出（清空认证缓存、清空界面并终止进程）；
+  - 进入 Base/Slot 子页面后，滚动内容默认禁用；页面底部有一个位于 ScrollViewer 之外、不随
+    滚动的固定使能区。必须用一根手指持续按住该区域才能操作列表/读取/写入/导出，另一根手指
+    可进行多点触控操作；按住手指松开、被系统取消或失去触点时同样立即触发应激退出。正常点击
+    “锁定并返回”会先释放已解密 Slot 内存，不会误触发退出。
 - 清单、WAL 元数据和每个 BaseHeader 都用 HK（或其 HKDF 派生子密钥）加密；没有 HK 时无法读取
   base 数量、slot 数、slot 容量、Base 公钥或事务目标。
 - 总容器大小上限为 2 GiB。界面里可设置 base 数量、每 base 的 slot 数以及 slot 容量；
@@ -436,6 +444,7 @@ installable Android Debug APKs with GitHub Actions.
 | UI languages | ✅ Simplified Chinese / English (follows system; switchable in Settings) |
 | Screen shown on launch | ✅ Configurable in Settings: main screen or camera; takes effect on next launch |
 | Danger mode | ✅ Session-only (not persisted); clears sensitive UI and locks the unlocked session after capture; revokes the 15-minute auth-session cache as frequently as possible without affecting the current open screen; exits the app on screen-off |
+| Danger enhanced sub-option | ✅ Optional: strong shaking triggers the same stress exit as screen-off; on the slot page, one finger must continuously hold a fixed bottom enable area outside the ScrollViewer (multi-touch; operate with another finger); releasing triggers stress exit |
 | Secure keyboard & password strength | ✅ Optional in-app secure keyboard (no system IME); lightweight password strength indicator |
 | Post-unlock operations screen | ✅ Unlocking opens a child Activity; the main Activity resets before navigation and reloads a locked vault state on return |
 | Decrypted viewing/export | ✅ Photo slots show an in-app preview and full-screen viewer; export requires a second confirmation; Android 10+ saves to Pictures/ShotNoTrack via MediaStore (text/other to Download/ShotNoTrack) |
@@ -611,6 +620,17 @@ HeaderEnvelope (512 B, random-looking)
   in-memory HK, so current use is unaffected, but subsequent Activity recreation/relaunch
   requires fresh authentication (if convenience auto-unlock is enabled, the local key still
   auto-opens the header, which is one of the risks the user accepted in that mode).
+- **Danger enhanced sub-option** (off by default, shown only while Danger Mode is enabled;
+  preference persists but only takes effect in Danger Mode):
+  - The local accelerometer detects strong shaking (about 18 m/s² deviation from gravity
+    with a 1.5-second cooldown; data is never stored or uploaded) and triggers the same
+    stress exit as screen-off (clear auth cache/UI and terminate the process);
+  - On the Base/slot child page the scrollable content starts disabled; a fixed enable area
+    outside the ScrollViewer sits at the bottom. One finger must hold it continuously to
+    operate the list/read/write/export while another finger can use multi-touch normally;
+    releasing, cancellation, or losing that touch also immediately triggers stress exit.
+    Using the normal "Lock & back" button disposes the decrypted slot memory first and does
+    not falsely trigger an exit.
 - The manifest, WAL metadata, and every BaseHeader are encrypted with HK (or HKDF-derived
   subkeys); without HK, the base count, slot counts, slot capacity, base public keys, and
   transaction targets are unreadable.

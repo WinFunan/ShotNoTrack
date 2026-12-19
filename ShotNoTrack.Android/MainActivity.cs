@@ -22,6 +22,8 @@ public class MainActivity : AvaloniaMainActivity
     private AndroidBrowserLauncher? _browserLauncher;
     private AndroidBaseOperationsLauncher? _baseOperationsLauncher;
     private AndroidHeaderKeyProtector? _headerKeyProtector;
+    private AndroidDangerStressTrigger? _dangerStressTrigger;
+    private AndroidShakeMonitor? _shakeMonitor;
     private ScreenOffReceiver? _screenOffReceiver;
 
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -43,6 +45,9 @@ public class MainActivity : AvaloniaMainActivity
         PlatformServices.BaseOperations = _baseOperationsLauncher;
         _headerKeyProtector = new AndroidHeaderKeyProtector(this);
         PlatformServices.HeaderKeyProtector = _headerKeyProtector;
+        _dangerStressTrigger = new AndroidDangerStressTrigger(this);
+        PlatformServices.DangerStressTrigger = _dangerStressTrigger;
+        _shakeMonitor = new AndroidShakeMonitor(this, HandleDangerShake);
         RegisterScreenOffReceiver();
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate end");
     }
@@ -142,6 +147,15 @@ public class MainActivity : AvaloniaMainActivity
             PlatformServices.HeaderKeyProtector = null;
         }
 
+        if (ReferenceEquals(PlatformServices.DangerStressTrigger, _dangerStressTrigger))
+        {
+            PlatformServices.DangerStressTrigger = null;
+        }
+
+        _shakeMonitor?.Stop();
+        _shakeMonitor?.Dispose();
+        _shakeMonitor = null;
+
         base.OnDestroy();
         global::ShotNoTrack.AppViewFactory.ReleaseMainViewModel();
     }
@@ -195,6 +209,7 @@ public class MainActivity : AvaloniaMainActivity
 
     protected override void OnPause()
     {
+        _shakeMonitor?.Stop();
         if (DangerModeState.IsEnabled)
         {
             // Highest-frequency safe revocation: the current Activity keeps its
@@ -210,7 +225,31 @@ public class MainActivity : AvaloniaMainActivity
     {
         base.OnResume();
         _headerKeyProtector?.SetActivityResumed(true);
+        if (_dangerStressTrigger is not null && PlatformServices.DangerStressTrigger is null)
+        {
+            PlatformServices.DangerStressTrigger = _dangerStressTrigger;
+        }
+
+        _shakeMonitor?.Start();
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnResume");
+    }
+
+    private void HandleDangerShake()
+    {
+        if (!DangerModeState.IsEnabled || !AppPreferences.DangerEnhancedStressEnabled)
+        {
+            return;
+        }
+
+        RunOnUiThread(() =>
+        {
+            if (IsFinishing || IsDestroyed)
+            {
+                return;
+            }
+
+            ExitForDangerMode();
+        });
     }
 
     public override void OnBackPressed()

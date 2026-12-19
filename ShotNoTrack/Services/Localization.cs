@@ -111,6 +111,22 @@ public sealed class Localization : INotifyPropertyChanged
         "开启后：拍摄完成会自动清空密码、所有输入框、选中的 Base、状态、列表与已解密内容，并锁定已解锁会话；同时会在开启、切到后台/暂停、离开页面、清空界面、拍摄/操作完成与退出时尽可能高频地吊销 15 分钟头密钥认证会话缓存（当前已打开界面仍可正常使用）；检测到息屏将直接退出应用。不会持久化保存。",
         "When enabled: after a capture, the password, all input fields, the selected base, status, lists and decrypted content are cleared and the unlocked session is locked; the 15-minute header-key auth-session cache is also revoked as frequently as possible (on enabling, background/pause, leaving the screen, clearing the UI, completing captures/operations, and exit) without disrupting the currently open screen; turning the screen off exits the app immediately. Not persisted.");
 
+    public string DangerEnhancedStressLabel => Pick(
+        "子选项：强烈晃动 + Slot 页面按住使能（多点触控）",
+        "Sub-option: strong shake + hold-to-enable on slot page (multi-touch)");
+
+    public string DangerEnhancedStressHint => Pick(
+        "仅在危险模式开启时生效。开启后：检测到强烈晃动等同息屏触发应激，立即清空并退出应用；进入 Base/Slot 操作页后，必须用一根手指持续按住页面底部固定的使能区才能操作，另一根手指可正常滚动/读取/写入；松开或失去触点同样立即触发应激退出。",
+        "Only active while Danger Mode is enabled. When on: strong shaking is treated like screen-off emergency stress and immediately clears/exits the app; after entering the Base/slot page, one finger must continuously hold the fixed enable area at the bottom before slot operations work, while another finger can scroll/read/write normally; releasing or losing that touch also immediately triggers emergency exit.");
+
+    public string DangerHoldBarIdle => Pick(
+        "按住此处以启用 Slot 页面（另一根手指操作；松开将触发应激退出）",
+        "Press and hold here to enable the slot page (operate with another finger; releasing triggers emergency exit)");
+
+    public string DangerHoldBarActive => Pick(
+        "Slot 页面已使能：请保持按住；松开将触发应激退出",
+        "Slot page enabled: keep holding; releasing triggers emergency exit");
+
     public string CreateVaultButton => Pick("创建 Vault", "Create vault");
 
     public string CapturePhotoButton => Pick("拍摄照片", "Capture photo");

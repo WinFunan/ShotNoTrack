@@ -133,6 +133,15 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [ObservableProperty]
+    private bool _isDangerEnhancedStressEnabled = AppPreferences.DangerEnhancedStressEnabled;
+
+    partial void OnIsDangerEnhancedStressEnabledChanged(bool value)
+    {
+        AppPreferences.DangerEnhancedStressEnabled = value;
+        RevokeDangerGraceSession();
+    }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsMainVisible))]
     private bool _isOobeVisible;
 

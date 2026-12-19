@@ -28,6 +28,7 @@ When you tap "Privacy policy" and confirm, the App opens this file's language ve
 
 - Camera (`CAMERA`): used only for capture that you actively initiate.
 - Biometrics (`USE_BIOMETRIC`): used only when you explicitly enable Keystore header protection unlock in Settings, to invoke system biometric/lockscreen authentication; no biometric data is collected or uploaded.
+- Accelerometer: read locally in memory only while Danger Mode and its enhanced sub-option are enabled to detect strong shaking; sensor data is never stored, shared, or uploaded.
 - Network-related permissions: may be declared by frameworks; see Section 4.
 
 The current version does not request location, contacts, SMS, microphone, or other permissions.

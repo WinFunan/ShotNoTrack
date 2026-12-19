@@ -21,6 +21,7 @@ public static class AppPreferences
     private const string FlipMtimeFileName = "mtime_flip.txt";
     private const string KeystoreHeaderFileName = "keystore_header.txt";
     private const string LocalAutoUnlockFileName = "local_auto_unlock.txt";
+    private const string DangerEnhancedStressFileName = "danger_enhanced_stress.txt";
 
     private static StartupScreenKind? _startupScreen;
     private static bool? _secureKeyboardEnabled;
@@ -28,6 +29,26 @@ public static class AppPreferences
     private static bool? _flipMtimeOnScreenOff;
     private static bool? _keystoreHeaderEnabled;
     private static bool? _localAutoUnlockEnabled;
+    private static bool? _dangerEnhancedStressEnabled;
+
+    /// <summary>
+    /// Danger Mode sub-option: treat strong shaking like screen-off emergency
+    /// stress, and require a fixed hold-to-enable area on the slot page.
+    /// </summary>
+    public static bool DangerEnhancedStressEnabled
+    {
+        get => _dangerEnhancedStressEnabled ??= TryLoadBool(DangerEnhancedStressFileName) ?? false;
+        set
+        {
+            if (_dangerEnhancedStressEnabled == value)
+            {
+                return;
+            }
+
+            _dangerEnhancedStressEnabled = value;
+            TrySaveBool(DangerEnhancedStressFileName, value);
+        }
+    }
 
     /// <summary>
     /// Opt-in convenience mode: when Keystore unlock is disabled, opening the

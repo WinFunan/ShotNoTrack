@@ -9,8 +9,9 @@
              d:DesignHeight="900"
              x:Class="ShotNoTrack.Views.BaseOperationsView"
              x:DataType="vm:BaseOperationsViewModel">
-    <Grid>
-        <ScrollViewer>
+    <Grid RowDefinitions="*,Auto">
+        <ScrollViewer Grid.Row="0"
+                      IsEnabled="{Binding IsSlotContentEnabled}">
             <StackPanel Margin="20" Spacing="10">
                 <TextBlock Text="{Binding Header}"
                            FontSize="22"
@@ -122,7 +123,9 @@
         </Border>
 
         <!-- Export confirmation -->
-        <Border IsVisible="{Binding IsExportConfirmVisible}" Background="#CC000000">
+        <Border Grid.Row="0"
+                IsVisible="{Binding IsExportConfirmVisible}"
+                Background="#CC000000">
             <Border Background="#FF1E1E1E"
                     CornerRadius="10"
                     Padding="20"
@@ -152,6 +155,27 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
+        </Border>
+
+        <!-- Danger Mode hold-to-enable dead-man switch: fixed outside the ScrollViewer -->
+        <Border Grid.Row="1"
+                x:Name="DangerHoldBar"
+                IsVisible="{Binding IsDangerHoldRequired}"
+                Background="#FF7A1A1A"
+                BorderBrush="#FFFF6B6B"
+                BorderThickness="0,2,0,0"
+                Padding="16,14"
+                MinHeight="84"
+                PointerPressed="OnDangerHoldBarPointerPressed"
+                PointerMoved="OnDangerHoldBarPointerMoved"
+                PointerReleased="OnDangerHoldBarPointerReleased"
+                PointerCaptureLost="OnDangerHoldBarPointerCaptureLost">
+            <TextBlock Text="{Binding HoldBarText}"
+                       Foreground="White"
+                       FontWeight="Bold"
+                       TextWrapping="Wrap"
+                       TextAlignment="Center"
+                       VerticalAlignment="Center" />
         </Border>
     </Grid>
 </UserControl>

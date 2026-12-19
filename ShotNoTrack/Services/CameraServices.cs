@@ -30,6 +30,12 @@ public interface IExternalBrowserLauncher
     void Open(string url);
 }
 
+public interface IDangerStressTrigger
+{
+    bool IsSupported { get; }
+    void Trigger();
+}
+
 public static class PlatformServices
 {
     public static ICameraCaptureLauncher? Camera { get; set; }
@@ -37,6 +43,7 @@ public static class PlatformServices
     public static IBaseOperationsLauncher? BaseOperations { get; set; }
     public static ISlotExporter? SlotExporter { get; set; }
     public static IVaultHeaderKeyProtector? HeaderKeyProtector { get; set; }
+    public static IDangerStressTrigger? DangerStressTrigger { get; set; }
 
     /// <summary>
     /// Registered by the active vault view model; invoked in the background

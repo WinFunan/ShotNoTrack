@@ -21,8 +21,17 @@ public partial class BaseOperationsViewModel : ViewModelBase
     private SlotMediaType _loadedSlotType;
     private int _loadedSlotIndex = -1;
     private Func<Task>? _screenOffMaintenanceHandler;
+    private bool _holdStressTriggered;
 
     public Localization L => Localization.Current;
+
+    public bool IsDangerHoldRequired { get; }
+
+    public bool IsSlotContentEnabled => !IsDangerHoldRequired || IsHoldRequirementSatisfied;
+
+    public string HoldBarText => IsHoldRequirementSatisfied
+        ? L.DangerHoldBarActive
+        : L.DangerHoldBarIdle;
 
     public ObservableCollection<string> Slots { get; } = new();
 
@@ -82,10 +91,23 @@ public partial class BaseOperationsViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isExportConfirmVisible;
 
+    [ObservableProperty]
+    private bool _isHoldRequirementSatisfied;
+
+    partial void OnIsHoldRequirementSatisfiedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsSlotContentEnabled));
+        OnPropertyChanged(nameof(HoldBarText));
+    }
+
     public BaseOperationsViewModel(BaseOperationsContext? context, Action? closeAction)
     {
         _context = context;
         _closeAction = closeAction;
+        IsDangerHoldRequired = context is not null &&
+            DangerModeState.IsEnabled &&
+            AppPreferences.DangerEnhancedStressEnabled;
+        _isHoldRequirementSatisfied = !IsDangerHoldRequired;
         Localization.Current.PropertyChanged += OnLocalizationChanged;
         _screenOffMaintenanceHandler = ApplyScreenOffMaintenanceAsync;
         PlatformServices.ScreenOffMaintenanceHandler = _screenOffMaintenanceHandler;
@@ -97,6 +119,49 @@ public partial class BaseOperationsViewModel : ViewModelBase
         }
 
         _ = InitializeAsync();
+    }
+
+    public void BeginDangerHold()
+    {
+        if (_disposed || !IsDangerHoldRequired || _holdStressTriggered)
+        {
+            return;
+        }
+
+        IsHoldRequirementSatisfied = true;
+    }
+
+    public void EndDangerHold()
+    {
+        if (_disposed || !IsDangerHoldRequired || !IsHoldRequirementSatisfied || _holdStressTriggered)
+        {
+            return;
+        }
+
+        _holdStressTriggered = true;
+        IsHoldRequirementSatisfied = false;
+        ClearLoadedSlot();
+        var trigger = PlatformServices.DangerStressTrigger;
+        if (trigger is { IsSupported: true })
+        {
+            trigger.Trigger();
+        }
+        else
+        {
+            Dispose();
+            _closeAction?.Invoke();
+        }
+    }
+
+    private bool EnsureSlotOperationsEnabled()
+    {
+        if (IsSlotContentEnabled)
+        {
+            return true;
+        }
+
+        Status = L.DangerHoldBarIdle;
+        return false;
     }
 
     private async Task InitializeAsync()
@@ -167,7 +232,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
             return;
         }
 
-        if (IsBusy)
+        if (IsBusy || !EnsureSlotOperationsEnabled())
         {
             return;
         }
@@ -262,6 +327,11 @@ public partial class BaseOperationsViewModel : ViewModelBase
     [RelayCommand]
     private void OpenImageViewer()
     {
+        if (!EnsureSlotOperationsEnabled())
+        {
+            return;
+        }
+
         if (HasPreviewImage && PreviewImage is not null)
         {
             IsImageViewerVisible = true;
@@ -283,7 +353,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
             return;
         }
 
-        if (IsBusy)
+        if (IsBusy || !EnsureSlotOperationsEnabled())
         {
             return;
         }
@@ -320,8 +390,9 @@ public partial class BaseOperationsViewModel : ViewModelBase
             return;
         }
 
-        if (IsBusy)
+        if (IsBusy || !EnsureSlotOperationsEnabled())
         {
+            IsExportConfirmVisible = false;
             return;
         }
 
@@ -387,7 +458,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
             return;
         }
 
-        if (IsBusy)
+        if (IsBusy || !EnsureSlotOperationsEnabled())
         {
             return;
         }
@@ -565,6 +636,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
         OnPropertyChanged(nameof(Header));
         OnPropertyChanged(nameof(SlotIndexLabel));
+        OnPropertyChanged(nameof(HoldBarText));
 
         if (_context is null)
         {

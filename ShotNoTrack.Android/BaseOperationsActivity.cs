@@ -20,6 +20,8 @@ public class BaseOperationsActivity : AvaloniaMainActivity
     private const string LogTag = "ShotNoTrack";
     private BaseOperationsViewModel? _viewModel;
     private AndroidSlotExporter? _slotExporter;
+    private AndroidDangerStressTrigger? _dangerStressTrigger;
+    private AndroidShakeMonitor? _shakeMonitor;
     private bool _closedRaised;
 
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -47,6 +49,15 @@ public class BaseOperationsActivity : AvaloniaMainActivity
         Title = Localization.Current.BaseOperationsTitle;
         _slotExporter = new AndroidSlotExporter(this);
         PlatformServices.SlotExporter = _slotExporter;
+        _dangerStressTrigger = new AndroidDangerStressTrigger(
+            this,
+            () =>
+            {
+                _viewModel?.Dispose();
+                _viewModel = null;
+            });
+        PlatformServices.DangerStressTrigger = _dangerStressTrigger;
+        _shakeMonitor = new AndroidShakeMonitor(this, HandleDangerShake);
         global::Android.Util.Log.Info(LogTag, "BaseOperationsActivity.OnCreate end");
     }
 
@@ -60,14 +71,41 @@ public class BaseOperationsActivity : AvaloniaMainActivity
         Finish();
     }
 
+    protected override void OnResume()
+    {
+        base.OnResume();
+        _shakeMonitor?.Start();
+    }
+
     protected override void OnPause()
     {
+        _shakeMonitor?.Stop();
         if (DangerModeState.IsEnabled)
         {
             global::ShotNoTrack.Core.VaultHeaderSession.Clear();
         }
 
         base.OnPause();
+    }
+
+    private void HandleDangerShake()
+    {
+        if (!DangerModeState.IsEnabled || !AppPreferences.DangerEnhancedStressEnabled)
+        {
+            return;
+        }
+
+        RunOnUiThread(() =>
+        {
+            if (IsFinishing || IsDestroyed)
+            {
+                return;
+            }
+
+            _viewModel?.Dispose();
+            _viewModel = null;
+            AndroidDangerStress.TriggerExit(this);
+        });
     }
 
     protected override void OnDestroy()
@@ -80,6 +118,15 @@ public class BaseOperationsActivity : AvaloniaMainActivity
         {
             PlatformServices.SlotExporter = null;
         }
+
+        if (ReferenceEquals(PlatformServices.DangerStressTrigger, _dangerStressTrigger))
+        {
+            PlatformServices.DangerStressTrigger = null;
+        }
+
+        _shakeMonitor?.Stop();
+        _shakeMonitor?.Dispose();
+        _shakeMonitor = null;
 
         if (!_closedRaised)
         {

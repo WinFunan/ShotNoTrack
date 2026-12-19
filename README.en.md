@@ -20,6 +20,7 @@ installable Android Debug APKs with GitHub Actions.
 | UI languages | ✅ Simplified Chinese / English (follows system; switchable in Settings) |
 | Screen shown on launch | ✅ Configurable in Settings: main screen or camera; takes effect on next launch |
 | Danger mode | ✅ Session-only (not persisted); clears sensitive UI and locks the unlocked session after capture; revokes the 15-minute auth-session cache as frequently as possible without affecting the current open screen; exits the app on screen-off |
+| Danger enhanced sub-option | ✅ Optional: strong shaking triggers the same stress exit as screen-off; on the slot page, one finger must continuously hold a fixed bottom enable area outside the ScrollViewer (multi-touch; operate with another finger); releasing triggers stress exit |
 | Secure keyboard & password strength | ✅ Optional in-app secure keyboard (no system IME); lightweight password strength indicator |
 | Post-unlock operations screen | ✅ Unlocking opens a child Activity; the main Activity resets before navigation and reloads a locked vault state on return |
 | Decrypted viewing/export | ✅ Photo slots show an in-app preview and full-screen viewer; export requires a second confirmation; Android 10+ saves to Pictures/ShotNoTrack via MediaStore (text/other to Download/ShotNoTrack) |
@@ -195,6 +196,17 @@ HeaderEnvelope (512 B, random-looking)
   in-memory HK, so current use is unaffected, but subsequent Activity recreation/relaunch
   requires fresh authentication (if convenience auto-unlock is enabled, the local key still
   auto-opens the header, which is one of the risks the user accepted in that mode).
+- **Danger enhanced sub-option** (off by default, shown only while Danger Mode is enabled;
+  preference persists but only takes effect in Danger Mode):
+  - The local accelerometer detects strong shaking (about 18 m/s² deviation from gravity
+    with a 1.5-second cooldown; data is never stored or uploaded) and triggers the same
+    stress exit as screen-off (clear auth cache/UI and terminate the process);
+  - On the Base/slot child page the scrollable content starts disabled; a fixed enable area
+    outside the ScrollViewer sits at the bottom. One finger must hold it continuously to
+    operate the list/read/write/export while another finger can use multi-touch normally;
+    releasing, cancellation, or losing that touch also immediately triggers stress exit.
+    Using the normal "Lock & back" button disposes the decrypted slot memory first and does
+    not falsely trigger an exit.
 - The manifest, WAL metadata, and every BaseHeader are encrypted with HK (or HKDF-derived
   subkeys); without HK, the base count, slot counts, slot capacity, base public keys, and
   transaction targets are unreadable.
