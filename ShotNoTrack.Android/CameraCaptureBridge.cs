@@ -20,6 +20,8 @@ internal static class CameraCaptureBridge
 
     public static int PendingSlotIndex { get; set; }
 
+    public static int PendingMaxSlots { get; set; }
+
     public static void Clear()
     {
         if (PendingData is not null)
@@ -31,5 +33,6 @@ internal static class CameraCaptureBridge
         PendingMode = CameraCaptureMode.Photo;
         PendingBaseIndex = 0;
         PendingSlotIndex = 0;
+        PendingMaxSlots = 0;
     }
 }

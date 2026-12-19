@@ -531,11 +531,50 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string CameraStopButton => Pick("停止", "Stop");
 
+    public string CameraStopNowButton => Pick("立即停止", "Stop now");
+
     public string CameraRecordingStatus(int seconds) => Pick(
         $"● 录制中… {seconds} 秒",
         $"● Recording… {seconds}s");
 
+    public string CameraRecordingNearLimitStatus(
+        int elapsedSeconds,
+        double remainingMiB,
+        int remainingSeconds) => Pick(
+        $"● 即将达到限制，建议停止拍摄（已录 {elapsedSeconds} 秒，容量约剩 {remainingMiB:0.0} MiB / 时间约剩 {remainingSeconds} 秒）",
+        $"● Near limit — stopping is recommended (recorded {elapsedSeconds}s, ~{remainingMiB:0.0} MiB / ~{remainingSeconds}s remaining)");
+
+    public string CameraRecordingNearLimitToast(double remainingMiB, int remainingSeconds) => Pick(
+        $"视频即将达到限制，建议尽快停止拍摄（容量约剩 {remainingMiB:0.0} MiB / 时间约剩 {remainingSeconds} 秒）。",
+        $"Video is near the limit; stop recording soon (~{remainingMiB:0.0} MiB / ~{remainingSeconds}s remaining).");
+
     public string CameraPreparingRecording => Pick("正在准备录制…", "Preparing recording…");
+
+    public string CameraVideoConfirmTitle => Pick(
+        "确认视频起始 Slot 与最大 Slot 数",
+        "Confirm video start slot & max slots");
+
+    public string CameraVideoConfirmMessage(int baseIndex, int startSlot, int availableSlots) => Pick(
+        $"即将在 Base {baseIndex:00}、起始 Slot {startSlot:00} 录制视频。\n\n" +
+        $"请二次确认起始 Slot，并输入本次视频最多占用的 Slot 数（1–{availableSlots}，包括索引 Slot）。\n\n" +
+        $"从 Slot {startSlot:00} 起连续占用的 Slot 中，已有数据可能被覆盖。",
+        $"You are about to record video in Base {baseIndex:00}, starting at Slot {startSlot:00}.\n\n" +
+        $"Confirm the starting slot and enter the maximum number of slots this video may use (1–{availableSlots}, including the index slot).\n\n" +
+        $"Existing data in the consecutive slots starting at Slot {startSlot:00} may be overwritten.");
+
+    public string CameraVideoMaxSlotsLabel => Pick(
+        "最大使用 Slot 数（含索引 Slot）",
+        "Max slots to use (including index slot)");
+
+    public string CameraVideoMaxSlotsHint(int maxSlots) => Pick(
+        $"输入 1–{maxSlots}",
+        $"Enter 1–{maxSlots}");
+
+    public string CameraVideoMaxSlotsInvalid(int minSlots, int maxSlots) => Pick(
+        $"请输入 {minSlots} 到 {maxSlots} 之间的整数。",
+        $"Enter an integer between {minSlots} and {maxSlots}.");
+
+    public string CameraVideoConfirmButton => Pick("确认并录制", "Confirm & record");
 
     public string CameraVideoFinalizeError(int error, string? message) => Pick(
         $"视频录制失败（{error}）：{message ?? "未知错误"}",
@@ -671,6 +710,10 @@ public sealed class Localization : INotifyPropertyChanged
     public string VideoCaptured(int bytes, int baseIndex, int slotIndex) => Pick(
         $"已录制 {bytes} 字节视频并写入 Base {baseIndex:00} 的 Slot {slotIndex:00}。写入后 MP4 缓冲区已清零。",
         $"Recorded {bytes} bytes of video and wrote them to base {baseIndex:00}, slot {slotIndex:00}. The MP4 buffer was zeroed after the write.");
+
+    public string MediaExceedsConfirmedSlots(int requiredSlots, int confirmedMaxSlots) => Pick(
+        $"该视频需要 {requiredSlots} 个 Slot，超过确认的最大 Slot 数 {confirmedMaxSlots}；未写入任何内容，避免覆盖未确认的 Slot。",
+        $"This video needs {requiredSlots} slot(s), exceeding the confirmed maximum of {confirmedMaxSlots}; nothing was written so unconfirmed slots are not overwritten.");
 
     public string MediaNeedsMoreSlots(int requiredSlots, int availableSlots, int startSlotIndex) => Pick(
         $"该媒体需要从 Slot {startSlotIndex:00} 起连续的 {requiredSlots} 个 Slot（1 个索引 + 分片），但只剩 {availableSlots} 个可用；请选择更靠前的起始 Slot 或更大的 Vault。",

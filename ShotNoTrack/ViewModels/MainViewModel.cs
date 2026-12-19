@@ -1158,20 +1158,29 @@ public partial class MainViewModel : ViewModelBase
             var baseIndex = result.BaseIndex;
             var slotIndex = result.SlotIndex;
             var fitsSingleSlot = mediaBytes.Length <= config.SlotBodySize;
-            if (!fitsSingleSlot)
+            var requiredSlots = MediaSlotSizing.GetRequiredSlots(
+                mediaBytes.Length,
+                config.SlotBodySize);
+            var availableSlots = config.SlotsPerBase - slotIndex;
+            if (mediaType == SlotMediaType.Video)
             {
-                var shardCountLong = ((long)mediaBytes.Length + config.SlotBodySize - 1) /
-                    config.SlotBodySize;
-                var requiredSlotsLong = 1 + shardCountLong;
-                var availableSlots = config.SlotsPerBase - slotIndex;
-                if (requiredSlotsLong > availableSlots)
+                if (result.MaxSlots < 1 || result.MaxSlots > availableSlots)
                 {
-                    Status = L.MediaNeedsMoreSlots(
-                        (int)Math.Min(requiredSlotsLong, int.MaxValue),
-                        availableSlots,
-                        slotIndex);
+                    Status = L.InvalidCaptureTarget;
                     return;
                 }
+
+                if (requiredSlots > result.MaxSlots)
+                {
+                    Status = L.MediaExceedsConfirmedSlots(requiredSlots, result.MaxSlots);
+                    return;
+                }
+            }
+
+            if (requiredSlots > availableSlots)
+            {
+                Status = L.MediaNeedsMoreSlots(requiredSlots, availableSlots, slotIndex);
+                return;
             }
 
             await _gate.WaitAsync();

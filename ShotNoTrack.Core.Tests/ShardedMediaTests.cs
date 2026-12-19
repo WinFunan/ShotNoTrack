@@ -154,6 +154,38 @@ public sealed class ShardedMediaTests : IDisposable
     }
 
     [Fact]
+    public void MediaSlotSizing_MatchesSingleAndShardedLayoutBoundaries()
+    {
+        const int slotSize = 16 * 1024;
+        Assert.Equal(1, MediaSlotSizing.GetRequiredSlots(1, slotSize));
+        Assert.Equal(1, MediaSlotSizing.GetRequiredSlots(slotSize, slotSize));
+        Assert.Equal(3, MediaSlotSizing.GetRequiredSlots(slotSize + 1, slotSize));
+        Assert.Equal(3, MediaSlotSizing.GetRequiredSlots(slotSize * 2, slotSize));
+        Assert.Equal(4, MediaSlotSizing.GetRequiredSlots(slotSize * 2 + 1, slotSize));
+
+        Assert.Equal(slotSize, MediaSlotSizing.GetMaxMediaBytes(1, slotSize));
+        Assert.Equal(slotSize, MediaSlotSizing.GetMaxMediaBytes(2, slotSize));
+        Assert.Equal(slotSize * 2L, MediaSlotSizing.GetMaxMediaBytes(3, slotSize));
+        Assert.Equal(slotSize * 9L, MediaSlotSizing.GetMaxMediaBytes(10, slotSize));
+
+        for (var maxSlots = 1; maxSlots <= 10; maxSlots++)
+        {
+            var maxBytes = (int)MediaSlotSizing.GetMaxMediaBytes(maxSlots, slotSize);
+            Assert.True(MediaSlotSizing.GetRequiredSlots(maxBytes, slotSize) <= maxSlots);
+            Assert.True(MediaSlotSizing.GetRequiredSlots(maxBytes + 1, slotSize) > maxSlots);
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => MediaSlotSizing.GetRequiredSlots(0, slotSize));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => MediaSlotSizing.GetRequiredSlots(1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => MediaSlotSizing.GetMaxMediaBytes(0, slotSize));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => MediaSlotSizing.GetMaxMediaBytes(1, 0));
+    }
+
+    [Fact]
     public void ShardedMediaFormat_MalformedPayloads_NeverThrowUnexpected()
     {
         var random = new Random(0x51A2D);

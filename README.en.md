@@ -40,7 +40,7 @@ installable Android Debug APKs with GitHub Actions.
 | Activation = regenerate keys and clear the base | ✅ |
 | Post-quantum KEM | ✅ ML-KEM-768 |
 | Camera capture | ✅ CameraX single JPEG + silent video (photo/video mode switch); base/slot selectors and tap-to-focus in the camera screen |
-| Video & slot sharding | ✅ Photos/videos larger than one slot are automatically sharded: the starting slot stores an encrypted index and the following consecutive slots store shards; the Base screen reassembles by index for reading/preview/export. Multi-slot writes are not one WAL transaction; video recording briefly uses an app-private temp file (see limitation 3) |
+| Video & slot sharding | ✅ Photos/videos larger than one slot are automatically sharded: the starting slot stores an encrypted index and the following consecutive slots store shards; the Base screen reassembles by index for reading/preview/export. Before video recording a dialog requires confirming the starting Base/slot and explicitly entering the max slots (including index); over-limit results are not written; near size/time limits the UI warns and recommends stopping. Multi-slot writes are not one WAL transaction; video recording briefly uses an app-private temp file (see limitation 3) |
 | Full metadata resistance (ctime, block-level write patterns) | ⏳ Design phase |
 
 > Note: .NET 10's built-in `MLKem` is **not supported** on Android/iOS/macOS
@@ -324,10 +324,20 @@ base/slot, and focus by tapping the preview or pressing the focus button:
    `ImageCapture.OnImageCapturedCallback` and copies JPEG bytes out of
    `PlaneProxy.Buffer`; an in-process static bridge hands the bytes and selected
    base/slot to the Avalonia activity (no temporary files on the photo path).
-2. Video: `CameraActivity` records a silent MP4 into an app-private cache temporary
-   file, then reads it into memory on a background thread, best-effort overwrites and
-   deletes the temp file, and hands the bytes over through the same in-process bridge.
-   Recording limits are 10 minutes and `min(256 MiB, slotSize × slotsPerBase)`.
+2. Video: tapping Record first opens a confirmation dialog showing the selected
+   Base/start slot. The user must reconfirm the start slot and explicitly enter the
+   maximum slots this video may use (including the index slot, 1 through the remaining
+   consecutive slots after the start slot); the dialog warns that existing data in
+   those consecutive slots may be overwritten. The recording byte limit is derived
+   from that confirmed max (a 1-slot budget allows a single-slot video; 3+ slots allow
+   the "1 index + shards" layout), capped by 10 minutes and `min(256 MiB, …)`.
+   At 85% of the byte limit or 30 seconds remaining, the camera UI warns that the
+   limit is near / recommends stopping, changes the button to "Stop now", and shows a
+   one-time toast. `CameraActivity` records a silent MP4 into an app-private cache
+   temp file, then reads it into memory on a background thread, best-effort overwrites
+   and deletes the temp file, and hands the bytes over through the same in-process
+   bridge. `MainViewModel` rechecks that the actual required slot count does not
+   exceed the user-confirmed max and writes nothing if it does.
 3. `MainViewModel` calls `Vault.SaveSlot` if the media fits in one slot; otherwise it
    calls `Vault.SaveShardedMedia`: consecutive slots after the chosen start slot store
    shards (`SlotMediaType.Shard`), and the start slot receives an encrypted index
@@ -361,8 +371,11 @@ of recent-apps thumbnails.
    background/foreground transitions are still TODO. Each shard/index slot write is
    WAL-protected, but "index + shards" is not one transaction; power loss mid-way can
    leave partial shards or overwrite an old index (the index is written last, so the
-   new media is not treated as complete before commit). CameraX and the system camera
-   stack may still leave temporary buffers/logs and need further auditing.
+   new media is not treated as complete before commit). The pre-record dialog and max
+   slot limit bound the consecutive slots a single recording may overwrite, but
+   without unlocking the base the app cannot check whether those slots already contain
+   data, so the user still confirms the range is acceptable. CameraX and the system
+   camera stack may still leave temporary buffers/logs and need further auditing.
 4. **Cover traffic is still basic.** By default, screen-off randomly rewrites the
    random padding in slot headers and the journal area, and obfuscates mtime; it does
    not write fake slot records and cannot hide real slot-body changes in before/after

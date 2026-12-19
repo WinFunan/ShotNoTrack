@@ -19,7 +19,8 @@ public sealed record CameraCaptureResult(
     byte[] Data,
     CameraCaptureMode Mode,
     int BaseIndex,
-    int SlotIndex);
+    int SlotIndex,
+    int MaxSlots);
 
 public interface ICameraCaptureLauncher
 {
