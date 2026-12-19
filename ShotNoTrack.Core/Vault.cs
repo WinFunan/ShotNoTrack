@@ -1,33 +1,53 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Buffers.Binary;
-using System.Security.Cryptography;
 using System.Text;
+using System.Security.Cryptography;
 using Org.BouncyCastle.Crypto.Parameters;
 
 namespace ShotNoTrack.Core;
 
 /// <summary>
-/// A single pre-allocated, random-filled container. Bases are logical regions
-/// inside the different offsets. A base's public key is stored in the clear so
-/// the app can write into it without knowing the password; the private key is
-/// encrypted with Argon2id(password).
+/// A single pre-allocated, random-filled container.
+///
+/// Version 4 removes the plaintext manifest and encrypts the header envelope,
+/// journal metadata and base headers. Without the header key (unwrapped via
+/// Android Keystore authentication or the external recovery key) the file looks
+/// like random bytes.
 /// </summary>
 public sealed class Vault : IDisposable
 {
     private static readonly byte[] SlotMagic = "SNTSLOT1"u8.ToArray();
+    private static readonly byte[] RecoveryKdfInfo = "ShotNoTrack/recovery-key/v4"u8.ToArray();
+    private static readonly byte[] HeaderAad = "ShotNoTrack/header/v4"u8.ToArray();
+    private static readonly byte[] RecoveryAad = "ShotNoTrack/recovery-wrap/v4"u8.ToArray();
+    private static readonly byte[] JournalKeyInfo = "ShotNoTrack/journal/v4"u8.ToArray();
+    private static readonly byte[] JournalAad = "ShotNoTrack/journal-meta/v4"u8.ToArray();
+    private static readonly byte[] BaseHeaderKeyInfo = "ShotNoTrack/base-header/v4"u8.ToArray();
+    private static readonly byte[] BaseHeaderAad = "ShotNoTrack/base-header-record/v4"u8.ToArray();
 
     private readonly FileStream _stream;
+    private readonly byte[] _headerKey;
+    private readonly byte[] _journalKey;
     private bool _disposed;
 
     public string Path { get; }
 
     public VaultConfig Config { get; private set; }
 
-    private Vault(string path, FileStream stream, VaultConfig config)
+    public string RecoveryCode { get; private set; } = string.Empty;
+
+    private Vault(string path, FileStream stream, VaultConfig config, ReadOnlySpan<byte> headerKey)
     {
         Path = path;
         _stream = stream;
         Config = config;
+        _headerKey = headerKey.ToArray();
+        _journalKey = HKDF.DeriveKey(
+            HashAlgorithmName.SHA256,
+            _headerKey,
+            VaultLayout.AesKeySize,
+            salt: null,
+            info: JournalKeyInfo);
     }
 
     public static Vault Create(
@@ -51,9 +71,9 @@ public sealed class Vault : IDisposable
             Directory.CreateDirectory(directory);
         }
 
-        // Build the new container in a temporary file in the same directory and
-        // atomically rename it into place once it is fully flushed. A power loss
-        // during creation therefore leaves either the old vault or no vault.
+        var headerKey = RandomNumberGenerator.GetBytes(VaultLayout.HeaderKeySize);
+        var recoveryKey = RandomNumberGenerator.GetBytes(VaultLayout.RecoveryKeySize);
+        var recoveryCode = VaultRecoveryKey.Format(recoveryKey);
         var tempPath = fullPath + ".tmp-" + RandomNumberGenerator.GetHexString(16);
         FileStream? stream = null;
         try
@@ -63,23 +83,29 @@ public sealed class Vault : IDisposable
             stream.SetLength(totalSize);
             FillRandom(stream, totalSize);
 
-            var manifest = vaultConfig.ToManifest();
-            stream.Position = 0;
-            stream.Write(manifest, 0, manifest.Length);
+            WriteNewEnvelope(stream, headerKey, recoveryKey, vaultConfig.ToManifest());
+            stream.Flush(true);
 
-            var vault = new Vault(tempPath, stream, vaultConfig);
-            for (var i = 0; i < vaultConfig.BaseCount; i++)
+            var tempVault = new Vault(tempPath, stream, vaultConfig, headerKey);
+            try
             {
-                var activate = activatedPassword is not null && i == activatedBaseIndex;
-                vault.InitializeBase(i, activate ? activatedPassword : null);
+                for (var i = 0; i < vaultConfig.BaseCount; i++)
+                {
+                    var activate = activatedPassword is not null && i == activatedBaseIndex;
+                    tempVault.InitializeBase(i, activate ? activatedPassword : null);
+                }
+
+                stream.Flush(true);
+            }
+            finally
+            {
+                tempVault.Dispose();
+                stream = null;
             }
 
-            stream.Flush(true);
-            stream.Dispose();
-            stream = null;
-
             File.Move(tempPath, fullPath, overwrite: true);
-            var created = Open(fullPath);
+            var created = OpenWithHeaderKey(fullPath, headerKey);
+            created.RecoveryCode = recoveryCode;
             created.ApplyMtimeObfuscationIfEnabled();
             return created;
         }
@@ -100,38 +126,142 @@ public sealed class Vault : IDisposable
 
             throw;
         }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(headerKey);
+            CryptographicOperations.ZeroMemory(recoveryKey);
+        }
     }
 
-    public static Vault Open(string path)
+    public static Vault OpenWithHeaderKey(string path, ReadOnlySpan<byte> headerKey)
     {
+        if (headerKey.Length != VaultLayout.HeaderKeySize)
+        {
+            throw new ArgumentException("Header key must be 32 bytes.", nameof(headerKey));
+        }
+
         var fullPath = System.IO.Path.GetFullPath(path);
         var stream = new FileStream(fullPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         try
         {
-            var manifest = new byte[VaultLayout.ManifestSize];
+            var envelope = new byte[VaultLayout.HeaderEnvelopeSize];
             stream.Position = 0;
-            stream.ReadExactly(manifest);
-
-            var config = VaultConfig.Parse(manifest);
-            if (stream.Length < config.TotalSize)
+            stream.ReadExactly(envelope);
+            var manifest = DecryptManifest(envelope, headerKey);
+            try
             {
-                throw new InvalidDataException(
-                    $"Vault is too small: expected at least {config.TotalSize} bytes, found {stream.Length}.");
-            }
+                var config = VaultConfig.Parse(manifest);
+                if (stream.Length < config.TotalSize)
+                {
+                    throw new InvalidDataException(
+                        $"Vault is too small: expected at least {config.TotalSize} bytes, found {stream.Length}.");
+                }
 
-            var vault = new Vault(fullPath, stream, config);
-            if (vault.RecoverJournal())
+                var vault = new Vault(fullPath, stream, config, headerKey);
+                if (vault.RecoverJournal())
+                {
+                    vault.ApplyMtimeObfuscation();
+                }
+
+                return vault;
+            }
+            finally
             {
-                vault.ApplyMtimeObfuscation();
+                CryptographicOperations.ZeroMemory(manifest);
             }
-
-            return vault;
         }
         catch
         {
             stream.Dispose();
             throw;
         }
+    }
+
+    public static Vault Open(string path, string recoveryCode)
+    {
+        if (!VaultRecoveryKey.TryParse(recoveryCode, out var recoveryKey))
+        {
+            throw new ArgumentException("Invalid recovery key format.", nameof(recoveryCode));
+        }
+
+        try
+        {
+            var fullPath = System.IO.Path.GetFullPath(path);
+            byte[] headerKey;
+            using (var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                if (stream.Length < VaultLayout.HeaderEnvelopeSize)
+                {
+                    throw new InvalidDataException("Vault header is missing or truncated.");
+                }
+
+                var envelope = new byte[VaultLayout.HeaderEnvelopeSize];
+                stream.Position = 0;
+                stream.ReadExactly(envelope);
+                headerKey = UnwrapRecoveryKey(envelope, recoveryKey);
+            }
+
+            try
+            {
+                return OpenWithHeaderKey(fullPath, headerKey);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(headerKey);
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(recoveryKey);
+        }
+    }
+
+    public static byte[]? ReadKeystoreWrap(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(
+                System.IO.Path.GetFullPath(path),
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read);
+            if (stream.Length < VaultLayout.HeaderEnvelopeSize)
+            {
+                return null;
+            }
+
+            var blob = new byte[VaultLayout.EnvelopeKeystoreWrapSize];
+            stream.Position = VaultLayout.EnvelopeKeystoreWrapOffset;
+            stream.ReadExactly(blob);
+            return blob;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public byte[] GetHeaderKeyCopy() => _headerKey.ToArray();
+
+    public void SetKeystoreWrap(ReadOnlySpan<byte> wrappedHeaderKey)
+    {
+        ThrowIfDisposed();
+        if (wrappedHeaderKey.Length != VaultLayout.EnvelopeKeystoreWrapSize)
+        {
+            throw new ArgumentException("Invalid Keystore wrap length.", nameof(wrappedHeaderKey));
+        }
+
+        WriteAt(wrappedHeaderKey, VaultLayout.EnvelopeKeystoreWrapOffset);
+        _stream.Flush(true);
+    }
+
+    public void ClearKeystoreWrap()
+    {
+        ThrowIfDisposed();
+        var random = new byte[VaultLayout.EnvelopeKeystoreWrapSize];
+        RandomNumberGenerator.Fill(random);
+        WriteAt(random, VaultLayout.EnvelopeKeystoreWrapOffset);
+        _stream.Flush(true);
     }
 
     /// <summary>
@@ -145,28 +275,33 @@ public sealed class Vault : IDisposable
         ValidateBaseIndex(baseIndex);
         ArgumentException.ThrowIfNullOrEmpty(password);
 
-        // Build the new header first, then commit it through the journal. The old
-        // base remains untouched until the journal commit marker is durable; once
-        // committed, recovery finishes writing the new header and wiping slots.
-        var newHeader = CreateBaseHeader(password);
+        var plaintextHeader = CreateBaseHeader(password);
         try
         {
-            CommitJournalTransaction(
-                JournalTransactionType.BaseActivation,
-                baseIndex,
-                slotIndex: -1,
-                newHeader);
+            var encryptedRecord = EncryptBaseHeaderRecord(baseIndex, plaintextHeader);
+            try
+            {
+                CommitJournalTransaction(
+                    JournalTransactionType.BaseActivation,
+                    baseIndex,
+                    slotIndex: -1,
+                    encryptedRecord);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(encryptedRecord);
+            }
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(newHeader);
+            CryptographicOperations.ZeroMemory(plaintextHeader);
         }
     }
 
     /// <summary>
-    /// Writes a payload to a slot using only the base public key. No password
-    /// is required. If the base was never activated, the payload is now
-    /// permanently unrecoverable, and the app cannot tell.
+    /// Writes a payload to a slot using only the base public key. No password is
+    /// required. If the base was never activated, the payload is permanently
+    /// unrecoverable, and the app cannot tell.
     /// </summary>
     public void SaveSlot(int baseIndex, int slotIndex, byte[] plaintext, SlotMediaType type)
     {
@@ -300,12 +435,179 @@ public sealed class Vault : IDisposable
     internal void ReadSlotBody(int baseIndex, int slotIndex, Span<byte> buffer)
         => ReadExactly(buffer, Config.SlotOffset(baseIndex, slotIndex) + VaultLayout.SlotHeaderSize);
 
+    private static void WriteNewEnvelope(
+        FileStream stream,
+        ReadOnlySpan<byte> headerKey,
+        ReadOnlySpan<byte> recoveryKey,
+        ReadOnlySpan<byte> manifest)
+    {
+        var envelope = new byte[VaultLayout.HeaderEnvelopeSize];
+        RandomNumberGenerator.Fill(envelope);
+
+        var salt = RandomNumberGenerator.GetBytes(VaultLayout.RecoverySaltSize);
+        salt.CopyTo(envelope.AsSpan(VaultLayout.EnvelopeRecoverySaltOffset));
+        var recoveryKek = DeriveRecoveryKek(recoveryKey, salt);
+        try
+        {
+            var nonce = RandomNumberGenerator.GetBytes(VaultLayout.AesNonceSize);
+            nonce.CopyTo(envelope.AsSpan(VaultLayout.EnvelopeRecoveryNonceOffset));
+            var ciphertext = new byte[VaultLayout.HeaderKeySize];
+            var tag = new byte[VaultLayout.AesTagSize];
+            VaultCrypto.Encrypt(recoveryKek, nonce, headerKey, ciphertext, tag, RecoveryAad);
+            ciphertext.CopyTo(envelope.AsSpan(VaultLayout.EnvelopeRecoveryCiphertextOffset));
+            tag.CopyTo(envelope.AsSpan(VaultLayout.EnvelopeRecoveryTagOffset));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(recoveryKek);
+        }
+
+        var headerNonce = RandomNumberGenerator.GetBytes(VaultLayout.AesNonceSize);
+        headerNonce.CopyTo(envelope.AsSpan(VaultLayout.EnvelopeHeaderNonceOffset));
+        var headerCiphertext = new byte[VaultLayout.ManifestSize];
+        var headerTag = new byte[VaultLayout.AesTagSize];
+        VaultCrypto.Encrypt(
+            headerKey.ToArray(),
+            headerNonce,
+            manifest,
+            headerCiphertext,
+            headerTag,
+            HeaderAad);
+        headerCiphertext.CopyTo(envelope.AsSpan(VaultLayout.EnvelopeHeaderCiphertextOffset));
+        headerTag.CopyTo(envelope.AsSpan(VaultLayout.EnvelopeHeaderTagOffset));
+
+        stream.Position = 0;
+        stream.Write(envelope);
+    }
+
+    private static byte[] UnwrapRecoveryKey(ReadOnlySpan<byte> envelope, ReadOnlySpan<byte> recoveryKey)
+    {
+        var salt = envelope
+            .Slice(VaultLayout.EnvelopeRecoverySaltOffset, VaultLayout.RecoverySaltSize)
+            .ToArray();
+        var nonce = envelope.Slice(
+            VaultLayout.EnvelopeRecoveryNonceOffset,
+            VaultLayout.AesNonceSize);
+        var ciphertext = envelope.Slice(
+            VaultLayout.EnvelopeRecoveryCiphertextOffset,
+            VaultLayout.HeaderKeySize);
+        var tag = envelope.Slice(VaultLayout.EnvelopeRecoveryTagOffset, VaultLayout.AesTagSize);
+        var kek = DeriveRecoveryKek(recoveryKey, salt);
+        try
+        {
+            return VaultCrypto.Decrypt(kek, nonce, ciphertext, tag, RecoveryAad);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(kek);
+        }
+    }
+
+    private static byte[] DeriveRecoveryKek(ReadOnlySpan<byte> recoveryKey, ReadOnlySpan<byte> salt)
+    {
+        return HKDF.DeriveKey(
+            HashAlgorithmName.SHA256,
+            recoveryKey.ToArray(),
+            VaultLayout.AesKeySize,
+            salt.ToArray(),
+            RecoveryKdfInfo);
+    }
+
+    private static byte[] DecryptManifest(ReadOnlySpan<byte> envelope, ReadOnlySpan<byte> headerKey)
+    {
+        var nonce = envelope.Slice(VaultLayout.EnvelopeHeaderNonceOffset, VaultLayout.AesNonceSize);
+        var ciphertext = envelope.Slice(
+            VaultLayout.EnvelopeHeaderCiphertextOffset,
+            VaultLayout.ManifestSize);
+        var tag = envelope.Slice(VaultLayout.EnvelopeHeaderTagOffset, VaultLayout.AesTagSize);
+        var key = headerKey.ToArray();
+        try
+        {
+            return VaultCrypto.Decrypt(key, nonce, ciphertext, tag, HeaderAad);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    private void WriteManifestEnvelope(VaultConfig config)
+    {
+        var manifest = config.ToManifest();
+        try
+        {
+            var nonce = RandomNumberGenerator.GetBytes(VaultLayout.AesNonceSize);
+            var ciphertext = new byte[VaultLayout.ManifestSize];
+            var tag = new byte[VaultLayout.AesTagSize];
+            VaultCrypto.Encrypt(_headerKey, nonce, manifest, ciphertext, tag, HeaderAad);
+            var record = new byte[VaultLayout.AesNonceSize + VaultLayout.ManifestSize + VaultLayout.AesTagSize];
+            nonce.CopyTo(record.AsSpan(0));
+            ciphertext.CopyTo(record.AsSpan(VaultLayout.AesNonceSize));
+            tag.CopyTo(record.AsSpan(VaultLayout.AesNonceSize + VaultLayout.ManifestSize));
+            WriteAt(record, VaultLayout.EnvelopeHeaderNonceOffset);
+            _stream.Flush(true);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(manifest);
+        }
+    }
+
+    private byte[] DeriveBaseHeaderKey(int baseIndex)
+    {
+        var info = new byte[BaseHeaderKeyInfo.Length + sizeof(int)];
+        BaseHeaderKeyInfo.CopyTo(info, 0);
+        BinaryPrimitives.WriteInt32LittleEndian(info.AsSpan(BaseHeaderKeyInfo.Length), baseIndex);
+        return HKDF.DeriveKey(
+            HashAlgorithmName.SHA256,
+            _headerKey,
+            VaultLayout.AesKeySize,
+            salt: null,
+            info: info);
+    }
+
+    private byte[] EncryptBaseHeaderRecord(int baseIndex, ReadOnlySpan<byte> plaintextHeader)
+    {
+        if (plaintextHeader.Length != VaultLayout.BaseHeaderSize)
+        {
+            throw new ArgumentException("Invalid base header length.", nameof(plaintextHeader));
+        }
+
+        var key = DeriveBaseHeaderKey(baseIndex);
+        try
+        {
+            var record = new byte[VaultLayout.BaseHeaderRecordSize];
+            var nonce = record.AsSpan(0, VaultLayout.AesNonceSize);
+            RandomNumberGenerator.Fill(nonce);
+            VaultCrypto.Encrypt(
+                key,
+                nonce,
+                plaintextHeader,
+                record.AsSpan(VaultLayout.AesNonceSize, VaultLayout.BaseHeaderSize),
+                record.AsSpan(VaultLayout.AesNonceSize + VaultLayout.BaseHeaderSize, VaultLayout.AesTagSize),
+                BaseHeaderAad);
+            return record;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
     private void InitializeBase(int baseIndex, string? password)
     {
         var headerBytes = CreateBaseHeader(password);
         try
         {
-            WriteAt(headerBytes, Config.BaseOffset(baseIndex));
+            var record = EncryptBaseHeaderRecord(baseIndex, headerBytes);
+            try
+            {
+                WriteAt(record, Config.BaseOffset(baseIndex));
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(record);
+            }
         }
         finally
         {
@@ -377,9 +679,33 @@ public sealed class Vault : IDisposable
 
     private BaseHeader ReadBaseHeader(int baseIndex)
     {
-        var buffer = new byte[VaultLayout.BaseHeaderSize];
-        ReadExactly(buffer, Config.BaseOffset(baseIndex));
+        var record = new byte[VaultLayout.BaseHeaderRecordSize];
+        ReadExactly(record, Config.BaseOffset(baseIndex));
+        var key = DeriveBaseHeaderKey(baseIndex);
+        byte[]? plaintext = null;
+        try
+        {
+            plaintext = VaultCrypto.Decrypt(
+                key,
+                record.AsSpan(0, VaultLayout.AesNonceSize),
+                record.AsSpan(VaultLayout.AesNonceSize, VaultLayout.BaseHeaderSize),
+                record.AsSpan(VaultLayout.AesNonceSize + VaultLayout.BaseHeaderSize, VaultLayout.AesTagSize),
+                BaseHeaderAad);
+            return ParseBaseHeader(plaintext);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+            CryptographicOperations.ZeroMemory(record);
+            if (plaintext is not null)
+            {
+                CryptographicOperations.ZeroMemory(plaintext);
+            }
+        }
+    }
 
+    private BaseHeader ParseBaseHeader(byte[] buffer)
+    {
         var publicKeyLength = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_PublicKeyLength));
         var privateKeyLength = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_PrivateLength));
         if (publicKeyLength <= 0 || publicKeyLength > VaultLayout.MaxPublicKeySize)
@@ -407,7 +733,6 @@ public sealed class Vault : IDisposable
             argonIterations is < 1 or > 10 ||
             argonParallelism is < 1 or > 16)
         {
-            // Do not let a tampered header turn unlock into a memory/CPU DoS.
             throw new InvalidDataException("Unsupported Argon2 parameters.");
         }
 
@@ -479,164 +804,304 @@ public sealed class Vault : IDisposable
             throw new ArgumentOutOfRangeException(nameof(payload));
         }
 
-        // Recover any previous committed transaction before touching the journal.
         RecoverJournal();
 
-        var header = new byte[VaultLayout.JournalHeaderSize];
+        var metadata = new byte[VaultLayout.JournalMetadataSize];
+        byte[]? encryptedHeader = null;
         try
         {
-            // 1. Invalidate the journal header first, then persist the payload.
-            RandomNumberGenerator.Fill(header);
-            WriteAt(header, VaultLayout.JournalOffset);
+            // 1. Invalidate the journal header and persist the payload.
+            var randomHeader = new byte[VaultLayout.JournalHeaderSize];
+            RandomNumberGenerator.Fill(randomHeader);
+            WriteAt(randomHeader, VaultLayout.JournalOffset);
             _stream.Flush(true);
 
             WriteAt(payload, VaultLayout.JournalOffset + VaultLayout.JournalHeaderSize);
             _stream.Flush(true);
 
-            // 2. Write the descriptive header (without the commit magic).
-            header.AsSpan().Clear();
+            // 2. Build + encrypt metadata; the AEAD tag is the commit marker.
+            RandomNumberGenerator.Fill(metadata);
             BinaryPrimitives.WriteUInt32LittleEndian(
-                header.AsSpan(VaultLayout.JournalVersionOffset),
+                metadata.AsSpan(VaultLayout.JournalMetaVersionOffset),
                 VaultLayout.JournalVersion);
             BinaryPrimitives.WriteUInt32LittleEndian(
-                header.AsSpan(VaultLayout.JournalTypeOffset),
+                metadata.AsSpan(VaultLayout.JournalMetaTypeOffset),
                 (uint)type);
             BinaryPrimitives.WriteInt32LittleEndian(
-                header.AsSpan(VaultLayout.JournalBaseIndexOffset),
+                metadata.AsSpan(VaultLayout.JournalMetaBaseIndexOffset),
                 baseIndex);
             BinaryPrimitives.WriteInt32LittleEndian(
-                header.AsSpan(VaultLayout.JournalSlotIndexOffset),
+                metadata.AsSpan(VaultLayout.JournalMetaSlotIndexOffset),
                 slotIndex);
             BinaryPrimitives.WriteInt32LittleEndian(
-                header.AsSpan(VaultLayout.JournalPayloadLengthOffset),
+                metadata.AsSpan(VaultLayout.JournalMetaPayloadLengthOffset),
                 payload.Length);
+            SHA256.HashData(payload).CopyTo(
+                metadata.AsSpan(VaultLayout.JournalMetaPayloadHashOffset, VaultLayout.JournalHashSize));
 
-            var hash = ComputeJournalHash(
-                header.AsSpan(VaultLayout.JournalFieldsOffset, VaultLayout.JournalFieldsSize),
-                payload);
-            hash.CopyTo(header.AsSpan(VaultLayout.JournalHashOffset));
-            WriteAt(header, VaultLayout.JournalOffset);
-            _stream.Flush(true);
-
+            encryptedHeader = EncryptJournalHeader(metadata);
             FaultHook?.Invoke("BeforeJournalCommit");
-
-            // 3. Commit point: write the magic last.
-            WriteAt(VaultLayout.JournalMagic, VaultLayout.JournalOffset);
+            WriteAt(encryptedHeader, VaultLayout.JournalOffset);
             _stream.Flush(true);
 
             FaultHook?.Invoke("AfterJournalCommit");
 
-            // 4. Apply the transaction, then clear the journal header.
             ApplyJournalPayload(type, baseIndex, slotIndex, payload);
             ClearJournal();
             ApplyMtimeObfuscationIfEnabled();
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(header);
+            CryptographicOperations.ZeroMemory(metadata);
+            if (encryptedHeader is not null)
+            {
+                CryptographicOperations.ZeroMemory(encryptedHeader);
+            }
         }
+    }
+
+    private byte[] EncryptJournalHeader(ReadOnlySpan<byte> metadata)
+    {
+        var header = new byte[VaultLayout.JournalHeaderSize];
+        RandomNumberGenerator.Fill(header);
+        var nonce = header.AsSpan(VaultLayout.JournalNonceOffset, VaultLayout.AesNonceSize);
+        RandomNumberGenerator.Fill(nonce);
+        VaultCrypto.Encrypt(
+            _journalKey,
+            nonce,
+            metadata,
+            header.AsSpan(VaultLayout.JournalCiphertextOffset, VaultLayout.JournalMetadataSize),
+            header.AsSpan(VaultLayout.JournalTagOffset, VaultLayout.AesTagSize),
+            JournalAad);
+        return header;
     }
 
     private bool RecoverJournal()
     {
         var header = new byte[VaultLayout.JournalHeaderSize];
         ReadExactly(header, VaultLayout.JournalOffset);
-        if (!header.AsSpan(0, VaultLayout.JournalMagicLength).SequenceEqual(VaultLayout.JournalMagic))
-        {
-            return false;
-        }
-
-        var version = BinaryPrimitives.ReadUInt32LittleEndian(
-            header.AsSpan(VaultLayout.JournalVersionOffset));
-        var typeRaw = BinaryPrimitives.ReadUInt32LittleEndian(
-            header.AsSpan(VaultLayout.JournalTypeOffset));
-        var baseIndex = BinaryPrimitives.ReadInt32LittleEndian(
-            header.AsSpan(VaultLayout.JournalBaseIndexOffset));
-        var slotIndex = BinaryPrimitives.ReadInt32LittleEndian(
-            header.AsSpan(VaultLayout.JournalSlotIndexOffset));
-        var payloadLength = BinaryPrimitives.ReadInt32LittleEndian(
-            header.AsSpan(VaultLayout.JournalPayloadLengthOffset));
-
-        if (version != VaultLayout.JournalVersion ||
-            payloadLength <= 0 ||
-            payloadLength > Config.JournalPayloadSize ||
-            !Enum.IsDefined(typeof(JournalTransactionType), typeRaw))
-        {
-            ClearJournal();
-            return true;
-        }
-
-        var type = (JournalTransactionType)typeRaw;
-        var expectedLength = type switch
-        {
-            JournalTransactionType.SlotWrite => Config.SlotRecordSize,
-            JournalTransactionType.BaseActivation => VaultLayout.BaseHeaderSize,
-            JournalTransactionType.ManifestFlags => sizeof(uint),
-            _ => -1,
-        };
-        if (payloadLength != expectedLength)
-        {
-            ClearJournal();
-            return true;
-        }
-
-        var payload = new byte[payloadLength];
+        byte[]? metadata = null;
         try
         {
-            ReadExactly(payload, VaultLayout.JournalOffset + VaultLayout.JournalHeaderSize);
-            var expectedHash = ComputeJournalHash(
-                header.AsSpan(VaultLayout.JournalFieldsOffset, VaultLayout.JournalFieldsSize),
-                payload);
-            if (!CryptographicOperations.FixedTimeEquals(
-                    expectedHash,
-                    header.AsSpan(VaultLayout.JournalHashOffset, VaultLayout.JournalHashSize)))
+            try
             {
-                // Torn or forged journal header: the transaction was never committed.
+                metadata = VaultCrypto.Decrypt(
+                    _journalKey,
+                    header.AsSpan(VaultLayout.JournalNonceOffset, VaultLayout.AesNonceSize),
+                    header.AsSpan(VaultLayout.JournalCiphertextOffset, VaultLayout.JournalMetadataSize),
+                    header.AsSpan(VaultLayout.JournalTagOffset, VaultLayout.AesTagSize),
+                    JournalAad);
+            }
+            catch (CryptographicException)
+            {
+                return false;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+
+            var version = BinaryPrimitives.ReadUInt32LittleEndian(
+                metadata.AsSpan(VaultLayout.JournalMetaVersionOffset));
+            var typeRaw = BinaryPrimitives.ReadUInt32LittleEndian(
+                metadata.AsSpan(VaultLayout.JournalMetaTypeOffset));
+            var baseIndex = BinaryPrimitives.ReadInt32LittleEndian(
+                metadata.AsSpan(VaultLayout.JournalMetaBaseIndexOffset));
+            var slotIndex = BinaryPrimitives.ReadInt32LittleEndian(
+                metadata.AsSpan(VaultLayout.JournalMetaSlotIndexOffset));
+            var payloadLength = BinaryPrimitives.ReadInt32LittleEndian(
+                metadata.AsSpan(VaultLayout.JournalMetaPayloadLengthOffset));
+
+            if (version != VaultLayout.JournalVersion ||
+                payloadLength <= 0 ||
+                payloadLength > Config.JournalPayloadSize ||
+                !Enum.IsDefined(typeof(JournalTransactionType), typeRaw))
+            {
                 ClearJournal();
                 return true;
             }
 
-            if (type == JournalTransactionType.SlotWrite)
+            var type = (JournalTransactionType)typeRaw;
+            var expectedLength = type switch
             {
-                ValidateBaseIndex(baseIndex);
-                ValidateSlotIndex(slotIndex);
-            }
-            else if (type == JournalTransactionType.BaseActivation)
+                JournalTransactionType.SlotWrite => Config.SlotRecordSize,
+                JournalTransactionType.BaseActivation => VaultLayout.BaseHeaderRecordSize,
+                JournalTransactionType.ManifestFlags => sizeof(uint),
+                _ => -1,
+            };
+            if (payloadLength != expectedLength)
             {
-                ValidateBaseIndex(baseIndex);
+                ClearJournal();
+                return true;
             }
 
-            ApplyJournalPayload(type, baseIndex, slotIndex, payload);
-            ClearJournal();
-            return true;
+            var payload = new byte[payloadLength];
+            try
+            {
+                ReadExactly(payload, VaultLayout.JournalOffset + VaultLayout.JournalHeaderSize);
+                var expectedHash = SHA256.HashData(payload);
+                if (!CryptographicOperations.FixedTimeEquals(
+                        expectedHash,
+                        metadata.AsSpan(VaultLayout.JournalMetaPayloadHashOffset, VaultLayout.JournalHashSize)))
+                {
+                    ClearJournal();
+                    return true;
+                }
+
+                if (type == JournalTransactionType.SlotWrite)
+                {
+                    if (baseIndex < 0 || baseIndex >= Config.BaseCount ||
+                        slotIndex < 0 || slotIndex >= Config.SlotsPerBase)
+                    {
+                        ClearJournal();
+                        return true;
+                    }
+                }
+                else if (type == JournalTransactionType.BaseActivation)
+                {
+                    if (baseIndex < 0 || baseIndex >= Config.BaseCount)
+                    {
+                        ClearJournal();
+                        return true;
+                    }
+                }
+                else
+                {
+                    var newFlags = (VaultFlags)BinaryPrimitives.ReadUInt32LittleEndian(payload);
+                    if ((newFlags & ~VaultFlags.AutoMtimeObfuscation) != 0)
+                    {
+                        ClearJournal();
+                        return true;
+                    }
+                }
+
+                ApplyJournalPayload(type, baseIndex, slotIndex, payload);
+                ClearJournal();
+                return true;
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(payload);
+            }
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(payload);
+            CryptographicOperations.ZeroMemory(header);
+            if (metadata is not null)
+            {
+                CryptographicOperations.ZeroMemory(metadata);
+            }
         }
     }
 
-    /// <summary>
-    /// Randomizes only bytes that are ignored by parsers (slot header padding,
-    /// base header tail padding, and journal random area), then flushes and
-    /// optionally obfuscates the file mtime. Real encrypted slot content is not
-    /// modified, so this is safe to run without any base key/password.
-    /// </summary>
+    private void ApplyJournalPayload(
+        JournalTransactionType type,
+        int baseIndex,
+        int slotIndex,
+        ReadOnlySpan<byte> payload)
+    {
+        switch (type)
+        {
+            case JournalTransactionType.SlotWrite:
+            {
+                ValidateBaseIndex(baseIndex);
+                ValidateSlotIndex(slotIndex);
+                if (payload.Length != Config.SlotRecordSize)
+                {
+                    throw new InvalidDataException("Unexpected slot transaction payload size.");
+                }
+
+                var offset = Config.SlotOffset(baseIndex, slotIndex);
+                WriteAt(payload[VaultLayout.SlotHeaderSize..], offset + VaultLayout.SlotHeaderSize);
+                FaultHook?.Invoke("BetweenSlotWrites");
+                WriteAt(payload[..VaultLayout.SlotHeaderSize], offset);
+                _stream.Flush(true);
+                break;
+            }
+
+            case JournalTransactionType.BaseActivation:
+            {
+                ValidateBaseIndex(baseIndex);
+                if (payload.Length != VaultLayout.BaseHeaderRecordSize)
+                {
+                    throw new InvalidDataException("Unexpected base activation payload size.");
+                }
+
+                WriteAt(payload, Config.BaseOffset(baseIndex));
+                _stream.Flush(true);
+                FaultHook?.Invoke("BeforeBaseWipe");
+                WipeBaseSlots(baseIndex);
+                break;
+            }
+
+            case JournalTransactionType.ManifestFlags:
+            {
+                if (payload.Length != sizeof(uint))
+                {
+                    throw new InvalidDataException("Unexpected manifest flags payload size.");
+                }
+
+                var newFlags = (VaultFlags)BinaryPrimitives.ReadUInt32LittleEndian(payload);
+                if ((newFlags & ~VaultFlags.AutoMtimeObfuscation) != 0)
+                {
+                    throw new InvalidDataException("Unknown vault flags in journal.");
+                }
+
+                var newConfig = Config with { Flags = newFlags };
+                WriteManifestEnvelope(newConfig);
+                Config = newConfig;
+                break;
+            }
+
+            default:
+                throw new InvalidDataException("Unknown journal transaction type.");
+        }
+    }
+
+    private void WipeBaseSlots(int baseIndex)
+    {
+        var random = new byte[Config.SlotRecordSize];
+        for (var slot = 0; slot < Config.SlotsPerBase; slot++)
+        {
+            RandomNumberGenerator.Fill(random);
+            WriteAt(random, Config.SlotOffset(baseIndex, slot));
+        }
+
+        _stream.Flush(true);
+    }
+
+    private void ClearJournal()
+    {
+        var randomHeader = new byte[VaultLayout.JournalHeaderSize];
+        RandomNumberGenerator.Fill(randomHeader);
+        WriteAt(randomHeader, VaultLayout.JournalOffset);
+        _stream.Flush(true);
+
+        var payloadSize = Config.JournalPayloadSize;
+        if (payloadSize <= 0)
+        {
+            return;
+        }
+
+        const int maxChunkSize = 1 << 20;
+        var buffer = new byte[Math.Min(payloadSize, maxChunkSize)];
+        var payloadOffset = VaultLayout.JournalOffset + VaultLayout.JournalHeaderSize;
+        var written = 0;
+        while (written < payloadSize)
+        {
+            var count = Math.Min(buffer.Length, payloadSize - written);
+            RandomNumberGenerator.Fill(buffer.AsSpan(0, count));
+            WriteAt(buffer.AsSpan(0, count), payloadOffset + written);
+            written += count;
+        }
+
+        _stream.Flush(true);
+    }
+
     public void ApplyCoverTraffic()
     {
         ThrowIfDisposed();
 
-        // Base header tail after B_SlotSize (6204..8192) is unused random padding.
-        var basePaddingOffset = VaultLayout.B_SlotSize + sizeof(int);
-        var basePaddingLength = VaultLayout.BaseHeaderSize - basePaddingOffset;
-        var basePadding = new byte[basePaddingLength];
-        for (var baseIndex = 0; baseIndex < Config.BaseCount; baseIndex++)
-        {
-            RandomNumberGenerator.Fill(basePadding);
-            WriteAt(basePadding, Config.BaseOffset(baseIndex) + basePaddingOffset);
-        }
-
-        // Slot header random padding after body tag (1176..1280) is ignored on read.
         var slotPaddingOffset = VaultLayout.S_BodyTag + VaultLayout.AesTagSize;
         var slotPaddingLength = VaultLayout.SlotHeaderSize - slotPaddingOffset;
         var slotPadding = new byte[slotPaddingLength];
@@ -652,7 +1117,6 @@ public sealed class Vault : IDisposable
             }
         }
 
-        // Overwrite the idle journal header plus a small random chunk of its payload area.
         var journalChunkLength = VaultLayout.JournalHeaderSize + Math.Min(Config.JournalPayloadSize, 4096);
         var journalChunk = new byte[journalChunkLength];
         RandomNumberGenerator.Fill(journalChunk);
@@ -663,9 +1127,8 @@ public sealed class Vault : IDisposable
     }
 
     /// <summary>
-    /// Flips bit 0 (AutoMtimeObfuscation) in the manifest flags via the journal,
-    /// updates the in-memory config, and randomizes the file mtime. Used for
-    /// screen-off mtime masking; the commit is crash-safe like slot writes.
+    /// Flips bit 0 (AutoMtimeObfuscation) in the encrypted manifest flags via
+    /// the journal, re-encrypts the header, and randomizes mtime.
     /// </summary>
     public void FlipMtimeObfuscationFlag()
     {
@@ -701,124 +1164,6 @@ public sealed class Vault : IDisposable
         {
             // mtime obfuscation is best-effort; storage providers may reject handle-based timestamps.
         }
-    }
-
-    private void ApplyJournalPayload(
-        JournalTransactionType type,
-        int baseIndex,
-        int slotIndex,
-        ReadOnlySpan<byte> payload)
-    {
-        switch (type)
-        {
-            case JournalTransactionType.SlotWrite:
-            {
-                ValidateBaseIndex(baseIndex);
-                ValidateSlotIndex(slotIndex);
-                if (payload.Length != Config.SlotRecordSize)
-                {
-                    throw new InvalidDataException("Unexpected slot transaction payload size.");
-                }
-
-                var offset = Config.SlotOffset(baseIndex, slotIndex);
-                // Body first, then header; the committed journal makes this idempotent.
-                WriteAt(payload[VaultLayout.SlotHeaderSize..], offset + VaultLayout.SlotHeaderSize);
-                FaultHook?.Invoke("BetweenSlotWrites");
-                WriteAt(payload[..VaultLayout.SlotHeaderSize], offset);
-                _stream.Flush(true);
-                break;
-            }
-
-            case JournalTransactionType.BaseActivation:
-            {
-                ValidateBaseIndex(baseIndex);
-                if (payload.Length != VaultLayout.BaseHeaderSize)
-                {
-                    throw new InvalidDataException("Unexpected base activation payload size.");
-                }
-
-                WriteAt(payload, Config.BaseOffset(baseIndex));
-                _stream.Flush(true);
-                FaultHook?.Invoke("BeforeBaseWipe");
-                WipeBaseSlots(baseIndex);
-                break;
-            }
-
-            case JournalTransactionType.ManifestFlags:
-            {
-                if (payload.Length != sizeof(uint))
-                {
-                    throw new InvalidDataException("Unexpected manifest flags payload size.");
-                }
-
-                var newFlags = (VaultFlags)BinaryPrimitives.ReadUInt32LittleEndian(payload);
-                if ((newFlags & ~VaultFlags.AutoMtimeObfuscation) != 0)
-                {
-                    throw new InvalidDataException("Unknown vault flags in journal.");
-                }
-
-                WriteAt(payload, VaultLayout.ManifestFlagsOffset);
-                _stream.Flush(true);
-                Config = Config with { Flags = newFlags };
-                break;
-            }
-
-            default:
-                throw new InvalidDataException("Unknown journal transaction type.");
-        }
-    }
-
-    private void WipeBaseSlots(int baseIndex)
-    {
-        var random = new byte[Config.SlotRecordSize];
-        for (var slot = 0; slot < Config.SlotsPerBase; slot++)
-        {
-            RandomNumberGenerator.Fill(random);
-            WriteAt(random, Config.SlotOffset(baseIndex, slot));
-        }
-
-        _stream.Flush(true);
-    }
-
-    private void ClearJournal()
-    {
-        // Clear the commit marker first, flush, then scrub the entire payload area
-        // too. Leaving the last committed slot record in the journal would let an
-        // observer compare it with the target slot and learn which slot was written.
-        var randomHeader = new byte[VaultLayout.JournalHeaderSize];
-        RandomNumberGenerator.Fill(randomHeader);
-        WriteAt(randomHeader, VaultLayout.JournalOffset);
-        _stream.Flush(true);
-
-        var payloadSize = Config.JournalPayloadSize;
-        if (payloadSize <= 0)
-        {
-            return;
-        }
-
-        const int maxChunkSize = 1 << 20;
-        var buffer = new byte[Math.Min(payloadSize, maxChunkSize)];
-        var payloadOffset = VaultLayout.JournalOffset + VaultLayout.JournalHeaderSize;
-        var written = 0;
-        while (written < payloadSize)
-        {
-            var count = Math.Min(buffer.Length, payloadSize - written);
-            RandomNumberGenerator.Fill(buffer.AsSpan(0, count));
-            WriteAt(buffer.AsSpan(0, count), payloadOffset + written);
-            written += count;
-        }
-
-        _stream.Flush(true);
-    }
-
-    private static byte[] ComputeJournalHash(
-        ReadOnlySpan<byte> headerFields,
-        ReadOnlySpan<byte> payload)
-    {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        hash.AppendData(headerFields);
-        hash.AppendData(payload);
-        return hash.GetHashAndReset();
     }
 
     private void ReadExactly(Span<byte> buffer, long offset)
@@ -887,6 +1232,8 @@ public sealed class Vault : IDisposable
         }
 
         _disposed = true;
+        CryptographicOperations.ZeroMemory(_headerKey);
+        CryptographicOperations.ZeroMemory(_journalKey);
         _stream.Dispose();
     }
 

@@ -290,6 +290,97 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string StartupCurrentCamera => Pick("当前：拍摄界面", "Current: Camera");
 
+    // v4 header protection / recovery key.
+    public string KeystoreHeaderLabel => Pick(
+        "使用 Keystore 生物识别/锁屏解锁 Vault 头",
+        "Use Android Keystore biometric/lockscreen unlock for the vault header");
+
+    public string KeystoreHeaderHint => Pick(
+        "默认关闭，必须由你在设置中主动开启。开启后会生成不可导出的设备 Keystore 密钥（要求每次使用时进行生物识别或锁屏认证），用它包装随机 Vault 头密钥；严格绑定本机。进程内认证后 15 分钟内免重复认证。认证取消、失败或密钥失效时，会回退到恢复密钥输入。关闭设置会删除 Keystore 密钥，之后新进程启动需要输入恢复密钥。",
+        "Disabled by default; you must turn this on yourself in Settings. When enabled, a non-exportable device Keystore key (requiring biometric or lockscreen authentication for each use) wraps the random vault header key; this is strictly bound to this device. After successful authentication, re-authentication is skipped for 15 minutes within the same app process. If authentication is cancelled/fails or the key is invalidated, the app falls back to recovery-key entry. Turning this off deletes the Keystore key, and new process launches then require the recovery key.");
+
+    public string KeystoreEnableButton => Pick("开启 Keystore 解锁", "Enable Keystore unlock");
+
+    public string KeystoreDisableButton => Pick("关闭 Keystore 解锁", "Disable Keystore unlock");
+
+    public string KeystoreStatusEnabled => Pick("当前状态：已开启", "Current status: enabled");
+
+    public string KeystoreStatusDisabled => Pick(
+        "当前状态：已关闭（新进程启动时需输入恢复密钥）",
+        "Current status: disabled (recovery key required on each new process launch)");
+
+    public string KeystoreUnavailable => Pick(
+        "此设备不支持 Keystore 生物识别/锁屏认证（需要 Android 10+ 且已设置锁屏）。",
+        "Keystore biometric/lockscreen authentication is not available on this device (requires Android 10+ with a secure lockscreen).");
+
+    public string KeystoreEnabled => Pick(
+        "已开启 Keystore 解锁，Vault 头密钥已由设备 Keystore 包装。",
+        "Keystore unlock enabled. The vault header key is now wrapped by the device Keystore.");
+
+    public string KeystoreDisabled => Pick(
+        "已关闭 Keystore 解锁并删除设备密钥；后续新进程启动将回退到恢复密钥。",
+        "Keystore unlock disabled and the device key was deleted. Future new process launches will fall back to the recovery key.");
+
+    public string KeystoreToggleFailed(string message) => Pick(
+        $"切换 Keystore 解锁失败：{message}",
+        $"Failed to change Keystore unlock: {message}");
+
+    public string KeystoreAuthPromptStatus => Pick(
+        "正在验证生物识别或锁屏…",
+        "Verifying biometric or lockscreen credentials…");
+
+    public string KeystorePromptTitle => Pick("解锁 Vault 头", "Unlock vault header");
+
+    public string KeystorePromptSubtitle => Pick(
+        "验证生物识别或锁屏凭据",
+        "Verify biometric or lockscreen credentials");
+
+    public string KeystoreAuthCancelledFallback => Pick(
+        "认证已取消或失败，请输入恢复密钥恢复 Vault 头。",
+        "Authentication was cancelled or failed. Enter the recovery key to restore the vault header.");
+
+    public string KeystoreUnlockFailedFallback(string message) => Pick(
+        $"Keystore 解锁失败，请输入恢复密钥：{message}",
+        $"Keystore unlock failed. Enter the recovery key: {message}");
+
+    public string KeystoreUnlockButton => Pick("使用 Keystore 解锁", "Use Keystore unlock");
+
+    public string RecoveryUnlockTitle => Pick("解锁 Vault 头", "Unlock vault header");
+
+    public string RecoveryUnlockDescription => Pick(
+        "Vault 文件不再包含明文结构头。请输入创建 Vault 时保存在外部的恢复密钥来恢复头密钥；如果已在设置中开启 Keystore 解锁，也可以使用生物识别/锁屏认证。恢复密钥只恢复 Vault 头，Base 仍需各自的密码。",
+        "The vault file no longer contains a plaintext structural header. Enter the external recovery key you saved when creating the vault to restore the header key; if you enabled Keystore unlock in Settings, you can authenticate with biometrics/lockscreen instead. The recovery key only restores the vault header; bases still require their own passwords.");
+
+    public string RecoveryCodePlaceholder => Pick(
+        "恢复密钥（XXXX-XXXX-XXXX-…）",
+        "Recovery key (XXXX-XXXX-XXXX-…)");
+
+    public string RecoveryUnlockButton => Pick("使用恢复密钥解锁", "Unlock with recovery key");
+
+    public string RecoveryUnlockPrompt => Pick(
+        "请输入恢复密钥；如果已启用 Keystore 解锁，也可以使用生物识别/锁屏认证。",
+        "Enter your recovery key, or use biometric/lockscreen unlock if it is enabled.");
+
+    public string RecoveryCodeRequired => Pick("请输入恢复密钥。", "Enter a recovery key.");
+
+    public string RecoveryUnlockFailed(string message) => Pick(
+        $"恢复密钥无效或 Vault 头无法解密：{message}",
+        $"The recovery key is invalid or the vault header cannot be decrypted: {message}");
+
+    public string RecoveryKeyDialogTitle => Pick("保存恢复密钥", "Save your recovery key");
+
+    public string RecoveryKeyDialogDescription => Pick(
+        "这是 256 位恢复密钥，仅用于恢复 Vault 头密钥。它不会以明文保存在设备中，请立即抄写或打印并保存到外部安全位置，或存入可信的密码管理器。不要截图或上传到不可信位置。如果设备丢失或 Keystore 失效且没有此恢复密钥，Vault 头将无法恢复；即使持有恢复密钥，解锁 Base 仍需要对应密码。",
+        "This is a 256-bit recovery key used only to restore the vault header key. It is not stored in plaintext on the device. Copy or print it now and keep it somewhere safe outside the app, or store it in a trusted password manager. Do not screenshot or upload it to an untrusted place. If the device is lost or the Keystore entry is invalidated and you do not have this key, the vault header cannot be recovered; even with the key, unlocking a base still requires its password.");
+
+    public string RecoveryKeyCopyButton => Pick("复制恢复密钥", "Copy recovery key");
+
+    public string RecoveryKeyConfirmCheckbox => Pick(
+        "我已将恢复密钥保存到外部安全位置",
+        "I have saved the recovery key in a safe place outside the app");
+
+    public string RecoveryKeyConfirmButton => Pick("我已保存，继续", "Saved, continue");
+
     // Create-vault confirmation.
     public string CreateConfirmTitle => Pick("确认创建 Vault？", "Create vault?");
 
@@ -374,6 +465,10 @@ public sealed class Localization : INotifyPropertyChanged
     public string CouldNotOpenExistingVault(string message) => Pick(
         $"无法打开现有 Vault：{message}",
         $"Could not open the existing vault: {message}");
+
+    public string UnlockVaultFirst => Pick(
+        "请先解锁 Vault 头。",
+        "Unlock the vault header first.");
 
     public string PasswordForBase00First => Pick(
         "请先为 Base 00 输入密码。",

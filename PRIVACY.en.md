@@ -2,7 +2,7 @@
 
 [简体中文](PRIVACY.md) | **English**
 
-Effective date: December 18, 2026
+Effective date: December 19, 2026
 
 This policy applies to the Shot No Track Android app and its source code repository (the "App").
 
@@ -16,7 +16,7 @@ The App requests and uses the camera permission only when you actively initiate 
 
 ## 3. Local Storage
 
-The vault, configuration, and key derivation data are stored in the App's private storage. When you uninstall the App, Android deletes the App's private data (except for system backup/migration behavior; the App declares `allowBackup=false`).
+The vault, configuration, and key derivation data are stored in the App's private storage. When a vault is created, a 256-bit recovery key is generated and shown once in the UI; the App never stores that recovery key in plaintext, so you must save it yourself in a safe external location. If you explicitly enable "Use Android Keystore biometric/lockscreen unlock for the vault header" in Settings, the App creates a non-exportable device key in Android Keystore (requiring biometric or lockscreen authentication for each use) to wrap the vault header key; disabling that setting deletes the corresponding Keystore key. When you uninstall the App, Android deletes the App's private data (except for system backup/migration behavior; the App declares `allowBackup=false`).
 
 ## 4. Network
 
@@ -27,6 +27,7 @@ When you tap "Privacy policy" and confirm, the App opens this file's language ve
 ## 5. Permissions
 
 - Camera (`CAMERA`): used only for capture that you actively initiate.
+- Biometrics (`USE_BIOMETRIC`): used only when you explicitly enable Keystore header protection unlock in Settings, to invoke system biometric/lockscreen authentication; no biometric data is collected or uploaded.
 - Network-related permissions: may be declared by frameworks; see Section 4.
 
 The current version does not request location, contacts, SMS, microphone, or other permissions.

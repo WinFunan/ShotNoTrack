@@ -16,6 +16,9 @@ public static class AppViewFactory
 
     public static Func<Control>? Override { get; set; }
 
+    public static bool IsRecoveryKeyDialogVisible =>
+        _mainViewModel?.IsRecoveryKeyDialogVisible == true;
+
     public static Control CreateMainView()
     {
         var factory = Override;

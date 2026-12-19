@@ -19,11 +19,34 @@ public static class AppPreferences
     private const string SecureKeyboardFileName = "secure_keyboard.txt";
     private const string CoverTrafficFileName = "cover_traffic.txt";
     private const string FlipMtimeFileName = "mtime_flip.txt";
+    private const string KeystoreHeaderFileName = "keystore_header.txt";
 
     private static StartupScreenKind? _startupScreen;
     private static bool? _secureKeyboardEnabled;
     private static bool? _coverTrafficOnScreenOff;
     private static bool? _flipMtimeOnScreenOff;
+    private static bool? _keystoreHeaderEnabled;
+
+    /// <summary>
+    /// Opt-in strict-device binding of the vault header key to Android
+    /// Keystore + biometric/lockscreen authentication. Disabled by default;
+    /// the user must explicitly enable it in Settings. When disabled, opening
+    /// the vault header requires the external recovery key.
+    /// </summary>
+    public static bool KeystoreHeaderEnabled
+    {
+        get => _keystoreHeaderEnabled ??= TryLoadBool(KeystoreHeaderFileName) ?? false;
+        set
+        {
+            if (_keystoreHeaderEnabled == value)
+            {
+                return;
+            }
+
+            _keystoreHeaderEnabled = value;
+            TrySaveBool(KeystoreHeaderFileName, value);
+        }
+    }
 
     public static bool FlipMtimeOnScreenOff
     {

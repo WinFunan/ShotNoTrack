@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using System.Text;
 using ShotNoTrack.Core;
 
@@ -11,17 +12,32 @@ public sealed class VaultTests : IDisposable
         System.IO.Path.GetTempPath(),
         $"shotnotrack-{Guid.NewGuid():N}.vault");
 
+    private string _recoveryCode = string.Empty;
+
+    private Vault CreateVault(
+        string? password = "pw",
+        int activatedBaseIndex = 0,
+        VaultConfig? config = null)
+    {
+        var vault = Vault.Create(_path, password, activatedBaseIndex, config);
+        _recoveryCode = vault.RecoveryCode;
+        Assert.False(string.IsNullOrWhiteSpace(_recoveryCode));
+        return vault;
+    }
+
+    private Vault OpenVault() => Vault.Open(_path, _recoveryCode);
+
     [Fact]
     public void SaveAndRead_RoundTrips()
     {
-        using (var vault = Vault.Create(_path, "correct horse", activatedBaseIndex: 0))
+        using (var vault = CreateVault("correct horse", activatedBaseIndex: 0))
         {
             var payload = Encoding.UTF8.GetBytes("hello from shot no track");
             vault.SaveSlot(0, 3, payload, SlotMediaType.Text);
             vault.SaveSlot(0, 7, Encoding.UTF8.GetBytes("second payload"), SlotMediaType.Text);
         }
 
-        using (var vault = Vault.Open(_path))
+        using (var vault = OpenVault())
         using (var session = vault.UnlockBase(0, "correct horse"))
         {
             var slots = session.ScanSlots();
@@ -43,14 +59,14 @@ public sealed class VaultTests : IDisposable
     [Fact]
     public void WrongPassword_Fails()
     {
-        using var vault = Vault.Create(_path, "correct horse", activatedBaseIndex: 0);
+        using var vault = CreateVault("correct horse", activatedBaseIndex: 0);
         Assert.Throws<InvalidPasswordException>(() => vault.UnlockBase(0, "wrong horse"));
     }
 
     [Fact]
     public void UnactivatedBase_CannotBeUnlocked()
     {
-        using var vault = Vault.Create(_path, "correct horse", activatedBaseIndex: 0);
+        using var vault = CreateVault("correct horse", activatedBaseIndex: 0);
         Assert.Throws<InvalidPasswordException>(() => vault.UnlockBase(1, "correct horse"));
         Assert.Throws<InvalidPasswordException>(() => vault.UnlockBase(1, "anything else"));
     }
@@ -58,7 +74,7 @@ public sealed class VaultTests : IDisposable
     [Fact]
     public void SaveToUnactivatedBase_IsSilentlyLost()
     {
-        using var vault = Vault.Create(_path, "correct horse", activatedBaseIndex: 0);
+        using var vault = CreateVault("correct horse", activatedBaseIndex: 0);
         vault.SaveSlot(1, 0, Encoding.UTF8.GetBytes("this should be lost"), SlotMediaType.Text);
 
         Assert.Throws<InvalidPasswordException>(() => vault.UnlockBase(1, "correct horse"));
@@ -68,7 +84,7 @@ public sealed class VaultTests : IDisposable
     [Fact]
     public void ActivateBase_ReKeysAndWipesSlots()
     {
-        using var vault = Vault.Create(_path, "correct horse", activatedBaseIndex: 0);
+        using var vault = CreateVault("correct horse", activatedBaseIndex: 0);
         vault.SaveSlot(1, 2, Encoding.UTF8.GetBytes("old content"), SlotMediaType.Text);
 
         vault.ActivateBase(1, "new password");
@@ -80,7 +96,7 @@ public sealed class VaultTests : IDisposable
     [Fact]
     public void UnusedBase_ScansEmpty()
     {
-        using var vault = Vault.Create(_path, "correct horse", activatedBaseIndex: 0);
+        using var vault = CreateVault("correct horse", activatedBaseIndex: 0);
         using var session = vault.UnlockBase(0, "correct horse");
         Assert.Empty(session.ScanSlots());
     }
@@ -96,7 +112,7 @@ public sealed class VaultTests : IDisposable
         var payload = new byte[config.SlotBodySize];
         Random.Shared.NextBytes(payload);
 
-        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 2, config))
+        using (var vault = CreateVault("pw", activatedBaseIndex: 2, config))
         {
             Assert.Equal(3, vault.Config.BaseCount);
             Assert.Equal(4, vault.Config.SlotsPerBase);
@@ -105,17 +121,14 @@ public sealed class VaultTests : IDisposable
             vault.SaveSlot(2, 3, payload, SlotMediaType.Photo);
         }
 
-        var manifest = new byte[VaultLayout.ManifestSize];
         using (var stream = File.OpenRead(_path))
         {
-            stream.ReadExactly(manifest);
+            var prefix = new byte[16];
+            stream.ReadExactly(prefix);
+            Assert.False(prefix.AsSpan().SequenceEqual(VaultLayout.ManifestMagic));
         }
 
-        Assert.Equal(
-            1u,
-            BinaryPrimitives.ReadUInt32LittleEndian(manifest.AsSpan(VaultLayout.ManifestFlagsOffset)));
-
-        using (var vault = Vault.Open(_path))
+        using (var vault = OpenVault())
         {
             Assert.Equal(config, vault.Config);
             using var session = vault.UnlockBase(2, "pw");
@@ -125,6 +138,70 @@ public sealed class VaultTests : IDisposable
             Assert.Equal(SlotMediaType.Photo, slots[0].Type);
             Assert.Equal(payload, session.ReadSlot(3));
         }
+    }
+
+    [Fact]
+    public void RecoveryCode_RejectsWrongAndMalformedKeys()
+    {
+        using (var vault = CreateVault("pw", activatedBaseIndex: 0))
+        {
+            vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("keep"), SlotMediaType.Text);
+        }
+
+        Assert.ThrowsAny<CryptographicException>(() => Vault.Open(_path, VaultRecoveryKey.Generate()));
+        Assert.Throws<ArgumentException>(() => Vault.Open(_path, "not-a-recovery-key"));
+    }
+
+    [Fact]
+    public void RecoveryKeyCodec_RoundTripsAndNormalizesSeparators()
+    {
+        var code = VaultRecoveryKey.Generate();
+        Assert.True(VaultRecoveryKey.TryParse(code, out var key));
+        Assert.Equal(VaultRecoveryKey.KeySize, key.Length);
+        Assert.Equal(code, VaultRecoveryKey.Format(key));
+
+        var compact = code.Replace("-", string.Empty).ToLowerInvariant();
+        Assert.True(VaultRecoveryKey.TryParse(compact, out var compactKey));
+        Assert.Equal(key, compactKey);
+
+        Assert.False(VaultRecoveryKey.TryParse("", out _));
+        Assert.False(VaultRecoveryKey.TryParse("ABCD-EF01", out _));
+        Assert.False(VaultRecoveryKey.TryParse(new string('G', 64), out _));
+    }
+
+    [Fact]
+    public void HeaderEnvelope_HasNoPlaintextManifestMagic_AndKeystoreSlotRoundTrips()
+    {
+        var wrap = new byte[VaultLayout.EnvelopeKeystoreWrapSize];
+        Random.Shared.NextBytes(wrap);
+        using (var vault = CreateVault("pw", activatedBaseIndex: 0))
+        {
+            vault.SetKeystoreWrap(wrap);
+        }
+
+        var read = Vault.ReadKeystoreWrap(_path);
+        Assert.NotNull(read);
+        Assert.Equal(wrap, read);
+
+        using (var vault = OpenVault())
+        {
+            vault.ClearKeystoreWrap();
+        }
+
+        var cleared = Vault.ReadKeystoreWrap(_path);
+        Assert.NotNull(cleared);
+        Assert.False(wrap.AsSpan().SequenceEqual(cleared));
+
+        var prefix = new byte[VaultLayout.HeaderEnvelopeSize];
+        using (var stream = File.OpenRead(_path))
+        {
+            stream.ReadExactly(prefix);
+        }
+
+        var marker = Encoding.ASCII.GetBytes("SNTVAULT");
+        Assert.Equal(-1, prefix.AsSpan().IndexOf(marker));
+        Assert.Equal(-1, Encoding.Latin1.GetString(prefix).IndexOf("SNTSLOT", StringComparison.Ordinal));
+        Assert.Equal(-1, Encoding.Latin1.GetString(prefix).IndexOf("SNTWAL", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -161,7 +238,7 @@ public sealed class VaultTests : IDisposable
     [Fact]
     public void SaveSlot_CrashBeforeJournalCommit_PreservesOldSlot()
     {
-        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 0))
+        using (var vault = CreateVault("pw", activatedBaseIndex: 0))
         {
             vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("old content"), SlotMediaType.Text);
         }
@@ -174,7 +251,7 @@ public sealed class VaultTests : IDisposable
             }
         };
 
-        var crashed = Vault.Open(_path);
+        var crashed = OpenVault();
         try
         {
             Assert.Throws<IOException>(() =>
@@ -186,7 +263,7 @@ public sealed class VaultTests : IDisposable
             Vault.FaultHook = null;
         }
 
-        using var reopened = Vault.Open(_path);
+        using var reopened = OpenVault();
         using var session = reopened.UnlockBase(0, "pw");
         Assert.Equal("old content", Encoding.UTF8.GetString(session.ReadSlot(1)));
     }
@@ -194,7 +271,7 @@ public sealed class VaultTests : IDisposable
     [Fact]
     public void SaveSlot_CrashDuringApply_RecoversCommittedSlot()
     {
-        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 0))
+        using (var vault = CreateVault("pw", activatedBaseIndex: 0))
         {
             vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("old content"), SlotMediaType.Text);
         }
@@ -207,7 +284,7 @@ public sealed class VaultTests : IDisposable
             }
         };
 
-        var crashed = Vault.Open(_path);
+        var crashed = OpenVault();
         try
         {
             Assert.Throws<IOException>(() =>
@@ -219,14 +296,14 @@ public sealed class VaultTests : IDisposable
             Vault.FaultHook = null;
         }
 
-        using (var reopened = Vault.Open(_path))
+        using (var reopened = OpenVault())
         using (var session = reopened.UnlockBase(0, "pw"))
         {
             Assert.Equal("new content", Encoding.UTF8.GetString(session.ReadSlot(1)));
             reopened.SaveSlot(0, 2, Encoding.UTF8.GetBytes("after recovery"), SlotMediaType.Text);
         }
 
-        using (var reopened = Vault.Open(_path))
+        using (var reopened = OpenVault())
         using (var session = reopened.UnlockBase(0, "pw"))
         {
             Assert.Equal("after recovery", Encoding.UTF8.GetString(session.ReadSlot(2)));
@@ -236,7 +313,7 @@ public sealed class VaultTests : IDisposable
     [Fact]
     public void ActivateBase_CrashBeforeJournalCommit_PreservesOldBase()
     {
-        using (var vault = Vault.Create(_path, "oldpw", activatedBaseIndex: 0))
+        using (var vault = CreateVault("oldpw", activatedBaseIndex: 0))
         {
             vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("keep me"), SlotMediaType.Text);
         }
@@ -249,7 +326,7 @@ public sealed class VaultTests : IDisposable
             }
         };
 
-        var crashed = Vault.Open(_path);
+        var crashed = OpenVault();
         try
         {
             Assert.Throws<IOException>(() => crashed.ActivateBase(0, "newpw"));
@@ -260,7 +337,7 @@ public sealed class VaultTests : IDisposable
             Vault.FaultHook = null;
         }
 
-        using var reopened = Vault.Open(_path);
+        using var reopened = OpenVault();
         using var session = reopened.UnlockBase(0, "oldpw");
         Assert.Equal("keep me", Encoding.UTF8.GetString(session.ReadSlot(1)));
         Assert.Throws<InvalidPasswordException>(() => reopened.UnlockBase(0, "newpw"));
@@ -269,7 +346,7 @@ public sealed class VaultTests : IDisposable
     [Fact]
     public void ActivateBase_CrashAfterJournalCommit_RecoversNewBase()
     {
-        using (var vault = Vault.Create(_path, "oldpw", activatedBaseIndex: 0))
+        using (var vault = CreateVault("oldpw", activatedBaseIndex: 0))
         {
             vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("wipe me"), SlotMediaType.Text);
         }
@@ -282,7 +359,7 @@ public sealed class VaultTests : IDisposable
             }
         };
 
-        var crashed = Vault.Open(_path);
+        var crashed = OpenVault();
         try
         {
             Assert.Throws<IOException>(() => crashed.ActivateBase(0, "newpw"));
@@ -293,63 +370,47 @@ public sealed class VaultTests : IDisposable
             Vault.FaultHook = null;
         }
 
-        using var reopened = Vault.Open(_path);
+        using var reopened = OpenVault();
         using var session = reopened.UnlockBase(0, "newpw");
         Assert.Empty(session.ScanSlots());
         Assert.Throws<InvalidPasswordException>(() => reopened.UnlockBase(0, "oldpw"));
     }
 
     [Fact]
-    public void TornJournalHeader_IsIgnoredAndCleared()
+    public void TornJournalHeader_IsIgnored()
     {
-        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 0))
+        using (var vault = CreateVault("pw", activatedBaseIndex: 0))
         {
             vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("old content"), SlotMediaType.Text);
         }
 
         using (var stream = new FileStream(_path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
+            var garbage = new byte[VaultLayout.JournalHeaderSize];
+            RandomNumberGenerator.Fill(garbage);
             stream.Position = VaultLayout.JournalOffset;
-            stream.Write(VaultLayout.JournalMagic);
-            stream.Write(new byte[VaultLayout.JournalHeaderSize - VaultLayout.JournalMagicLength]);
+            stream.Write(garbage);
         }
 
-        using (var reopened = Vault.Open(_path))
-        using (var session = reopened.UnlockBase(0, "pw"))
-        {
-            Assert.Equal("old content", Encoding.UTF8.GetString(session.ReadSlot(1)));
-        }
-
-        using var check = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        var header = new byte[VaultLayout.JournalMagicLength];
-        check.Position = VaultLayout.JournalOffset;
-        check.ReadExactly(header);
-        Assert.NotEqual(VaultLayout.JournalMagic.ToArray(), header);
+        using var reopened = OpenVault();
+        using var session = reopened.UnlockBase(0, "pw");
+        Assert.Equal("old content", Encoding.UTF8.GetString(session.ReadSlot(1)));
     }
 
     [Fact]
     public void IdleJournalRegion_DoesNotRetainCommittedRecords()
     {
-        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 0))
+        using (var vault = CreateVault("pw", activatedBaseIndex: 0))
         {
             vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("slot content"), SlotMediaType.Text);
         }
 
+        var config = VaultConfig.Default;
         using (var stream = File.OpenRead(_path))
         {
-            var header = new byte[VaultLayout.ManifestSize];
-            stream.Position = 0;
-            stream.ReadExactly(header);
-            var config = VaultConfig.Parse(header);
-
             var slotRecord = new byte[config.SlotRecordSize];
             stream.Position = config.SlotOffset(0, 1);
             stream.ReadExactly(slotRecord);
-
-            var journalMagic = new byte[VaultLayout.JournalMagicLength];
-            stream.Position = VaultLayout.JournalOffset;
-            stream.ReadExactly(journalMagic);
-            Assert.False(journalMagic.AsSpan().SequenceEqual(VaultLayout.JournalMagic));
 
             var journalPayload = new byte[config.JournalPayloadSize];
             stream.Position = VaultLayout.JournalOffset + VaultLayout.JournalHeaderSize;
@@ -357,33 +418,28 @@ public sealed class VaultTests : IDisposable
             Assert.False(journalPayload.AsSpan(0, slotRecord.Length).SequenceEqual(slotRecord));
         }
 
-        using (var vault = Vault.Open(_path))
+        using (var vault = OpenVault())
         {
             vault.ActivateBase(1, "newpw");
         }
 
         using (var stream = File.OpenRead(_path))
         {
-            var header = new byte[VaultLayout.ManifestSize];
-            stream.Position = 0;
-            stream.ReadExactly(header);
-            var config = VaultConfig.Parse(header);
-
-            var baseHeader = new byte[VaultLayout.BaseHeaderSize];
+            var baseRecord = new byte[VaultLayout.BaseHeaderRecordSize];
             stream.Position = config.BaseOffset(1);
-            stream.ReadExactly(baseHeader);
+            stream.ReadExactly(baseRecord);
 
             var journalPayload = new byte[config.JournalPayloadSize];
             stream.Position = VaultLayout.JournalOffset + VaultLayout.JournalHeaderSize;
             stream.ReadExactly(journalPayload);
-            Assert.False(journalPayload.AsSpan(0, baseHeader.Length).SequenceEqual(baseHeader));
+            Assert.False(journalPayload.AsSpan(0, baseRecord.Length).SequenceEqual(baseRecord));
         }
     }
 
     [Fact]
     public void DefaultVault_EnablesAutoMtimeObfuscationAndObfuscatesMtime()
     {
-        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 0))
+        using (var vault = CreateVault("pw", activatedBaseIndex: 0))
         {
             Assert.True(vault.Config.AutoMtimeObfuscation);
             vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("x"), SlotMediaType.Text);
@@ -391,7 +447,7 @@ public sealed class VaultTests : IDisposable
 
         File.SetLastWriteTimeUtc(_path, DateTime.UtcNow);
 
-        using (var vault = Vault.Open(_path))
+        using (var vault = OpenVault())
         {
             vault.SaveSlot(0, 2, Encoding.UTF8.GetBytes("y"), SlotMediaType.Text);
         }
@@ -403,7 +459,7 @@ public sealed class VaultTests : IDisposable
     [Fact]
     public void CoverTraffic_PreservesSlotsAndRandomizesPadding()
     {
-        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 0))
+        using (var vault = CreateVault("pw", activatedBaseIndex: 0))
         {
             vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("keep me"), SlotMediaType.Text);
         }
@@ -414,11 +470,6 @@ public sealed class VaultTests : IDisposable
             + VaultLayout.AesTagSize;
         var slotPaddingLength = VaultLayout.SlotHeaderSize
             - (VaultLayout.S_BodyTag + VaultLayout.AesTagSize);
-        var basePaddingOffset = config.BaseOffset(0)
-            + VaultLayout.B_SlotSize
-            + sizeof(int);
-        var basePaddingLength = VaultLayout.BaseHeaderSize
-            - (VaultLayout.B_SlotSize + sizeof(int));
 
         byte[] ReadRegion(long offset, int length)
         {
@@ -430,19 +481,16 @@ public sealed class VaultTests : IDisposable
         }
 
         var slotBefore = ReadRegion(slotPaddingOffset, slotPaddingLength);
-        var baseBefore = ReadRegion(basePaddingOffset, basePaddingLength);
 
-        using (var vault = Vault.Open(_path))
+        using (var vault = OpenVault())
         {
             vault.ApplyCoverTraffic();
         }
 
         var slotAfter = ReadRegion(slotPaddingOffset, slotPaddingLength);
-        var baseAfter = ReadRegion(basePaddingOffset, basePaddingLength);
         Assert.False(slotBefore.AsSpan().SequenceEqual(slotAfter));
-        Assert.False(baseBefore.AsSpan().SequenceEqual(baseAfter));
 
-        using (var vault = Vault.Open(_path))
+        using (var vault = OpenVault())
         using (var session = vault.UnlockBase(0, "pw"))
         {
             Assert.Equal("keep me", Encoding.UTF8.GetString(session.ReadSlot(1)));
@@ -452,32 +500,24 @@ public sealed class VaultTests : IDisposable
     [Fact]
     public void FlipMtimeFlag_TogglesManifestBitAndObfuscatesMtime()
     {
-        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 0))
+        using (var vault = CreateVault("pw", activatedBaseIndex: 0))
         {
             Assert.True(vault.Config.AutoMtimeObfuscation);
         }
 
         File.SetLastWriteTimeUtc(_path, DateTime.UtcNow);
 
-        using (var vault = Vault.Open(_path))
+        using (var vault = OpenVault())
         {
             vault.FlipMtimeObfuscationFlag();
             Assert.False(vault.Config.AutoMtimeObfuscation);
         }
 
-        var manifest = new byte[VaultLayout.ManifestSize];
-        using (var stream = File.OpenRead(_path))
-        {
-            stream.ReadExactly(manifest);
-        }
-
-        Assert.Equal(
-            0u,
-            BinaryPrimitives.ReadUInt32LittleEndian(manifest.AsSpan(VaultLayout.ManifestFlagsOffset)));
         Assert.True((DateTime.UtcNow - File.GetLastWriteTimeUtc(_path)).TotalDays >= 1.0);
 
-        using (var vault = Vault.Open(_path))
+        using (var vault = OpenVault())
         {
+            Assert.False(vault.Config.AutoMtimeObfuscation);
             vault.FlipMtimeObfuscationFlag();
             Assert.True(vault.Config.AutoMtimeObfuscation);
         }
@@ -486,7 +526,7 @@ public sealed class VaultTests : IDisposable
     [Fact]
     public void FlipMtimeFlag_CrashAfterCommit_RecoversToggledBit()
     {
-        using (var vault = Vault.Create(_path, "pw", activatedBaseIndex: 0))
+        using (var vault = CreateVault("pw", activatedBaseIndex: 0))
         {
             Assert.True(vault.Config.AutoMtimeObfuscation);
         }
@@ -499,7 +539,7 @@ public sealed class VaultTests : IDisposable
             }
         };
 
-        var crashed = Vault.Open(_path);
+        var crashed = OpenVault();
         try
         {
             Assert.Throws<IOException>(() => crashed.FlipMtimeObfuscationFlag());
@@ -510,7 +550,7 @@ public sealed class VaultTests : IDisposable
             Vault.FaultHook = null;
         }
 
-        using var reopened = Vault.Open(_path);
+        using var reopened = OpenVault();
         Assert.False(reopened.Config.AutoMtimeObfuscation);
     }
 

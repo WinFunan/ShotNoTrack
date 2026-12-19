@@ -35,13 +35,13 @@ public sealed record VaultConfig(
 
     public int SlotRecordSize => checked(VaultLayout.SlotHeaderSize + SlotBodySize);
 
-    public int JournalPayloadSize => Math.Max(SlotRecordSize, VaultLayout.BaseHeaderSize);
+    public int JournalPayloadSize => Math.Max(SlotRecordSize, Math.Max(VaultLayout.BaseHeaderRecordSize, sizeof(uint)));
 
     public long JournalSize => checked(VaultLayout.JournalHeaderSize + (long)JournalPayloadSize);
 
-    public long BasesOffset => checked((long)VaultLayout.ManifestSize + JournalSize);
+    public long BasesOffset => checked((long)VaultLayout.HeaderEnvelopeSize + JournalSize);
 
-    public long BaseStride => checked((long)VaultLayout.BaseHeaderSize + (long)SlotsPerBase * SlotRecordSize);
+    public long BaseStride => checked((long)VaultLayout.BaseHeaderRecordSize + (long)SlotsPerBase * SlotRecordSize);
 
     public long TotalSize => checked(BasesOffset + (long)BaseCount * BaseStride);
 
@@ -49,7 +49,7 @@ public sealed record VaultConfig(
         => checked(BasesOffset + (long)baseIndex * BaseStride);
 
     public long SlotOffset(int baseIndex, int slotIndex)
-        => checked(BaseOffset(baseIndex) + VaultLayout.BaseHeaderSize + (long)slotIndex * SlotRecordSize);
+        => checked(BaseOffset(baseIndex) + VaultLayout.BaseHeaderRecordSize + (long)slotIndex * SlotRecordSize);
 
     public void Validate()
     {
@@ -123,7 +123,7 @@ public sealed record VaultConfig(
         if (!manifest[..8].SequenceEqual(VaultLayout.ManifestMagic))
         {
             throw new InvalidDataException(
-                "Not a supported Shot No Track vault (missing v3 manifest).");
+                "Not a supported Shot No Track vault (missing v4 manifest).");
         }
 
         var version = BinaryPrimitives.ReadInt32LittleEndian(

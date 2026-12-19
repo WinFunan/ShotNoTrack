@@ -20,6 +20,7 @@ public partial class MainViewModel : ViewModelBase
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Vault? _vault;
+    private byte[]? _headerKey;
     private bool _disposed;
     private bool _startupCaptureAttempted;
     private bool _keyboardShift;
@@ -132,6 +133,25 @@ public partial class MainViewModel : ViewModelBase
     private bool _isOobeVisible;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMainVisible))]
+    private bool _isVaultLocked;
+
+    [ObservableProperty]
+    private string _recoveryCodeInput = string.Empty;
+
+    [ObservableProperty]
+    private bool _isRecoveryKeyDialogVisible;
+
+    [ObservableProperty]
+    private string _recoveryKeyText = string.Empty;
+
+    [ObservableProperty]
+    private bool _isRecoveryKeyConfirmed;
+
+    [ObservableProperty]
+    private bool _isKeystoreHeaderEnabled;
+
+    [ObservableProperty]
     private bool _isAboutVisible;
 
     [ObservableProperty]
@@ -149,11 +169,24 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isExternalLinkConfirmVisible;
 
-    public bool IsMainVisible => !IsOobeVisible;
+    public bool IsMainVisible => !IsOobeVisible && !IsVaultLocked;
 
     public bool IsStartupMain => AppPreferences.StartupScreen == StartupScreenKind.Main;
 
     public bool IsStartupCamera => AppPreferences.StartupScreen == StartupScreenKind.Camera;
+
+    public bool IsKeystoreHeaderAvailable => PlatformServices.HeaderKeyProtector is { IsAvailable: true };
+
+    public bool CanRetryKeystoreUnlock =>
+        IsVaultLocked &&
+        IsKeystoreHeaderEnabled &&
+        PlatformServices.HeaderKeyProtector is { IsAvailable: true, HasKeystoreKey: true };
+
+    public string KeystoreToggleButtonText =>
+        IsKeystoreHeaderEnabled ? L.KeystoreDisableButton : L.KeystoreEnableButton;
+
+    public string KeystoreStatusText =>
+        IsKeystoreHeaderEnabled ? L.KeystoreStatusEnabled : L.KeystoreStatusDisabled;
 
     public MainViewModel()
     {
@@ -175,7 +208,13 @@ public partial class MainViewModel : ViewModelBase
         }
 
         // First-run onboarding: show OOBE only when there is no vault file yet.
-        IsOobeVisible = !string.IsNullOrEmpty(VaultPath) && !File.Exists(VaultPath);
+        // Existing vaults start locked: the header key must be recovered through
+        // Android Keystore authentication (opt-in via Settings) or the external
+        // recovery key before the main UI is revealed.
+        var vaultExists = !string.IsNullOrEmpty(VaultPath) && File.Exists(VaultPath);
+        IsOobeVisible = !string.IsNullOrEmpty(VaultPath) && !vaultExists;
+        IsVaultLocked = vaultExists;
+        IsKeystoreHeaderEnabled = AppPreferences.KeystoreHeaderEnabled;
 
         // New-vault defaults fluctuate so the layout does not look like a fixed fingerprint.
         var defaultBaseCount = RandomNumberGenerator.GetInt32(MinStartupBaseCount, MaxStartupBaseCount + 1);
@@ -184,14 +223,143 @@ public partial class MainViewModel : ViewModelBase
         SlotSizeKibText = RandomNumberGenerator.GetInt32(MinStartupSlotSizeKib, MaxStartupSlotSizeKib + 1).ToString();
         RebuildBases(defaultBaseCount);
         RebuildSecureKeyboard();
-        TryOpenExisting();
 
-        if (!IsOobeVisible && _vault is not null && AppPreferences.StartupScreen == StartupScreenKind.Camera)
+        if (IsVaultLocked)
         {
-            // PlatformServices.Camera is wired by MainActivity just after base.OnCreate;
-            // posting lets the Android startup sequence finish first.
+            // Platform services (Keystore protector, camera) are wired by
+            // MainActivity just after base.OnCreate; posting lets startup finish.
+            Dispatcher.UIThread.Post(() => _ = TryInitialVaultUnlockAsync());
+        }
+    }
+
+    private async Task TryInitialVaultUnlockAsync()
+    {
+        if (_disposed || !IsVaultLocked)
+        {
+            return;
+        }
+
+        if (VaultHeaderSession.TryGet(VaultPath, out var cachedHeaderKey))
+        {
+            bool opened;
+            try
+            {
+                opened = OpenVaultWithHeaderKey(cachedHeaderKey, storeSession: false);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(cachedHeaderKey);
+            }
+
+            if (opened)
+            {
+                return;
+            }
+        }
+
+        RefreshKeystoreProperties();
+        if (AppPreferences.KeystoreHeaderEnabled &&
+            PlatformServices.HeaderKeyProtector is { IsAvailable: true, HasKeystoreKey: true })
+        {
+            // No structured marker is present at the start of a v4 vault;
+            // detection of the matching Keystore entry triggers authentication
+            // before the app UI is entered.
+            await TryKeystoreUnlockAsync();
+            return;
+        }
+
+        DisableKeystorePreferenceIfKeyMissing();
+        Status = L.RecoveryUnlockPrompt;
+    }
+
+    private void DisableKeystorePreferenceIfKeyMissing()
+    {
+        var protector = PlatformServices.HeaderKeyProtector;
+        if (AppPreferences.KeystoreHeaderEnabled &&
+            protector is not { IsAvailable: true, HasKeystoreKey: true })
+        {
+            AppPreferences.KeystoreHeaderEnabled = false;
+            IsKeystoreHeaderEnabled = false;
+            RefreshKeystoreProperties();
+        }
+    }
+
+    private void ApplyUnlockedVault(Vault vault, bool storeSession, bool allowStartupCapture = true)
+    {
+        _vault?.Dispose();
+        _vault = vault;
+
+        if (_headerKey is not null)
+        {
+            CryptographicOperations.ZeroMemory(_headerKey);
+        }
+
+        _headerKey = vault.GetHeaderKeyCopy();
+        if (storeSession)
+        {
+            VaultHeaderSession.Store(VaultPath, _headerKey);
+        }
+
+        ApplyVaultConfig(vault.Config);
+        IsVaultLocked = false;
+        IsOobeVisible = false;
+        Status = L.ExistingVaultOpened(
+            vault.Config.BaseCount,
+            vault.Config.SlotsPerBase,
+            vault.Config.SlotBodySize / 1024);
+        RefreshKeystoreProperties();
+
+        if (allowStartupCapture)
+        {
+            ScheduleStartupCameraIfNeeded();
+        }
+    }
+
+    private bool OpenVaultWithHeaderKey(byte[] headerKey, bool storeSession)
+    {
+        if (string.IsNullOrEmpty(VaultPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            var vault = Vault.OpenWithHeaderKey(VaultPath, headerKey);
+            try
+            {
+                ApplyUnlockedVault(vault, storeSession);
+                return true;
+            }
+            catch
+            {
+                vault.Dispose();
+                throw;
+            }
+        }
+        catch (Exception ex)
+        {
+            VaultHeaderSession.Clear();
+            Status = L.CouldNotOpenExistingVault(ex.Message);
+            RefreshKeystoreProperties();
+            return false;
+        }
+    }
+
+    private void ScheduleStartupCameraIfNeeded()
+    {
+        if (!IsOobeVisible && !IsVaultLocked && _vault is not null &&
+            AppPreferences.StartupScreen == StartupScreenKind.Camera)
+        {
             Dispatcher.UIThread.Post(() => _ = TryStartupCaptureAsync());
         }
+    }
+
+    private void RefreshKeystoreProperties()
+    {
+        OnPropertyChanged(nameof(IsKeystoreHeaderAvailable));
+        OnPropertyChanged(nameof(CanRetryKeystoreUnlock));
+        OnPropertyChanged(nameof(KeystoreToggleButtonText));
+        OnPropertyChanged(nameof(KeystoreStatusText));
     }
 
     private async Task TryStartupCaptureAsync()
@@ -203,7 +371,8 @@ public partial class MainViewModel : ViewModelBase
 
         _startupCaptureAttempted = true;
 
-        if (IsOobeVisible || _vault is null || PlatformServices.Camera is not { IsSupported: true })
+        if (IsOobeVisible || IsVaultLocked || _vault is null ||
+            PlatformServices.Camera is not { IsSupported: true })
         {
             return;
         }
@@ -276,32 +445,182 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
-    private void TryOpenExisting()
+    [RelayCommand]
+    private async Task UnlockWithRecoveryKeyAsync()
     {
-        if (string.IsNullOrEmpty(VaultPath))
+        if (IsBusy || !IsVaultLocked)
         {
             return;
         }
 
-        if (!File.Exists(VaultPath))
+        if (string.IsNullOrWhiteSpace(RecoveryCodeInput))
         {
-            Status = L.NoVaultYet;
+            Status = L.RecoveryCodeRequired;
             return;
         }
 
+        IsBusy = true;
         try
         {
-            _vault = Vault.Open(VaultPath);
-            ApplyVaultConfig(_vault.Config);
-            Status = L.ExistingVaultOpened(
-                _vault.Config.BaseCount,
-                _vault.Config.SlotsPerBase,
-                _vault.Config.SlotBodySize / 1024);
+            var code = RecoveryCodeInput.Trim();
+            var vault = await Task.Run(() => Vault.Open(VaultPath, code));
+            RecoveryCodeInput = string.Empty;
+            ApplyUnlockedVault(vault, storeSession: true);
         }
         catch (Exception ex)
         {
-            Status = L.CouldNotOpenExistingVault(ex.Message);
+            Status = L.RecoveryUnlockFailed(ex.Message);
         }
+        finally
+        {
+            IsBusy = false;
+            RefreshKeystoreProperties();
+        }
+    }
+
+    [RelayCommand]
+    private async Task TryKeystoreUnlockAsync()
+    {
+        if (IsBusy || _disposed || !IsVaultLocked)
+        {
+            return;
+        }
+
+        RefreshKeystoreProperties();
+        var protector = PlatformServices.HeaderKeyProtector;
+        if (protector is not { IsAvailable: true } ||
+            !protector.HasKeystoreKey ||
+            !AppPreferences.KeystoreHeaderEnabled)
+        {
+            DisableKeystorePreferenceIfKeyMissing();
+            Status = L.RecoveryUnlockPrompt;
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var blob = Vault.ReadKeystoreWrap(VaultPath);
+            if (blob is null)
+            {
+                Status = L.RecoveryUnlockPrompt;
+                return;
+            }
+
+            Status = L.KeystoreAuthPromptStatus;
+            var headerKey = await protector.UnwrapHeaderKeyAsync(blob);
+            if (headerKey is null)
+            {
+                DisableKeystorePreferenceIfKeyMissing();
+                Status = L.KeystoreAuthCancelledFallback;
+                return;
+            }
+
+            try
+            {
+                OpenVaultWithHeaderKey(headerKey, storeSession: true);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(headerKey);
+            }
+        }
+        catch (Exception ex)
+        {
+            Status = L.KeystoreUnlockFailedFallback(ex.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+            RefreshKeystoreProperties();
+        }
+    }
+
+    [RelayCommand]
+    private async Task ToggleKeystoreHeaderAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        if (_vault is null)
+        {
+            Status = L.UnlockVaultFirst;
+            return;
+        }
+
+        var protector = PlatformServices.HeaderKeyProtector;
+        if (protector is not { IsAvailable: true })
+        {
+            Status = L.KeystoreUnavailable;
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            if (!AppPreferences.KeystoreHeaderEnabled)
+            {
+                if (protector.HasKeystoreKey)
+                {
+                    protector.DeleteKeystoreKey();
+                }
+
+                var headerKey = _vault.GetHeaderKeyCopy();
+                byte[] wrapped;
+                try
+                {
+                    wrapped = await protector.WrapHeaderKeyAsync(headerKey);
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(headerKey);
+                }
+
+                if (wrapped.Length != VaultLayout.EnvelopeKeystoreWrapSize)
+                {
+                    throw new CryptographicException("Unexpected Keystore wrap length.");
+                }
+
+                _vault.SetKeystoreWrap(wrapped);
+                AppPreferences.KeystoreHeaderEnabled = true;
+                IsKeystoreHeaderEnabled = true;
+                Status = L.KeystoreEnabled;
+            }
+            else
+            {
+                protector.DeleteKeystoreKey();
+                _vault.ClearKeystoreWrap();
+                AppPreferences.KeystoreHeaderEnabled = false;
+                VaultHeaderSession.Clear();
+                IsKeystoreHeaderEnabled = false;
+                Status = L.KeystoreDisabled;
+            }
+        }
+        catch (Exception ex)
+        {
+            Status = L.KeystoreToggleFailed(ex.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+            RefreshKeystoreProperties();
+        }
+    }
+
+    [RelayCommand]
+    private void ConfirmRecoveryKey()
+    {
+        if (!IsRecoveryKeyConfirmed)
+        {
+            return;
+        }
+
+        IsRecoveryKeyDialogVisible = false;
+        RecoveryKeyText = string.Empty;
+        IsRecoveryKeyConfirmed = false;
+        ScheduleStartupCameraIfNeeded();
     }
 
     [RelayCommand]
@@ -364,8 +683,20 @@ public partial class MainViewModel : ViewModelBase
                 var password = Password;
                 var vault = await Task.Run(() => Vault.Create(VaultPath, password, 0, config));
                 _vault = vault;
+                if (_headerKey is not null)
+                {
+                    CryptographicOperations.ZeroMemory(_headerKey);
+                }
+
+                _headerKey = vault.GetHeaderKeyCopy();
+                VaultHeaderSession.Store(VaultPath, _headerKey);
                 ApplyVaultConfig(vault.Config);
                 IsOobeVisible = false;
+                IsVaultLocked = false;
+                RecoveryKeyText = vault.RecoveryCode;
+                IsRecoveryKeyConfirmed = false;
+                IsRecoveryKeyDialogVisible = true;
+                RefreshKeystoreProperties();
                 Status = L.CreatedVault(
                     vault.Config.BaseCount,
                     vault.Config.SlotsPerBase,
@@ -625,6 +956,7 @@ public partial class MainViewModel : ViewModelBase
     private void ShowSettings()
     {
         IsSecureKeyboardVisible = false;
+        RefreshKeystoreProperties();
         IsSettingsVisible = true;
     }
 
@@ -908,7 +1240,23 @@ public partial class MainViewModel : ViewModelBase
         _vault?.Dispose();
         _vault = null;
         ResetUiFields();
-        TryOpenExisting();
+
+        if (_headerKey is not null)
+        {
+            try
+            {
+                var vault = Vault.OpenWithHeaderKey(VaultPath, _headerKey);
+                ApplyUnlockedVault(vault, storeSession: false, allowStartupCapture: false);
+                return;
+            }
+            catch (Exception ex)
+            {
+                Status = L.CouldNotOpenExistingVault(ex.Message);
+            }
+        }
+
+        IsVaultLocked = true;
+        RefreshKeystoreProperties();
     }
 
     public async Task ApplyScreenOffMaintenanceAsync()
@@ -966,6 +1314,8 @@ public partial class MainViewModel : ViewModelBase
         // Keep the visible status line consistent with the newly selected language.
         Status = Localization.Current.StatusReady;
         OnPropertyChanged(nameof(PasswordStrengthText));
+        OnPropertyChanged(nameof(KeystoreToggleButtonText));
+        OnPropertyChanged(nameof(KeystoreStatusText));
         RebuildSecureKeyboard();
     }
 
@@ -986,6 +1336,12 @@ public partial class MainViewModel : ViewModelBase
         }
 
         _vault?.Dispose();
+        if (_headerKey is not null)
+        {
+            CryptographicOperations.ZeroMemory(_headerKey);
+            _headerKey = null;
+        }
+
         _gate.Dispose();
     }
 }

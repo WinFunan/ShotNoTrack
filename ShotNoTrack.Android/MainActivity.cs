@@ -21,6 +21,7 @@ public class MainActivity : AvaloniaMainActivity
     private AndroidCameraCaptureLauncher? _cameraLauncher;
     private AndroidBrowserLauncher? _browserLauncher;
     private AndroidBaseOperationsLauncher? _baseOperationsLauncher;
+    private AndroidHeaderKeyProtector? _headerKeyProtector;
     private ScreenOffReceiver? _screenOffReceiver;
 
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -40,6 +41,8 @@ public class MainActivity : AvaloniaMainActivity
         PlatformServices.Browser = _browserLauncher;
         _baseOperationsLauncher = new AndroidBaseOperationsLauncher(this);
         PlatformServices.BaseOperations = _baseOperationsLauncher;
+        _headerKeyProtector = new AndroidHeaderKeyProtector(this);
+        PlatformServices.HeaderKeyProtector = _headerKeyProtector;
         RegisterScreenOffReceiver();
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate end");
     }
@@ -132,6 +135,11 @@ public class MainActivity : AvaloniaMainActivity
             PlatformServices.BaseOperations = null;
         }
 
+        if (ReferenceEquals(PlatformServices.HeaderKeyProtector, _headerKeyProtector))
+        {
+            PlatformServices.HeaderKeyProtector = null;
+        }
+
         base.OnDestroy();
         global::ShotNoTrack.AppViewFactory.ReleaseMainViewModel();
     }
@@ -187,6 +195,18 @@ public class MainActivity : AvaloniaMainActivity
     {
         base.OnResume();
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnResume");
+    }
+
+    public override void OnBackPressed()
+    {
+        // The newly created vault's recovery key must be explicitly saved and
+        // acknowledged before the user can navigate away.
+        if (global::ShotNoTrack.AppViewFactory.IsRecoveryKeyDialogVisible)
+        {
+            return;
+        }
+
+        base.OnBackPressed();
     }
 
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)

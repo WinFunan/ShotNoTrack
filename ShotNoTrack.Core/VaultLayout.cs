@@ -27,39 +27,57 @@ public static class VaultLayout
     // Big enough for the UI's randomized defaults (up to 20 bases x 16 slots x 4 MiB).
     public const long MaxTotalSize = 2L * 1024 * 1024 * 1024;
 
-    // v3 manifest at offset 0. The manifest is plaintext so the app can locate
-    // bases before any password is entered; this is a deliberate prototype
-    // trade-off (the layout is observable metadata).
+    // v4 encrypted manifest payload (64 bytes) stored inside the fixed outer
+    // header envelope. No plaintext magic, version, layout fields, or flags are
+    // visible at the start of the file.
     public const int ManifestSize = 64;
     public const int ManifestVersionOffset = 8;
     public const int ManifestBaseCountOffset = 12;
     public const int ManifestSlotsPerBaseOffset = 16;
     public const int ManifestSlotBodySizeOffset = 20;
     public const int ManifestFlagsOffset = 24;
-    public const int ManifestVersion = 3;
+    public const int ManifestVersion = 4;
     public static ReadOnlySpan<byte> ManifestMagic => "SNTVAULT"u8;
 
-    // Fixed write-ahead journal immediately after the manifest. Only one
-    // transaction is in flight at a time; the payload area is sized for the
-    // largest record (slot record or base header).
-    public const int JournalHeaderSize = 64;
-    public const int JournalVersion = 1;
-    public const int JournalOffset = ManifestSize;
-    public const int JournalMagicLength = 8;
-    public const int JournalVersionOffset = 8;
-    public const int JournalTypeOffset = 12;
-    public const int JournalBaseIndexOffset = 16;
-    public const int JournalSlotIndexOffset = 20;
-    public const int JournalPayloadLengthOffset = 24;
-    public const int JournalHashOffset = 32;
+    // Random-looking outer header envelope at offset 0. All fields look like
+    // random bytes without the corresponding key.
+    public const int HeaderEnvelopeSize = 512;
+    public const int HeaderKeySize = 32;
+    public const int RecoveryKeySize = 32;
+    public const int RecoverySaltSize = 16;
+    public const int EnvelopeRecoverySaltOffset = 0;
+    public const int EnvelopeRecoveryNonceOffset = 16;
+    public const int EnvelopeRecoveryCiphertextOffset = 28;
+    public const int EnvelopeRecoveryTagOffset = 60;
+    public const int EnvelopeKeystoreWrapOffset = 76;
+    public const int EnvelopeKeystoreWrapSize = 60;
+    public const int EnvelopeHeaderNonceOffset = 136;
+    public const int EnvelopeHeaderCiphertextOffset = 148;
+    public const int EnvelopeHeaderTagOffset = 212;
+
+    // Fixed write-ahead journal immediately after the header envelope. The
+    // journal metadata is encrypted with the header key; idle journal bytes are
+    // indistinguishable from random.
+    public const int JournalHeaderSize = 128;
+    public const int JournalVersion = 2;
+    public const int JournalOffset = HeaderEnvelopeSize;
+    public const int JournalMetadataSize = 64;
+    public const int JournalNonceOffset = 0;
+    public const int JournalCiphertextOffset = 12;
+    public const int JournalTagOffset = 76;
+    public const int JournalMetaVersionOffset = 0;
+    public const int JournalMetaTypeOffset = 4;
+    public const int JournalMetaBaseIndexOffset = 8;
+    public const int JournalMetaSlotIndexOffset = 12;
+    public const int JournalMetaPayloadLengthOffset = 16;
+    public const int JournalMetaPayloadHashOffset = 20;
     public const int JournalHashSize = 32;
-    public const int JournalFieldsOffset = 8;
-    public const int JournalFieldsSize = 24;
-    public static ReadOnlySpan<byte> JournalMagic => "SNTWAL01"u8;
 
     // ML-KEM-768: 1184-byte public key, 1088-byte ciphertext, 32-byte secret.
-    // The base header leaves room for ML-KEM-1024 as well.
+    // The base header leaves room for ML-KEM-1024 as well. On disk each base
+    // header is AEAD-encrypted with a key derived from the vault header key.
     public const int BaseHeaderSize = 8192;
+    public const int BaseHeaderRecordSize = BaseHeaderSize + AesNonceSize + AesTagSize;
     public const int SlotHeaderSize = 1280;
 
     // Base header offsets.

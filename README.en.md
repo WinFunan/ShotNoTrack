@@ -26,7 +26,9 @@ installable Android Debug APKs with GitHub Actions.
 | Crash-safe transactions (WAL) | ✅ Fixed write-ahead journal; slot writes / base activation survive power loss; vault creation uses temp file + atomic rename |
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |
-| Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v3 manifest + WAL + mtime obfuscation (bit 0 enabled by default) |
+| Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v4 encrypted header envelope + encrypted WAL/BaseHeader + mtime obfuscation (bit 0 enabled by default) |
+| Hardware-bound vault header | ✅ Optional Android Keystore biometric/lockscreen strict binding (off by default; must be enabled in Settings); 15-minute in-process auth grace; falls back to recovery key |
+| External recovery key | ✅ 256-bit recovery key shown once at creation; restores only the header key; never stored in plaintext |
 | OOBE & screen-off maintenance | ✅ Privacy policy checkbox required before continuing; automatic cover traffic and screen-off mtime-bit flip are both asked in OOBE and enabled by default |
 | New-vault confirmation | ✅ Shows estimated disk usage before creation |
 | Argon2id unlocks the base private key | ✅ |
@@ -146,79 +148,101 @@ The entire vault is a **pre-allocated, randomly filled** single file. Each base 
 logical region in the file, and each slot is a fixed-size record. Unused slots keep
 random bytes; there is no "used/unused" marker.
 
-The file starts with a 64-byte plaintext **v3 layout manifest**:
+The file no longer starts with a plaintext magic, version, layout, offsets, or flags.
+A v4 vault begins with a fixed 512-byte **header envelope** padded with random bytes;
+without the header key the entire prefix is indistinguishable from random data:
 
 ```
-[0..8)   magic "SNTVAULT"
-[8..12)  version = 3
-[12..16) baseCount        (1..32)
-[16..20) slotsPerBase     (1..128)
-[20..24) slotBodySize     (16 KiB..8 MiB)
-[24..28) flags             (uint32 LE; bit 0 = AutoMtimeObfuscation, enabled by default on new vaults; all other bits must be 0)
-[28..64) random padding
+HeaderEnvelope (512 B, random-looking)
+  ├─ Recovery wrap (76 B): salt + nonce + AES-256-GCM(HK) + tag
+  ├─ Keystore wrap slot (60 B): HK wrapped by Android Keystore, or random bytes when disabled
+  ├─ Encrypted manifest (12 + 64 + 16 B): v4 manifest encrypted with HK (magic/version/baseCount/slotsPerBase/slotBodySize/flags)
+  └─ random padding
 ```
 
-The manifest locates bases before the password is entered; this is a trade-off for
-the prototype, and the layout itself is observable metadata. The total container
-size is capped at 2 GiB. The UI lets you configure the number of bases, slots
-per base, and slot capacity; an existing vault uses its own manifest once opened.
-For a new vault the UI randomizes the defaults (8–20 bases and 512 KiB–4 MiB per
-slot) and shows a confirmation dialog with the estimated disk usage before creating it.
-**Old development vaults (including older v3 manifests without the flags field)
-are no longer compatible.**
+- **Header key (HK)** is a random 256-bit key generated per vault, kept only in process
+  memory and zeroed on lock/dispose.
+- **Recovery key** is a 256-bit external key generated at vault creation and shown exactly
+  once (16 groups of 4 hex digits). It wraps only HK, does not directly encrypt base
+  private keys, and is never stored in plaintext on the device. If it is lost and the
+  device Keystore is unavailable, the vault header cannot be recovered.
+- **Strict Keystore binding** is an opt-in setting that is off by default and must be
+  explicitly enabled by the user in Settings. When enabled, Android Keystore generates a
+  non-exportable AES-256-GCM device key that requires biometric/lockscreen authentication
+  for use; it wraps the current HK and stores the 60-byte result in the Keystore wrap slot.
+  Android 11+ uses per-use auth keys (biometric strong or device credential); Android 10
+  uses a 30-second auth-validity key with BiometricPrompt. After successful auth, the app
+  skips re-authentication for 15 minutes within the same process (in-memory cache only;
+  process restart clears it).
+- On launch there is no structured marker at the start of the file: if a vault file exists
+  and a matching Keystore entry is detected, the app prompts for authentication before
+  entering the main UI. Cancellation, failure, or an invalidated key falls back to
+  recovery-key entry. With Keystore disabled, the recovery key unlocks the header directly.
+- The manifest, WAL metadata, and every BaseHeader are encrypted with HK (or HKDF-derived
+  subkeys); without HK, the base count, slot counts, slot capacity, base public keys, and
+  transaction targets are unreadable.
+- Total container size is capped at 2 GiB. The UI lets you configure base count, slots per
+  base, and slot capacity; an unlocked existing vault uses its own encrypted manifest.
+  For a new vault the UI randomizes defaults (8–20 bases and 512 KiB–4 MiB per slot) and
+  shows a confirmation dialog with estimated disk usage before creating it.
+- **v4 is incompatible with all old development vaults (v1/v2/v3); delete and recreate
+  them.** File size, write timing, and before/after block changes remain side channels that
+  encryption alone cannot hide.
 
-Bit 0 of `flags` is the **mtime obfuscation bit**
+Bit 0 of `flags` is still the **mtime obfuscation bit**
 (`VaultFlags.AutoMtimeObfuscation`) and is set by default on new vaults. When
 enabled, after every slot write, base activation, WAL recovery, and screen-off
 cover traffic the app sets the file mtime (best-effort via the open file handle)
-to a random time 2–365 days in the past to reduce write-time traces. Older
-vaults with this bit cleared keep their mtime untouched.
+to a random time 2–365 days in the past to reduce write-time traces.
 If "flip the mtime obfuscation bit when the screen turns off" is enabled (asked
 in OOBE and selected by default), screen-off while the app runs (including in
-the background) flips this manifest bit (1↔0) through a WAL transaction and then
-re-randomizes mtime; the bit itself thus also acts as a screen-off cover write.
+the background) flips this encrypted manifest bit (1↔0) through a WAL transaction
+and re-randomizes mtime.
 
 ### Layout example
 
 ```
-Vault = [Manifest 64 B][Journal: header 64 B + payload][Base 00]...[Base N-1]
-Base  = [BaseHeader 8 KiB][Slot 0][Slot 1]...[Slot M-1]
+Vault = [HeaderEnvelope 512 B][Journal: encrypted header 128 B + payload][Base 00]...[Base N-1]
+Base  = [EncryptedBaseHeader 8220 B = nonce 12 + ciphertext 8192 + tag 16][Slot 0]...[Slot M-1]
 Slot  = [SlotHeader 1280 B][SlotBody: slotBodySize]
 ```
 
-The journal payload area is `max(slotRecordSize, 8192)` bytes; the whole journal region
-is randomly filled when the vault is created.
+The journal payload area is `max(slotRecordSize, baseHeaderRecordSize, 4)` bytes; the whole
+journal region is randomly filled when the vault is created.
 
 ### Transactions and write-ahead journal (WAL)
 
-- Before writing or overwriting a slot, the complete slot record (header + body
-  ciphertext) is written to the journal payload. Then the journal header (type,
-  base/slot, length, SHA-256 checksum) is written and flushed with `Flush(true)`.
-  Finally the 8-byte magic `"SNTWAL01"` is written and flushed as the commit point.
-- After commit, the payload is written to the target slot; the journal header is then
-  overwritten with random bytes and flushed, followed by CSPRNG bytes over the entire
-  journal payload area and another flush. If power is lost during the target write,
-  the next `Vault.Open` detects the committed journal and replays the full record.
-- Base activation (re-key) is also transactional: the new BaseHeader is built and
-  committed to the journal first, then written to the base header and all slots of that
-  base are overwritten with random bytes. Power loss before commit leaves the old base
-  intact; after commit, recovery completes the new header and slot wipe.
-- Uncommitted or torn journals (wrong magic, invalid version/length, or SHA-256 mismatch)
-  are ignored and cleared during open without touching target data.
+- Journal metadata (version, type, base/slot, payload length, SHA-256) is encrypted with an
+  AES-GCM journal key derived from HK. The 128-byte journal header holds only the nonce,
+  ciphertext, tag, and random padding; there is no fixed magic.
+- Before writing or overwriting a slot, the journal header is randomized and flushed, the
+  complete slot record (header + body ciphertext) is written to the payload and flushed,
+  and finally the encrypted journal header is written and flushed again; a valid AEAD tag is
+  the commit marker. After commit the payload is written to the target slot and the whole
+  journal region is randomized.
+- `Vault.Open` decrypts the journal header with HK; only committed transactions that pass
+  authentication are replayed. Uncommitted, torn, or idle random journals fail AEAD
+  verification and are ignored without touching target data.
+- Base activation (re-key) is also transactional: the new encrypted BaseHeader record is
+  committed to the journal first, then written to the base and all its slots are overwritten
+  with random bytes. Power loss before commit leaves the old base intact; after commit,
+  recovery completes the new header and slot wipe.
+- BaseHeaders themselves are AES-GCM encrypted with a per-base subkey derived from HK;
+  copying a record to another base index fails authentication.
 - New vault creation writes to a temporary file in the same directory, flushes it with
-  `Flush(true)`, and atomically renames it into place; failures clean up the temporary
-  file so a power loss during creation does not leave a half-written container.
-- The journal is a fixed single-record area with no history, timestamps, sequence
-  numbers, or operation counters. After a normal commit or recovery the whole region is
-  overwritten with random bytes, so no duplicate ciphertext of the target slot/base header
-  remains. While a transaction is in flight, or after a power loss before the next open
-  recovers it, the journal header necessarily contains the base/slot/type metadata needed
-  for automatic recovery; hiding that transient metadata too would require a device
-  keystore or external key and is not implemented.
+  `Flush(true)`, and atomically renames it into place; failures clean up the temporary file.
+- The journal is a fixed single-record area with no history, timestamps, sequence numbers,
+  or operation counters; when idle it is indistinguishable from random bytes.
 
 ### Key hierarchy
 
 ```
+Recovery key (stored externally) or Android Keystore (opt-in in Settings, strictly device-bound)
+  └─ unwrap ──> HK (random 256-bit header key, memory only)
+                 ├─ AES-256-GCM ──> v4 encrypted manifest (layout/flags)
+                 ├─ HKDF ──> journal key ──> encrypted WAL metadata
+                 └─ HKDF(baseIndex) ──> encrypted BaseHeader (ML-KEM public key + encrypted private key)
+
 User password
   └─ Argon2id(salt, m=32MiB, t=3, p=4)
        └─ KEK ──AES-256-GCM──> base private key (ML-KEM-768)
@@ -293,20 +317,17 @@ of recent-apps thumbnails.
    current capture path does "memory → encrypt → zero," but CameraX and the system
    camera stack itself may leave temporary buffers/logs and needs further auditing.
 4. **Cover traffic is still basic.** By default, screen-off randomly rewrites the
-   random padding in slot/base headers and the journal area, and obfuscates mtime;
-   it does not write fake slot records and cannot hide real slot-body changes in
-   before/after block-level snapshots. Real-world use still needs full cover writes,
-   excluding backups/indexes/snapshots, and avoiding logs and temporary files.
+   random padding in slot headers and the journal area, and obfuscates mtime; it does
+   not write fake slot records and cannot hide real slot-body changes in before/after
+   block-level snapshots. Real-world use still needs full cover writes, excluding
+   backups/indexes/snapshots, and avoiding logs and temporary files.
 5. **Power-loss recovery depends on `fsync` and storage-device behavior.** Slot writes
-   and base activation are journaled and replayed after a committed transaction, and
-   vault creation uses a temp file + atomic rename; however, the journal is not a
-   replicated/checksummed filesystem and cannot defend against flash firmware ignoring
-   flushes, media corruption, filesystem corruption, or malicious tampering. After a
-   normal commit or recovery the whole journal region is randomized, but while a
-   transaction is in flight or after a power loss before the next open recovers it, the
-   journal header contains the base/slot/type metadata needed for automatic recovery.
-   Hiding that transient metadata too would require a device keystore or external key,
-   which is not implemented.
+   and base activation are journaled through encrypted metadata and replayed after a
+   committed transaction, and vault creation uses a temp file + atomic rename; however,
+   the journal is not a replicated/checksummed filesystem and cannot defend against flash
+   firmware ignoring flushes, media corruption, filesystem corruption, or malicious
+   tampering. After a normal commit or recovery the whole journal region is randomized,
+   and an idle journal is indistinguishable from random bytes.
 6. **ML-KEM uses BouncyCastle's managed implementation.** This is for Android
    availability; its implementation, constant-time properties, and performance need
    to be audited before production use.
@@ -318,13 +339,19 @@ of recent-apps thumbnails.
    the device but no password / can only inspect files; it does not promise protection
    against an adversary who can image the storage, record the screen, keylog, or force
    disclosure of all passwords.
-9. **The layout manifest is plaintext metadata.** The base count, slot count, and slot
-   capacity at the start of a v3 file are readable; this lets a custom layout be
-   located before the password is entered. A more concealed layout encoding could be
-   considered later.
-10. **v1 vaults are incompatible.** Earlier fixed-layout files have no v3 manifest and
-    cannot be opened by this version.
-11. **Automatic mtime obfuscation only changes mtime.** With bit 0 of `flags` enabled
+9. **v4 hides fixed structure and layout, but side channels remain.** File size, write
+   timing, mtime/ctime, filesystem journals, snapshots, and block-level before/after
+   changes can still reveal activity patterns; hash/length/layout values themselves no
+   longer appear in plaintext. Weak base passwords can still be attacked offline once an
+   adversary obtains the header key (for example via the recovery key or Keystore auth).
+10. **v4 is incompatible with old development vaults.** v1/v2/v3 files cannot be opened
+    and must be deleted and recreated.
+11. **The recovery key must be stored externally by the user.** The app does not store
+    the recovery key in plaintext; if the device Keystore is unusable and the user loses
+    the recovery key, the vault header (and the location of all bases) is unrecoverable.
+    With Keystore disabled, every new process launch requires the recovery key; once
+    enabled, successful auth grants a 15-minute in-process grace period.
+12. **Automatic mtime obfuscation only changes mtime.** With bit 0 of `flags` enabled
     by default, slot writes, base activation, recovery, and cover traffic set mtime to a
     random time 2–365 days in the past. This is best-effort (some filesystems may reject
     handle-based timestamps) and cannot hide ctime/atime, filesystem journals, snapshots,
@@ -336,7 +363,8 @@ of recent-apps thumbnails.
 
 - [x] Replace RSA with fully managed ML-KEM-768 (BouncyCastle)
 - [x] Android camera capture: CameraX → memory → immediate encryption → wipe
-- [x] Configurable base count / slots per base / slot capacity (v3 manifest)
+- [x] Configurable base count / slots per base / slot capacity (v4 encrypted manifest)
+- [x] v4 random-looking header envelope: recovery key + optional Android Keystore biometric/lockscreen binding; encrypted manifest/WAL/BaseHeader
 - [ ] KeySlot redesign (8 independent key slots all unlock the same master key) and slot-level steganography (no reserved area)
 - [ ] Video capture and multi-slot sharding
 - [ ] Shard photos/videos across multiple slots with an encrypted index
@@ -358,7 +386,7 @@ of recent-apps thumbnails.
 ### KeySlot and slot-level steganography (replacing the reserved-area approach)
 
 > The following are design goals, not yet implemented. The current implementation is
-> still a single Base key + v3 manifest + slot record format.
+> still a single Base key + v4 encrypted header envelope + slot record format.
 
 #### KeySlot
 

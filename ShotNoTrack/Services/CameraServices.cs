@@ -36,6 +36,7 @@ public static class PlatformServices
     public static IExternalBrowserLauncher? Browser { get; set; }
     public static IBaseOperationsLauncher? BaseOperations { get; set; }
     public static ISlotExporter? SlotExporter { get; set; }
+    public static IVaultHeaderKeyProtector? HeaderKeyProtector { get; set; }
 
     /// <summary>
     /// Registered by the active vault view model; invoked in the background
