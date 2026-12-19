@@ -6,15 +6,15 @@ namespace ShotNoTrack.Core;
 /// <summary>
 /// In-process header-key cache implementing the N-minute authentication grace
 /// period. Nothing here is persisted; a process restart always requires
-/// Keystore authentication or the external recovery key. Entries are zeroed on
-/// expiry or explicit clear.
+/// Keystore authentication or the external recovery key. The cached key lives
+/// in a pinned buffer and is zeroed on expiry or explicit clear.
 /// </summary>
 public static class VaultHeaderSession
 {
     public static readonly TimeSpan GracePeriod = TimeSpan.FromMinutes(15);
 
     private static readonly object Sync = new();
-    private static byte[]? _headerKey;
+    private static PinnedByteBuffer? _headerKey;
     private static DateTimeOffset _verifiedAt;
     private static string? _path;
 
@@ -25,15 +25,38 @@ public static class VaultHeaderSession
         headerKey = Array.Empty<byte>();
         lock (Sync)
         {
-            if (_headerKey is null ||
-                !string.Equals(_path, path, StringComparison.Ordinal) ||
-                Clock() - _verifiedAt > GracePeriod)
+            if (!IsValidLocked(path))
             {
-                ClearLocked();
                 return false;
             }
 
-            headerKey = _headerKey.ToArray();
+            headerKey = _headerKey!.AsReadOnlySpan().ToArray();
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Copies the cached header key directly into a caller-supplied
+    /// (preferably pinned) buffer, avoiding an extra ordinary heap copy.
+    /// </summary>
+    public static bool TryCopy(string path, Span<byte> headerKey)
+    {
+        lock (Sync)
+        {
+            if (!IsValidLocked(path))
+            {
+                return false;
+            }
+
+            var source = _headerKey!.AsReadOnlySpan();
+            if (headerKey.Length < source.Length)
+            {
+                throw new ArgumentException(
+                    "Destination buffer is too small for the cached header key.",
+                    nameof(headerKey));
+            }
+
+            source.CopyTo(headerKey);
             return true;
         }
     }
@@ -48,7 +71,9 @@ public static class VaultHeaderSession
         lock (Sync)
         {
             ClearLocked();
-            _headerKey = headerKey.ToArray();
+            var buffer = new PinnedByteBuffer(headerKey.Length);
+            headerKey.CopyTo(buffer.AsSpan());
+            _headerKey = buffer;
             _verifiedAt = Clock();
             _path = path;
         }
@@ -62,11 +87,24 @@ public static class VaultHeaderSession
         }
     }
 
+    private static bool IsValidLocked(string path)
+    {
+        if (_headerKey is null ||
+            !string.Equals(_path, path, StringComparison.Ordinal) ||
+            Clock() - _verifiedAt > GracePeriod)
+        {
+            ClearLocked();
+            return false;
+        }
+
+        return true;
+    }
+
     private static void ClearLocked()
     {
         if (_headerKey is not null)
         {
-            CryptographicOperations.ZeroMemory(_headerKey);
+            _headerKey.Dispose();
             _headerKey = null;
         }
 

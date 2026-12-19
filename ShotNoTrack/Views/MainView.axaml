@@ -73,7 +73,7 @@
                          Height="150" />
 
                 <StackPanel Spacing="4">
-                    <TextBox Text="{Binding Password, Mode=TwoWay}"
+                    <TextBox x:Name="SystemPasswordBox"
                              IsVisible="{Binding UseSystemPasswordBox}"
                              PlaceholderText="{Binding L.BasePasswordPlaceholder}"
                              PasswordChar="*"
@@ -155,7 +155,7 @@
                     <TextBlock Text="{Binding L.RecoveryUnlockDescription}"
                                Foreground="#C8C8C8"
                                TextWrapping="Wrap" />
-                    <TextBox Text="{Binding RecoveryCodeInput, Mode=TwoWay}"
+                    <TextBox x:Name="RecoveryCodeBox"
                              PlaceholderText="{Binding L.RecoveryCodePlaceholder}"
                              FontFamily="Consolas,monospace"
                              TextWrapping="Wrap"

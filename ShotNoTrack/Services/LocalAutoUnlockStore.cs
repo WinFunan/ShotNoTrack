@@ -38,7 +38,7 @@ public static class LocalAutoUnlockStore
         }
     }
 
-    public static byte[] CreateAndSaveKey()
+    public static PinnedByteBuffer CreateAndSaveKey()
     {
         var path = TryGetKeyPath()
             ?? throw new InvalidOperationException("Auto-unlock key path is unavailable.");
@@ -48,21 +48,29 @@ public static class LocalAutoUnlockStore
             Directory.CreateDirectory(directory);
         }
 
-        var key = RandomNumberGenerator.GetBytes(KeySize);
+        var key = new PinnedByteBuffer(KeySize);
         try
         {
-            File.WriteAllBytes(path, key);
+            RandomNumberGenerator.Fill(key.AsSpan());
+            using var stream = new FileStream(
+                path,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None);
+            stream.Write(key.AsReadOnlySpan());
+            stream.Flush(true);
             return key;
         }
         catch
         {
-            CryptographicOperations.ZeroMemory(key);
+            key.Dispose();
             throw;
         }
     }
 
-    public static byte[]? TryReadKey()
+    public static PinnedByteBuffer? TryReadKey()
     {
+        PinnedByteBuffer? key = null;
         try
         {
             var path = TryGetKeyPath();
@@ -71,17 +79,23 @@ public static class LocalAutoUnlockStore
                 return null;
             }
 
-            var key = File.ReadAllBytes(path);
-            if (key.Length != KeySize)
+            using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read);
+            if (stream.Length != KeySize)
             {
-                CryptographicOperations.ZeroMemory(key);
                 return null;
             }
 
+            key = new PinnedByteBuffer(KeySize);
+            stream.ReadExactly(key.AsSpan());
             return key;
         }
         catch
         {
+            key?.Dispose();
             return null;
         }
     }

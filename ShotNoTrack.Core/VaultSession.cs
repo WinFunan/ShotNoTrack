@@ -182,6 +182,7 @@ public sealed class VaultSession : IDisposable
         }
 
         _disposed = true;
+        MlKem.DestroyPrivateKeyMaterial(_privateKey);
     }
 
     private readonly record struct SlotMeta(uint Length, uint Type);

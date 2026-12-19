@@ -318,11 +318,24 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG。
     Base 激活、恢复及封面流量后会把 mtime 随机设为过去 2–365 天内的某个时间；
     但这是 best-effort（部分文件系统可能拒绝通过句柄改时间），且无法隐藏 ctime/atime、
     文件系统日志、快照或块级变化，也不能保证 mtime 一定早于实际时间线。
-13. **托管内存中的密钥副本不能完全清零。** 字节缓冲副本会尽量使用
-    `CryptographicOperations.ZeroMemory` 清零；但恢复密钥需要以 C# `string` 显示一次，
-    托管字符串不可变、无法可靠清零，可能在 GC 前残留在内存或转储中。`Vault.TakeRecoveryCode()`
-    会一次性取出并清空 Vault 的引用，UI 在用户确认保存后清空恢复密钥输入/显示；这只能缩短
-    生命周期，不能承诺抗内存取证。
+13. **安全内存只能缩短/减少暴露，不等于抗内存取证。** 长期密钥、密码与恢复密钥材料优先使用
+    pinned buffer（`PinnedByteBuffer` / `PinnedCharBuffer`）并在 Clear/Dispose 时
+    `ZeroMemory`：Vault 的 HK/Journal key、恢复密钥、`VaultHeaderSession` 缓存、
+    `LocalAutoUnlockStore` 本地密钥、`VaultSession` 私钥材料等都会清零；密码与恢复码在
+    ViewModel/Core 中不再保存为不可变 `string`，Core 提供 `ReadOnlySpan<char>` /
+    `ReadOnlySpan<byte>` 密码重载和无临时字符数组的恢复码解析，安全键盘直接写入 pinned 字符缓冲。
+    **仍存在的限制：**
+    - 未开启安全键盘时，系统 IME/TextBox 控件自身仍会临时持有框架 `string`；恢复密钥一次性显示
+      与剪贴板复制也必然产生 `string`。托管字符串不可变、无法可靠清零，`Vault.TakeRecoveryCode()`
+      会一次性取出并清零/丢弃 Vault 的 pinned 恢复密钥，UI 在用户确认保存后清空显示；这只能缩短
+      生命周期。
+    - Argon2id/Konscious、BouncyCastle ML-KEM 内部工作区、JNI/Keystore 桥接、GC 转储、swap
+      或 root 内存读取仍可能留下副本；`VaultSession.Dispose` 会用反射清零固定版本
+      BouncyCastle 2.7.0 私钥对象的 `m_seed`/`m_encoding`，但无法保证库内部所有临时数组。
+    - pinned buffer 避免 GC 移动和额外复制，但不是 `mlock`/不可换出保证；也不能防御拥有
+      root/内存取证能力的对手。
+    - 密码输入缓冲容量为 1024 字符、恢复码输入为 512 字符；超出部分不会进入缓冲区（密码会被
+      截断到前 1024 字符，恢复码可能因此被判定为格式错误）。
 14. **15 分钟缓存与 Android 10 认证窗口不是逐操作认证。** 同一进程内认证成功后 15 分钟内
     会复用内存中的头密钥缓存；Android 10 使用 30 秒有效期 Keystore 密钥并在认证后立即使用，
     不同于 Android 11+ 的按次 CryptoObject 绑定。这是可用性折中：已解锁进程或时间窗口内
@@ -357,7 +370,7 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG。
 - [x] 息屏自动封面流量（填充区/Journal 区随机化）与自动 mtime 混淆（新 Vault 默认开启）
 - [ ] 完整 cover traffic（假 Slot 写入/日志结构布局）、备份与索引排除
 - [ ] 屏幕遮罩、后台切换清屏、禁截图（已加 `FLAG_SECURE`）
-- [ ] 安全内存：pinned buffer、`ZeroMemory`、避免 `string` 保存密码
+- [x] 安全内存：pinned buffer、`ZeroMemory`、避免 `string` 保存密码（Core/UI/ViewModel/安全键盘；系统 IME/TextBox 与库内部副本的限制见已知限制 13）
 - [x] 核心集成测试与确定性模糊测试（CI：多 Base 生命周期、随机/截断/变异容器、畸形清单/恢复码/Slot 头）
 - [ ] Android 仪器测试（Keystore/BiometricPrompt、Activity/UI 与多点触控按住使能）
 
@@ -810,12 +823,32 @@ of recent-apps thumbnails.
     random time 2–365 days in the past. This is best-effort (some filesystems may reject
     handle-based timestamps) and cannot hide ctime/atime, filesystem journals, snapshots,
     or block-level changes.
-13. **Managed-memory key copies cannot be fully zeroed.** Byte buffer copies are wiped
-    with `CryptographicOperations.ZeroMemory` wherever possible; however the recovery key
-    must be shown once as a C# `string`, and managed strings are immutable and cannot be
-    reliably zeroed, so they may remain in memory or dumps until GC. `Vault.TakeRecoveryCode()`
-    returns the code once and clears the vault's reference, and the UI clears the displayed
-    recovery key after confirmation; this shortens exposure but is not memory-forensic safe.
+13. **Secure memory reduces exposure; it is not memory-forensic safe.** Long-lived keys,
+    passwords, and recovery material prefer pinned buffers (`PinnedByteBuffer` /
+    `PinnedCharBuffer`) and are zeroed on Clear/Dispose: the Vault header/journal keys,
+    recovery key, `VaultHeaderSession` cache, `LocalAutoUnlockStore` local key, and
+    `VaultSession` private-key material are wiped. Passwords and recovery input are no
+    longer retained as immutable `string`s in the ViewModel or Core; Core exposes
+    `ReadOnlySpan<char>` / `ReadOnlySpan<byte>` password overloads and recovery parsing
+    without temporary character arrays, and the secure keyboard writes directly into a
+    pinned character buffer. **Remaining limits:**
+    - With the secure keyboard disabled, the system IME/TextBox control itself still
+      temporarily holds a framework `string`; showing/copying the one-time recovery key
+      also necessarily creates a `string`. Managed strings are immutable and cannot be
+      reliably zeroed. `Vault.TakeRecoveryCode()` returns the code once and
+      zeros/discards the vault's pinned recovery buffer, and the UI clears the display
+      after confirmation; this only shortens exposure.
+    - Argon2id/Konscious and BouncyCastle ML-KEM internal workspaces, JNI/Keystore
+      bridging, GC dumps, swap, or root memory access may still retain copies.
+      `VaultSession.Dispose` reflectively wipes `m_seed`/`m_encoding` on the pinned
+      BouncyCastle 2.7.0 private-key object, but cannot guarantee every library-internal
+      temporary array.
+    - Pinned buffers avoid GC movement and extra copies, but they are not an `mlock` /
+      non-swappable guarantee and do not defend against a root or memory-forensic
+      adversary.
+    - Password input capacity is 1024 characters and recovery-code input is 512
+      characters; excess is not stored (passwords truncate to the first 1024 characters;
+      recovery codes may then be rejected as malformed).
 14. **The 15-minute cache and the Android 10 auth window are not per-operation auth.**
     After authentication, the in-memory header-key cache is reused for 15 minutes in the
     same process. Android 10 uses a 30-second auth-validity Keystore key used immediately
@@ -861,7 +894,7 @@ of recent-apps thumbnails.
 - [x] Screen-off automatic cover traffic (padding/journal randomization) and automatic mtime obfuscation (enabled by default on new vaults)
 - [ ] Full cover traffic (fake slot writes / log-structured layout), backup and index exclusion
 - [ ] Screen mask, clear screen on backgrounding, block screenshots (`FLAG_SECURE` already added)
-- [ ] Secure memory: pinned buffers, `ZeroMemory`, avoid storing passwords in `string`
+- [x] Secure memory: pinned buffers, `ZeroMemory`, avoid storing passwords in `string` (Core/UI/ViewModel/secure keyboard; system IME/TextBox and library-copy limits noted in limitation 13)
 - [x] Core integration tests and deterministic fuzzing (CI: multi-base lifecycle, random/truncated/mutated containers, malformed manifest/recovery code/slot header)
 - [ ] Android instrumentation tests (Keystore/BiometricPrompt, Activity/UI, and multi-touch hold-to-enable)
 

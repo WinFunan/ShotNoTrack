@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Reflection;
+using System.Security.Cryptography;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Kems;
 using Org.BouncyCastle.Crypto.Parameters;
@@ -13,6 +15,11 @@ namespace ShotNoTrack.Core;
 /// </summary>
 internal static class MlKem
 {
+    private static readonly FieldInfo? PrivateSeedField = typeof(MLKemPrivateKeyParameters)
+        .GetField("m_seed", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo? PrivateEncodingField = typeof(MLKemPrivateKeyParameters)
+        .GetField("m_encoding", BindingFlags.Instance | BindingFlags.NonPublic);
+
     public static MLKemParameters Parameters => MLKemParameters.ml_kem_768;
 
     public static (byte[] PublicKey, byte[] PrivateKey) GenerateKeyPair()
@@ -48,5 +55,24 @@ internal static class MlKem
         var secret = new byte[decapsulator.SecretLength];
         decapsulator.Decapsulate(encapsulation, secret);
         return secret;
+    }
+
+    /// <summary>
+    /// Best-effort wipe of the private key material held by the pinned
+    /// BouncyCastle 2.7.0 key object (m_seed / m_encoding). The package version
+    /// is centrally pinned; if its internals change, the reflection lookup
+    /// simply finds no fields and the object is still released with the session.
+    /// </summary>
+    public static void DestroyPrivateKeyMaterial(MLKemPrivateKeyParameters privateKey)
+    {
+        if (PrivateSeedField?.GetValue(privateKey) is byte[] seed)
+        {
+            CryptographicOperations.ZeroMemory(seed);
+        }
+
+        if (PrivateEncodingField?.GetValue(privateKey) is byte[] encoding)
+        {
+            CryptographicOperations.ZeroMemory(encoding);
+        }
     }
 }

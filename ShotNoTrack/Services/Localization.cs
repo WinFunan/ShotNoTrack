@@ -77,8 +77,8 @@ public sealed class Localization : INotifyPropertyChanged
     public string SecureKeyboardLabel => Pick("使用安全键盘", "Use secure keyboard");
 
     public string SecureKeyboardHint => Pick(
-        "开启后，点击密码框会打开应用内安全键盘，不唤起系统输入法；设置会保存。其他输入框仍使用系统输入法。",
-        "When enabled, tapping the password field opens the in-app secure keyboard instead of the system IME. The setting is saved; other text fields still use the system IME.");
+        "开启后，点击密码框会打开应用内安全键盘，不唤起系统输入法；设置会保存。其他输入框仍使用系统输入法。未开启时系统 TextBox 控件自身可能临时保存不可变字符串；高敏感场景建议开启安全键盘。",
+        "When enabled, tapping the password field opens the in-app secure keyboard instead of the system IME. The setting is saved; other text fields still use the system IME. When disabled, the system TextBox control itself may temporarily hold an immutable string; enable the secure keyboard for sensitive passwords.");
 
     public string SecurePasswordPlaceholder => Pick(
         "Base 密码（点按使用安全键盘）",

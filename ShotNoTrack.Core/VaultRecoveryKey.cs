@@ -14,14 +14,15 @@ public static class VaultRecoveryKey
 
     public static string Generate()
     {
-        var key = RandomNumberGenerator.GetBytes(KeySize);
+        var key = new PinnedByteBuffer(KeySize);
         try
         {
-            return Format(key);
+            RandomNumberGenerator.Fill(key.AsSpan());
+            return Format(key.AsReadOnlySpan());
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(key);
+            key.Dispose();
         }
     }
 
@@ -48,6 +49,62 @@ public static class VaultRecoveryKey
         return builder.ToString();
     }
 
+    /// <summary>
+    /// Parses a recovery code directly from the caller's character span into
+    /// <paramref name="key"/> without creating an intermediate immutable string
+    /// or temporary character array. <paramref name="key"/> is only written on
+    /// success; the temporary stack buffer is zeroed in all cases.
+    /// </summary>
+    public static bool TryParse(ReadOnlySpan<char> text, Span<byte> key)
+    {
+        if (key.Length < KeySize)
+        {
+            throw new ArgumentException("Destination buffer must be at least 32 bytes.", nameof(key));
+        }
+
+        Span<byte> parsed = stackalloc byte[KeySize];
+        try
+        {
+            var nibbleIndex = 0;
+            var high = 0;
+            foreach (var c in text)
+            {
+                if (c == '-' || char.IsWhiteSpace(c))
+                {
+                    continue;
+                }
+
+                if (nibbleIndex >= KeySize * 2 || !TryParseHexNibble(c, out var value))
+                {
+                    return false;
+                }
+
+                if ((nibbleIndex & 1) == 0)
+                {
+                    high = value;
+                }
+                else
+                {
+                    parsed[nibbleIndex / 2] = (byte)((high << 4) | value);
+                }
+
+                nibbleIndex++;
+            }
+
+            if (nibbleIndex != KeySize * 2)
+            {
+                return false;
+            }
+
+            parsed.CopyTo(key);
+            return true;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(parsed);
+        }
+    }
+
     public static bool TryParse(string? text, out byte[] key)
     {
         key = Array.Empty<byte>();
@@ -56,42 +113,21 @@ public static class VaultRecoveryKey
             return false;
         }
 
-        var cleaned = new char[KeySize * 2];
-        var length = 0;
-        foreach (var c in text)
+        Span<byte> parsed = stackalloc byte[KeySize];
+        try
         {
-            if (c == '-' || char.IsWhiteSpace(c))
-            {
-                continue;
-            }
-
-            if (length >= cleaned.Length || !TryParseHexNibble(c, out _))
+            if (!TryParse(text.AsSpan(), parsed))
             {
                 return false;
             }
 
-            cleaned[length++] = c;
+            key = parsed.ToArray();
+            return true;
         }
-
-        if (length != cleaned.Length)
+        finally
         {
-            return false;
+            CryptographicOperations.ZeroMemory(parsed);
         }
-
-        var parsed = new byte[KeySize];
-        for (var i = 0; i < parsed.Length; i++)
-        {
-            if (!TryParseHexNibble(cleaned[i * 2], out var high) ||
-                !TryParseHexNibble(cleaned[i * 2 + 1], out var low))
-            {
-                return false;
-            }
-
-            parsed[i] = (byte)((high << 4) | low);
-        }
-
-        key = parsed;
-        return true;
     }
 
     private static bool TryParseHexNibble(char c, out int value)

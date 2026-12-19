@@ -17,10 +17,14 @@ public partial class MainViewModel : ViewModelBase
     private const int MaxStartupBaseCount = 20;
     private const int MinStartupSlotSizeKib = 512;
     private const int MaxStartupSlotSizeKib = 4096;
+    private const int MaxPasswordChars = 1024;
+    private const int MaxRecoveryCodeChars = 512;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly PinnedCharBuffer _password = new(MaxPasswordChars);
+    private readonly PinnedCharBuffer _recoveryCodeInput = new(MaxRecoveryCodeChars);
     private Vault? _vault;
-    private byte[]? _headerKey;
+    private PinnedByteBuffer? _headerKey;
     private bool _disposed;
     private bool _startupCaptureAttempted;
     private bool _keyboardShift;
@@ -38,18 +42,14 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private string _status = Localization.Current.StatusReady;
 
-    [ObservableProperty]
-    private string _password = string.Empty;
+    /// <summary>
+    /// Raised when the view model clears the password so the view can clear
+    /// the system password TextBox (which itself holds a framework string
+    /// while using the system IME).
+    /// </summary>
+    public event Action? PasswordFieldCleared;
 
-    partial void OnPasswordChanged(string value)
-    {
-        OnPropertyChanged(nameof(MaskedPassword));
-        OnPropertyChanged(nameof(HasPassword));
-        OnPropertyChanged(nameof(HasNoPassword));
-        OnPropertyChanged(nameof(PasswordStrengthScore));
-        OnPropertyChanged(nameof(PasswordStrengthValue));
-        OnPropertyChanged(nameof(PasswordStrengthText));
-    }
+    public event Action? RecoveryCodeFieldCleared;
 
     [ObservableProperty]
     private bool _isPrivacyPolicyAccepted;
@@ -77,10 +77,9 @@ public partial class MainViewModel : ViewModelBase
     partial void OnSecureKeyboardEnabledChanged(bool value)
     {
         AppPreferences.SecureKeyboardEnabled = value;
-        if (!value)
-        {
-            IsSecureKeyboardVisible = false;
-        }
+        IsSecureKeyboardVisible = false;
+        // Do not leave a secret in one input path after switching input modes.
+        ClearPassword();
     }
 
     [ObservableProperty]
@@ -88,13 +87,13 @@ public partial class MainViewModel : ViewModelBase
 
     public bool UseSystemPasswordBox => !SecureKeyboardEnabled;
 
-    public string MaskedPassword => new('*', Password.Length);
+    public string MaskedPassword => new('*', _password.Length);
 
-    public bool HasPassword => Password.Length > 0;
+    public bool HasPassword => _password.Length > 0;
 
-    public bool HasNoPassword => Password.Length == 0;
+    public bool HasNoPassword => _password.Length == 0;
 
-    public int PasswordStrengthScore => EvaluatePasswordStrength(Password);
+    public int PasswordStrengthScore => EvaluatePasswordStrength(_password.AsReadOnlySpan());
 
     public double PasswordStrengthValue => PasswordStrengthScore;
 
@@ -148,9 +147,6 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsMainVisible))]
     private bool _isVaultLocked;
-
-    [ObservableProperty]
-    private string _recoveryCodeInput = string.Empty;
 
     [ObservableProperty]
     private bool _isRecoveryKeyDialogVisible;
@@ -268,19 +264,10 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        if (VaultHeaderSession.TryGet(VaultPath, out var cachedHeaderKey))
+        using (var cachedHeaderKey = new PinnedByteBuffer(VaultLayout.HeaderKeySize))
         {
-            bool opened;
-            try
-            {
-                opened = OpenVaultWithHeaderKey(cachedHeaderKey, storeSession: false);
-            }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(cachedHeaderKey);
-            }
-
-            if (opened)
+            if (VaultHeaderSession.TryCopy(VaultPath, cachedHeaderKey.AsSpan()) &&
+                OpenVaultWithHeaderKey(cachedHeaderKey.AsReadOnlySpan(), storeSession: false))
             {
                 return;
             }
@@ -320,7 +307,7 @@ public partial class MainViewModel : ViewModelBase
             return false;
         }
 
-        var localKey = LocalAutoUnlockStore.TryReadKey();
+        using var localKey = LocalAutoUnlockStore.TryReadKey();
         if (localKey is null)
         {
             AppPreferences.LocalAutoUnlockEnabled = false;
@@ -330,9 +317,10 @@ public partial class MainViewModel : ViewModelBase
             return false;
         }
 
+        byte[]? headerKey = null;
         try
         {
-            if (!Vault.TryUnwrapAutoUnlockHeaderKey(VaultPath, localKey, out var headerKey))
+            if (!Vault.TryUnwrapAutoUnlockHeaderKey(VaultPath, localKey.AsReadOnlySpan(), out headerKey))
             {
                 Status = L.LocalAutoUnlockFailedFallback;
                 return false;
@@ -347,11 +335,15 @@ public partial class MainViewModel : ViewModelBase
             finally
             {
                 CryptographicOperations.ZeroMemory(headerKey);
+                headerKey = null;
             }
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(localKey);
+            if (headerKey is not null)
+            {
+                CryptographicOperations.ZeroMemory(headerKey);
+            }
         }
     }
 
@@ -372,15 +364,12 @@ public partial class MainViewModel : ViewModelBase
         _vault?.Dispose();
         _vault = vault;
 
-        if (_headerKey is not null)
-        {
-            CryptographicOperations.ZeroMemory(_headerKey);
-        }
-
-        _headerKey = vault.GetHeaderKeyCopy();
+        _headerKey?.Dispose();
+        _headerKey = new PinnedByteBuffer(VaultLayout.HeaderKeySize);
+        vault.CopyHeaderKey(_headerKey.AsSpan());
         if (storeSession && !IsDangerModeEnabled)
         {
-            VaultHeaderSession.Store(VaultPath, _headerKey);
+            VaultHeaderSession.Store(VaultPath, _headerKey.AsReadOnlySpan());
         }
 
         ApplyVaultConfig(vault.Config);
@@ -398,7 +387,7 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
-    private bool OpenVaultWithHeaderKey(byte[] headerKey, bool storeSession)
+    private bool OpenVaultWithHeaderKey(ReadOnlySpan<byte> headerKey, bool storeSession)
     {
         if (string.IsNullOrEmpty(VaultPath))
         {
@@ -554,7 +543,7 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(RecoveryCodeInput))
+        if (IsRecoveryCodeInputBlank())
         {
             Status = L.RecoveryCodeRequired;
             return;
@@ -563,9 +552,9 @@ public partial class MainViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            var code = RecoveryCodeInput.Trim();
-            var vault = await Task.Run(() => Vault.Open(VaultPath, code));
-            RecoveryCodeInput = string.Empty;
+            using var recoveryCodeSnapshot = _recoveryCodeInput.Clone();
+            var vault = await Task.Run(() => Vault.Open(VaultPath, recoveryCodeSnapshot.AsReadOnlySpan()));
+            ClearRecoveryCodeInput();
             ApplyUnlockedVault(vault, storeSession: true);
         }
         catch (Exception ex)
@@ -675,15 +664,17 @@ public partial class MainViewModel : ViewModelBase
                     protector.DeleteKeystoreKey();
                 }
 
-                var headerKey = _vault.GetHeaderKeyCopy();
+                using var headerKey = new PinnedByteBuffer(VaultLayout.HeaderKeySize);
+                _vault.CopyHeaderKey(headerKey.AsSpan());
+                var headerKeyForPlatform = headerKey.AsReadOnlySpan().ToArray();
                 byte[] wrapped;
                 try
                 {
-                    wrapped = await protector.WrapHeaderKeyAsync(headerKey);
+                    wrapped = await protector.WrapHeaderKeyAsync(headerKeyForPlatform);
                 }
                 finally
                 {
-                    CryptographicOperations.ZeroMemory(headerKey);
+                    CryptographicOperations.ZeroMemory(headerKeyForPlatform);
                 }
 
                 if (wrapped.Length != VaultLayout.EnvelopeKeystoreWrapSize)
@@ -794,12 +785,12 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        byte[]? localKey = null;
+        PinnedByteBuffer? localKey = null;
         try
         {
             PlatformServices.HeaderKeyProtector?.DeleteKeystoreKey();
             localKey = LocalAutoUnlockStore.CreateAndSaveKey();
-            _vault.SetAutoUnlockWrap(localKey);
+            _vault.SetAutoUnlockWrap(localKey.AsReadOnlySpan());
             AppPreferences.LocalAutoUnlockEnabled = true;
             IsLocalAutoUnlockEnabled = true;
             VaultHeaderSession.Clear();
@@ -821,11 +812,7 @@ public partial class MainViewModel : ViewModelBase
         }
         finally
         {
-            if (localKey is not null)
-            {
-                CryptographicOperations.ZeroMemory(localKey);
-            }
-
+            localKey?.Dispose();
             IsLocalAutoUnlockWarningAccepted = false;
             RefreshLocalAutoUnlockProperties();
             RevokeDangerGraceSession();
@@ -877,7 +864,7 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(Password))
+        if (IsPasswordBlank())
         {
             Status = L.PasswordForBase00First;
             return;
@@ -924,13 +911,10 @@ public partial class MainViewModel : ViewModelBase
                 _vault?.Dispose();
                 _vault = null;
 
-                var password = Password;
-                var vault = await Task.Run(() => Vault.Create(VaultPath, password, 0, config));
+                using var passwordSnapshot = _password.Clone();
+                var vault = await Task.Run(
+                    () => Vault.Create(VaultPath, passwordSnapshot.AsReadOnlySpan(), 0, config));
                 _vault = vault;
-                if (_headerKey is not null)
-                {
-                    CryptographicOperations.ZeroMemory(_headerKey);
-                }
 
                 // A newly created container has fresh random wrap slots; old
                 // Keystore / convenience-unlock material must not linger.
@@ -945,14 +929,16 @@ public partial class MainViewModel : ViewModelBase
                 RefreshKeystoreProperties();
                 RefreshLocalAutoUnlockProperties();
 
-                _headerKey = vault.GetHeaderKeyCopy();
+                _headerKey?.Dispose();
+                _headerKey = new PinnedByteBuffer(VaultLayout.HeaderKeySize);
+                vault.CopyHeaderKey(_headerKey.AsSpan());
                 if (IsDangerModeEnabled)
                 {
                     VaultHeaderSession.Clear();
                 }
                 else
                 {
-                    VaultHeaderSession.Store(VaultPath, _headerKey);
+                    VaultHeaderSession.Store(VaultPath, _headerKey.AsReadOnlySpan());
                 }
 
                 ApplyVaultConfig(vault.Config);
@@ -992,7 +978,7 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(Password))
+        if (IsPasswordBlank())
         {
             Status = L.EnterPasswordForThisBase;
             return;
@@ -1009,8 +995,9 @@ public partial class MainViewModel : ViewModelBase
             await _gate.WaitAsync();
             try
             {
-                var password = Password;
-                await Task.Run(() => _vault.ActivateBase(baseIndex, password));
+                var vault = _vault;
+                using var passwordSnapshot = _password.Clone();
+                await Task.Run(() => vault.ActivateBase(baseIndex, passwordSnapshot.AsReadOnlySpan()));
                 Status = L.BaseRekeyed(baseIndex);
             }
             finally
@@ -1044,7 +1031,7 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(Password))
+        if (IsPasswordBlank())
         {
             Status = L.EnterThePasswordForThisBase;
             return;
@@ -1063,8 +1050,8 @@ public partial class MainViewModel : ViewModelBase
             try
             {
                 var vault = _vault ?? throw new InvalidOperationException("Vault is no longer open.");
-                var password = Password;
-                var session = await Task.Run(() => vault.UnlockBase(baseIndex, password));
+                using var passwordSnapshot = _password.Clone();
+                var session = await Task.Run(() => vault.UnlockBase(baseIndex, passwordSnapshot.AsReadOnlySpan()));
                 _vault = null; // ownership moves to the child Activity via the context
                 context = new BaseOperationsContext(vault, session);
             }
@@ -1317,17 +1304,103 @@ public partial class MainViewModel : ViewModelBase
         IsSecureKeyboardVisible = false;
     }
 
-    private void AppendSecureKey(string value)
+    /// <summary>
+    /// Copies text from the system password TextBox into the pinned buffer.
+    /// The framework TextBox still holds its own string while the system IME is
+    /// in use; the view model and crypto layer never retain that string.
+    /// </summary>
+    public void ReplacePassword(ReadOnlySpan<char> text)
     {
-        Password += value;
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (text.Length > _password.Capacity)
+        {
+            text = text[.._password.Capacity];
+        }
+
+        _password.Set(text);
+        NotifyPasswordChanged();
+    }
+
+    public void ReplaceRecoveryCodeInput(ReadOnlySpan<char> text)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (text.Length > _recoveryCodeInput.Capacity)
+        {
+            text = text[.._recoveryCodeInput.Capacity];
+        }
+
+        _recoveryCodeInput.Set(text);
+    }
+
+    private bool IsPasswordBlank()
+    {
+        foreach (var c in _password.AsReadOnlySpan())
+        {
+            if (!char.IsWhiteSpace(c))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool IsRecoveryCodeInputBlank()
+    {
+        foreach (var c in _recoveryCodeInput.AsReadOnlySpan())
+        {
+            if (!char.IsWhiteSpace(c))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void ClearPassword()
+    {
+        _password.Clear();
+        NotifyPasswordChanged();
+        PasswordFieldCleared?.Invoke();
+    }
+
+    private void ClearRecoveryCodeInput()
+    {
+        _recoveryCodeInput.Clear();
+        RecoveryCodeFieldCleared?.Invoke();
+    }
+
+    private void NotifyPasswordChanged()
+    {
+        OnPropertyChanged(nameof(MaskedPassword));
+        OnPropertyChanged(nameof(HasPassword));
+        OnPropertyChanged(nameof(HasNoPassword));
+        OnPropertyChanged(nameof(PasswordStrengthScore));
+        OnPropertyChanged(nameof(PasswordStrengthValue));
+        OnPropertyChanged(nameof(PasswordStrengthText));
+    }
+
+    private void AppendSecureKey(char value)
+    {
+        if (_password.TryAppend(value))
+        {
+            NotifyPasswordChanged();
+        }
     }
 
     private void BackspaceSecureKey()
     {
-        if (Password.Length > 0)
-        {
-            Password = Password[..^1];
-        }
+        _password.Backspace();
+        NotifyPasswordChanged();
     }
 
     private void ToggleSecureKeyboardShift()
@@ -1350,28 +1423,28 @@ public partial class MainViewModel : ViewModelBase
         if (_keyboardSymbols)
         {
             AddSecureKeyboardRow(
-                CharKey("!"), CharKey("@"), CharKey("#"), CharKey("$"), CharKey("%"),
-                CharKey("^"), CharKey("&"), CharKey("*"), CharKey("("), CharKey(")"));
+                CharKey('!'), CharKey('@'), CharKey('#'), CharKey('$'), CharKey('%'),
+                CharKey('^'), CharKey('&'), CharKey('*'), CharKey('('), CharKey(')'));
             AddSecureKeyboardRow(
-                CharKey("-"), CharKey("_"), CharKey("="), CharKey("+"), CharKey("["),
-                CharKey("]"), CharKey("{"), CharKey("}"), CharKey("/"), CharKey("\\"));
+                CharKey('-'), CharKey('_'), CharKey('='), CharKey('+'), CharKey('['),
+                CharKey(']'), CharKey('{'), CharKey('}'), CharKey('/'), CharKey('\\'));
             AddSecureKeyboardRow(
-                CharKey(";"), CharKey(":"), CharKey("'"), CharKey("\""), CharKey("<"),
-                CharKey(">"), CharKey(","), CharKey("."), CharKey("?"), BackspaceKey());
+                CharKey(';'), CharKey(':'), CharKey('\''), CharKey('"'), CharKey('<'),
+                CharKey('>'), CharKey(','), CharKey('.'), CharKey('?'), BackspaceKey());
             AddSecureKeyboardRow(
-                CharKey("~"),
-                CharKey("`"),
-                CharKey("|"),
-                new SecureKeyboardKey(L.SecureKeyboardSpace, () => AppendSecureKey(" ")),
+                CharKey('~'),
+                CharKey('`'),
+                CharKey('|'),
+                new SecureKeyboardKey(L.SecureKeyboardSpace, () => AppendSecureKey(' ')),
                 new SecureKeyboardKey(L.SecureKeyboardLetters, ToggleSecureKeyboardSymbols),
-                new SecureKeyboardKey(L.SecureKeyboardClear, () => Password = string.Empty),
+                new SecureKeyboardKey(L.SecureKeyboardClear, ClearPassword),
                 new SecureKeyboardKey(L.SecureKeyboardClose, CloseSecureKeyboard));
             return;
         }
 
         AddSecureKeyboardRow(
-            CharKey("1"), CharKey("2"), CharKey("3"), CharKey("4"), CharKey("5"),
-            CharKey("6"), CharKey("7"), CharKey("8"), CharKey("9"), CharKey("0"));
+            CharKey('1'), CharKey('2'), CharKey('3'), CharKey('4'), CharKey('5'),
+            CharKey('6'), CharKey('7'), CharKey('8'), CharKey('9'), CharKey('0'));
         AddSecureKeyboardRow(
             LetterKey('q'), LetterKey('w'), LetterKey('e'), LetterKey('r'), LetterKey('t'),
             LetterKey('y'), LetterKey('u'), LetterKey('i'), LetterKey('o'), LetterKey('p'));
@@ -1382,12 +1455,12 @@ public partial class MainViewModel : ViewModelBase
             new SecureKeyboardKey("⇧", ToggleSecureKeyboardShift),
             LetterKey('z'), LetterKey('x'), LetterKey('c'), LetterKey('v'),
             LetterKey('b'), LetterKey('n'), LetterKey('m'),
-            CharKey("!"), CharKey("?"));
+            CharKey('!'), CharKey('?'));
         AddSecureKeyboardRow(
             new SecureKeyboardKey(L.SecureKeyboardSymbols, ToggleSecureKeyboardSymbols),
-            new SecureKeyboardKey(L.SecureKeyboardSpace, () => AppendSecureKey(" ")),
-            CharKey("."), CharKey("_"), CharKey("-"), CharKey("@"), CharKey("#"), CharKey(","),
-            new SecureKeyboardKey(L.SecureKeyboardClear, () => Password = string.Empty),
+            new SecureKeyboardKey(L.SecureKeyboardSpace, () => AppendSecureKey(' ')),
+            CharKey('.'), CharKey('_'), CharKey('-'), CharKey('@'), CharKey('#'), CharKey(','),
+            new SecureKeyboardKey(L.SecureKeyboardClear, ClearPassword),
             new SecureKeyboardKey(L.SecureKeyboardClose, CloseSecureKeyboard));
     }
 
@@ -1402,21 +1475,20 @@ public partial class MainViewModel : ViewModelBase
         SecureKeyboardRows.Add(row);
     }
 
-    private SecureKeyboardKey CharKey(string value) => new(value, () => AppendSecureKey(value));
+    private SecureKeyboardKey CharKey(char value)
+        => new(value.ToString(), () => AppendSecureKey(value));
 
     private SecureKeyboardKey LetterKey(char lower)
     {
-        var value = _keyboardShift
-            ? char.ToUpperInvariant(lower).ToString()
-            : lower.ToString();
-        return new SecureKeyboardKey(value, () => AppendSecureKey(value));
+        var value = _keyboardShift ? char.ToUpperInvariant(lower) : lower;
+        return new SecureKeyboardKey(value.ToString(), () => AppendSecureKey(value));
     }
 
     private SecureKeyboardKey BackspaceKey() => new("⌫", BackspaceSecureKey);
 
-    private static int EvaluatePasswordStrength(string password)
+    private static int EvaluatePasswordStrength(ReadOnlySpan<char> password)
     {
-        if (string.IsNullOrEmpty(password))
+        if (password.IsEmpty)
         {
             return 0;
         }
@@ -1482,7 +1554,8 @@ public partial class MainViewModel : ViewModelBase
     {
         RevokeDangerGraceSession();
         IsSecureKeyboardVisible = false;
-        Password = string.Empty;
+        ClearPassword();
+        ClearRecoveryCodeInput();
         SlotIndexText = string.Empty;
         BaseCountText = string.Empty;
         SlotsPerBaseText = string.Empty;
@@ -1521,7 +1594,7 @@ public partial class MainViewModel : ViewModelBase
         {
             try
             {
-                var vault = Vault.OpenWithHeaderKey(VaultPath, _headerKey);
+                var vault = Vault.OpenWithHeaderKey(VaultPath, _headerKey.AsReadOnlySpan());
                 ApplyUnlockedVault(vault, storeSession: false, allowStartupCapture: false);
                 RevokeDangerGraceSession();
                 return;
@@ -1625,11 +1698,12 @@ public partial class MainViewModel : ViewModelBase
         }
 
         _vault?.Dispose();
-        if (_headerKey is not null)
-        {
-            CryptographicOperations.ZeroMemory(_headerKey);
-            _headerKey = null;
-        }
+        _vault = null;
+        _headerKey?.Dispose();
+        _headerKey = null;
+        _password.Dispose();
+        _recoveryCodeInput.Dispose();
+        RecoveryKeyText = string.Empty;
 
         _gate.Dispose();
     }

@@ -385,12 +385,32 @@ of recent-apps thumbnails.
     random time 2–365 days in the past. This is best-effort (some filesystems may reject
     handle-based timestamps) and cannot hide ctime/atime, filesystem journals, snapshots,
     or block-level changes.
-13. **Managed-memory key copies cannot be fully zeroed.** Byte buffer copies are wiped
-    with `CryptographicOperations.ZeroMemory` wherever possible; however the recovery key
-    must be shown once as a C# `string`, and managed strings are immutable and cannot be
-    reliably zeroed, so they may remain in memory or dumps until GC. `Vault.TakeRecoveryCode()`
-    returns the code once and clears the vault's reference, and the UI clears the displayed
-    recovery key after confirmation; this shortens exposure but is not memory-forensic safe.
+13. **Secure memory reduces exposure; it is not memory-forensic safe.** Long-lived keys,
+    passwords, and recovery material prefer pinned buffers (`PinnedByteBuffer` /
+    `PinnedCharBuffer`) and are zeroed on Clear/Dispose: the Vault header/journal keys,
+    recovery key, `VaultHeaderSession` cache, `LocalAutoUnlockStore` local key, and
+    `VaultSession` private-key material are wiped. Passwords and recovery input are no
+    longer retained as immutable `string`s in the ViewModel or Core; Core exposes
+    `ReadOnlySpan<char>` / `ReadOnlySpan<byte>` password overloads and recovery parsing
+    without temporary character arrays, and the secure keyboard writes directly into a
+    pinned character buffer. **Remaining limits:**
+    - With the secure keyboard disabled, the system IME/TextBox control itself still
+      temporarily holds a framework `string`; showing/copying the one-time recovery key
+      also necessarily creates a `string`. Managed strings are immutable and cannot be
+      reliably zeroed. `Vault.TakeRecoveryCode()` returns the code once and
+      zeros/discards the vault's pinned recovery buffer, and the UI clears the display
+      after confirmation; this only shortens exposure.
+    - Argon2id/Konscious and BouncyCastle ML-KEM internal workspaces, JNI/Keystore
+      bridging, GC dumps, swap, or root memory access may still retain copies.
+      `VaultSession.Dispose` reflectively wipes `m_seed`/`m_encoding` on the pinned
+      BouncyCastle 2.7.0 private-key object, but cannot guarantee every library-internal
+      temporary array.
+    - Pinned buffers avoid GC movement and extra copies, but they are not an `mlock` /
+      non-swappable guarantee and do not defend against a root or memory-forensic
+      adversary.
+    - Password input capacity is 1024 characters and recovery-code input is 512
+      characters; excess is not stored (passwords truncate to the first 1024 characters;
+      recovery codes may then be rejected as malformed).
 14. **The 15-minute cache and the Android 10 auth window are not per-operation auth.**
     After authentication, the in-memory header-key cache is reused for 15 minutes in the
     same process. Android 10 uses a 30-second auth-validity Keystore key used immediately
@@ -436,7 +456,7 @@ of recent-apps thumbnails.
 - [x] Screen-off automatic cover traffic (padding/journal randomization) and automatic mtime obfuscation (enabled by default on new vaults)
 - [ ] Full cover traffic (fake slot writes / log-structured layout), backup and index exclusion
 - [ ] Screen mask, clear screen on backgrounding, block screenshots (`FLAG_SECURE` already added)
-- [ ] Secure memory: pinned buffers, `ZeroMemory`, avoid storing passwords in `string`
+- [x] Secure memory: pinned buffers, `ZeroMemory`, avoid storing passwords in `string` (Core/UI/ViewModel/secure keyboard; system IME/TextBox and library-copy limits noted in limitation 13)
 - [x] Core integration tests and deterministic fuzzing (CI: multi-base lifecycle, random/truncated/mutated containers, malformed manifest/recovery code/slot header)
 - [ ] Android instrumentation tests (Keystore/BiometricPrompt, Activity/UI, and multi-touch hold-to-enable)
 
