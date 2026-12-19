@@ -31,6 +31,9 @@ Shot No Track uses split licensing:
 
 - Third-party components remain under their own licences.
 
+The NuGet package `ShotNoTrack.Core` contains only `ShotNoTrack.Core/` and
+the bundled licence/notice files under `licenses/`.
+
 See LICENSING.md for the directory-level scope, SPDX identifiers, and the
 LGPL copyleft note about combined works. The Android APK combines the
 LGPL/GPL core with the WinFunan shell; see LICENSING.md before redistributing it.
@@ -38,7 +41,7 @@ LGPL/GPL core with the WinFunan shell; see LICENSING.md before redistributing it
 Third-party components
 ----------------------
 This project depends on third-party components that remain under their
-own licences. Neither the GPL nor the WinFunan Partial Licence changes,
+own licences. Neither the LGPL/GPL nor the WinFunan Partial Licence changes,
 replaces or relicenses those components. If a project licence conflicts
 with the licence of a third-party component, that component's licence
 governs for that component. Third-party components are not part of the

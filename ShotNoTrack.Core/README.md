@@ -1,0 +1,121 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+
+# ShotNoTrack.Core
+
+Core library for **Shot No Track**, a local-first, plausible-deniability encrypted
+container and media-storage prototype. Photos, videos, and arbitrary payloads
+are stored in a single preallocated, randomly filled file with encrypted
+metadata and multiple independent password-protected Bases and Slots.
+
+This package contains **only `ShotNoTrack.Core/`**. It does not include the
+Android host or Avalonia UI projects, which are separately licensed under the
+WinFunan Partial Licence.
+
+> **Important:** Shot No Track has undergone multiple rounds of code self-review
+> and fuzzing, but it is still an Android prototype and this library has not
+> undergone an independent security audit. The project's current high-level goal
+> is to reach a stage where it has sufficient resources to obtain an independent
+> security audit. You may experimentally store some moderately sensitive
+> material, but it is not recommended as your sole archive location at this
+> stage. It is not a forensic-level "leave no trace" tool. Use it only in
+> compliance with the laws and regulations of your country or region.
+
+## Target framework
+
+- `net10.0` (.NET 10)
+
+## Install
+
+```bash
+dotnet add package ShotNoTrack.Core --prerelease
+```
+
+or pin the preview version explicitly:
+
+```bash
+dotnet add package ShotNoTrack.Core --version 0.1.0-preview.1
+```
+
+## Quick start
+
+```csharp
+using System.Text;
+using ShotNoTrack.Core;
+
+var vaultPath = Path.Combine(Path.GetTempPath(), "shotnotrack-demo.snt");
+File.Delete(vaultPath);
+
+var config = VaultConfig.Default with
+{
+    BaseCount = 2,
+    SlotsPerBase = 4,
+    SlotBodySize = 64 * 1024,
+};
+const string basePassword = "replace-with-a-strong-password";
+
+string recoveryCode;
+using (var vault = Vault.Create(
+    vaultPath,
+    activatedPassword: basePassword,
+    activatedBaseIndex: 0,
+    config: config))
+{
+    // Display this once and store it somewhere safe. It is not saved in plaintext.
+    recoveryCode = vault.TakeRecoveryCode();
+
+    vault.SaveSlot(
+        baseIndex: 0,
+        slotIndex: 0,
+        Encoding.UTF8.GetBytes("hello"),
+        SlotMediaType.Text);
+
+    using var session = vault.UnlockBase(0, basePassword);
+    var slot = session.ReadSlotWithInfo(0);
+    Console.WriteLine($"Slot 0: {slot.Info.Type}, {slot.Info.Length} bytes");
+}
+
+// A later process can reopen the vault with the recovery code and Base password.
+using (var reopened = Vault.Open(vaultPath, recoveryCode))
+using (var session = reopened.UnlockBase(0, basePassword))
+{
+    var data = session.ReadSlot(0);
+    Console.WriteLine(Encoding.UTF8.GetString(data));
+}
+```
+
+`Vault.Create` produces the one-time recovery code; the Base password protects
+the Base's ML-KEM private key. Writing to a Base that has never been activated
+is possible with only its public key, but that data is permanently unrecoverable.
+
+## Documentation
+
+- [Project README](https://github.com/WinFunan/ShotNoTrack/blob/main/README.en.md)
+- [Threat model and technical design](https://github.com/WinFunan/ShotNoTrack/blob/main/THREAT_MODEL.en.md)
+- [Security policy](https://github.com/WinFunan/ShotNoTrack/blob/main/SECURITY.md)
+- [Licensing](https://github.com/WinFunan/ShotNoTrack/blob/main/LICENSING.md)
+
+## Versioning
+
+This package is currently a `0.x` preview. The public API and vault format may
+change without backward-compatibility guarantees until a `1.0` release. Each
+published package version corresponds to a Git tag and source commit; see the
+package's SourceLink metadata and the repository tags.
+
+## License
+
+`ShotNoTrack.Core` is licensed under the **GNU Lesser General Public License
+v3.0 or later** (`LGPL-3.0-or-later`). The package bundles the full licence
+texts and notices in `licenses/`:
+
+- `COPYING.LESSER` — GNU LGPL v3.0
+- `COPYING` — GNU GPL v3.0 (incorporated by LGPLv3)
+- `NOTICE` — project and third-party notices
+- `LICENSING.md` — repository-level licensing scope
+- `GPL-ADDITIONAL-PERMISSIONS.md` — Google Play additional permission (only
+  relevant when distributing through Google Play; not required for NuGet use)
+
+Corresponding source is available in the
+[ShotNoTrack repository](https://github.com/WinFunan/ShotNoTrack). Direct
+dependencies BouncyCastle.Cryptography and
+Konscious.Security.Cryptography.Argon2 are MIT-licensed and remain under their
+own terms. No trademark rights are granted.

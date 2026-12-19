@@ -6,11 +6,52 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
+
+    <!-- NuGet package metadata. Keep the package version in sync with the
+         corresponding source tag when publishing. -->
+    <PackageId>ShotNoTrack.Core</PackageId>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionSuffix>preview.1</VersionSuffix>
+    <Authors>WinFunan</Authors>
+    <Company>WinFunan</Company>
+    <Copyright>Copyright (c) 2026 WinFunan</Copyright>
+    <Description>Core library for Shot No Track: a local-first, plausible-deniability encrypted container and media storage using ML-KEM-768, AES-256-GCM and Argon2id. Experimental preview; not independently security-audited.</Description>
+    <PackageTags>cryptography;encryption;privacy;plausible-deniability;vault;ml-kem;aes-gcm;argon2;lgpl</PackageTags>
+    <PackageProjectUrl>https://github.com/WinFunan/ShotNoTrack</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/WinFunan/ShotNoTrack.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>LGPL-3.0-or-later</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageReleaseNotes>Initial preview package for the LGPL-3.0-or-later ShotNoTrack.Core library. Public API and vault format may change before 1.0.0.</PackageReleaseNotes>
+
+    <!-- Reproducible, source-linked package and symbol package. -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Public constants and legacy members are documented selectively; keep
+         the generated XML docs without failing on missing comments. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <EnablePackageValidation>true</EnablePackageValidation>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Konscious.Security.Cryptography.Argon2" />
     <PackageReference Include="BouncyCastle.Cryptography" />
+    <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="\" />
+    <None Include="..\COPYING.LESSER" Pack="true" PackagePath="licenses\" Link="licenses\COPYING.LESSER" />
+    <None Include="..\COPYING" Pack="true" PackagePath="licenses\" Link="licenses\COPYING" />
+    <None Include="..\NOTICE" Pack="true" PackagePath="licenses\" Link="licenses\NOTICE" />
+    <None Include="..\LICENSING.md" Pack="true" PackagePath="licenses\" Link="licenses\LICENSING.md" />
+    <None Include="..\GPL-ADDITIONAL-PERMISSIONS.md" Pack="true" PackagePath="licenses\" Link="licenses\GPL-ADDITIONAL-PERMISSIONS.md" />
+    <None Include="..\ShotNoTrack\Assets\Icon.png" Pack="true" PackagePath="icon.png" Link="icon.png" />
   </ItemGroup>
 
   <ItemGroup>

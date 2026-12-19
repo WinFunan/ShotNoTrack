@@ -27,6 +27,16 @@ Full texts:
 `LicenseRef-WinFunan-Partial-1.1` is a custom SPDX licence reference pointing to
 the `LICENSE` file.
 
+The NuGet package `ShotNoTrack.Core` contains only `ShotNoTrack.Core/` and the
+bundled licence/notice files under `licenses/`; it does not include the
+Avalonia UI or Android host. Its package metadata uses the
+`LGPL-3.0-or-later` expression, and the Google Play additional permission is
+not needed when distributing the library through NuGet.
+
+NuGet 包 `ShotNoTrack.Core` 仅包含 `ShotNoTrack.Core/` 及 `licenses/` 下的完整
+许可/声明文件，不包含 Avalonia UI 或 Android 宿主；其 NuGet 元数据使用
+`LGPL-3.0-or-later`。通过 NuGet 分发该库不需要 Google Play 附加许可。
+
 ## Core: LGPL-3.0-or-later
 
 `ShotNoTrack.Core` and `ShotNoTrack.Core.Tests` are free software: you can
