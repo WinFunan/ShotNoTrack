@@ -20,13 +20,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # contents: write is needed for creating the draft GitHub Release in manual
-    # release builds; id-token + attestations enable GitHub Artifact Attestations
-    # (SLSA build provenance) for APKs on main pushes and manual runs.
+    # Least privilege for pull requests and ordinary builds. Release drafting
+    # and attestation run in separate jobs with narrowly scoped permissions.
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: read
 
     steps:
       - name: Checkout
@@ -101,14 +98,6 @@ jobs:
           -p:AndroidPackageFormat=apk
           -p:EmbedAssembliesIntoApk=true
 
-      - name: Attest debug APK provenance
-        # Pull requests (especially from forks) do not get OIDC/attestation
-        # write access; attest only trusted main pushes and manual runs.
-        if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.release != true)
-        uses: actions/attest@v4
-        with:
-          subject-path: 'ShotNoTrack.Android/bin/Debug/net10.0-android/*.apk'
-
       - name: Build signed release APK
         if: github.event_name == 'workflow_dispatch' && inputs.release == true
         env:
@@ -142,12 +131,6 @@ jobs:
           fi
           "$APKSIGNER" verify --print-certs "$APK" | tee "$RUNNER_TEMP/shotnotrack-apksigner.txt"
 
-      - name: Attest signed release APK provenance
-        if: github.event_name == 'workflow_dispatch' && inputs.release == true
-        uses: actions/attest@v4
-        with:
-          subject-path: 'ShotNoTrack.Android/bin/Release/net10.0-android/*-Signed.apk'
-
       - name: Upload debug APK
         if: github.event_name != 'workflow_dispatch' || inputs.release != true
         uses: actions/upload-artifact@v4
@@ -164,8 +147,82 @@ jobs:
           path: ShotNoTrack.Android/bin/Release/net10.0-android/*-Signed.apk
           if-no-files-found: error
 
-      - name: Create draft GitHub Release
+      - name: Upload release signing metadata
         if: github.event_name == 'workflow_dispatch' && inputs.release == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShotNoTrack-release-signing-metadata
+          path: ${{ runner.temp }}/shotnotrack-apksigner.txt
+          if-no-files-found: error
+
+      - name: Remove signing keystore
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.release == true
+        run: rm -f "$RUNNER_TEMP/shotnotrack-release.keystore"
+
+  attest:
+    needs: build
+    runs-on: ubuntu-latest
+    # Attestations need OIDC and attestation write access. They are only created
+    # for trusted main pushes and manual runs, never for pull_request runs.
+    if: github.event_name != 'pull_request'
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Download debug APK artifact
+        if: github.event_name != 'workflow_dispatch' || inputs.release != true
+        uses: actions/download-artifact@v4
+        with:
+          name: ShotNoTrack-android-debug
+          path: attest-debug
+
+      - name: Attest debug APK provenance
+        if: github.event_name != 'workflow_dispatch' || inputs.release != true
+        uses: actions/attest@v4
+        with:
+          subject-path: 'attest-debug/*.apk'
+
+      - name: Download signed release APK artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true
+        uses: actions/download-artifact@v4
+        with:
+          name: ShotNoTrack-android-release-signed
+          path: attest-release
+
+      - name: Attest signed release APK provenance
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true
+        uses: actions/attest@v4
+        with:
+          subject-path: 'attest-release/*-Signed.apk'
+
+  release:
+    needs: [build, attest]
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && inputs.release == true
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download signed release APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ShotNoTrack-android-release-signed
+          path: release-apk
+
+      - name: Download release signing metadata
+        uses: actions/download-artifact@v4
+        with:
+          name: ShotNoTrack-release-signing-metadata
+          path: release-meta
+
+      - name: Create draft GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -173,9 +230,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          APK=$(find ShotNoTrack.Android/bin/Release/net10.0-android -maxdepth 1 -name '*-Signed.apk' | head -n 1)
+          APK=$(find release-apk -maxdepth 1 -name '*-Signed.apk' | head -n 1)
           if [ -z "$APK" ]; then
-            echo "::error::No signed release APK was produced."
+            echo "::error::No signed release APK artifact was downloaded."
             exit 1
           fi
 
@@ -199,7 +256,7 @@ jobs:
           cp "$APK" "$ASSET"
           APK_SHA256=$(sha256sum "$APK" | awk '{print $1}')
 
-          CERT_SHA256=$(grep -m 1 'certificate SHA-256 digest:' "$RUNNER_TEMP/shotnotrack-apksigner.txt" \
+          CERT_SHA256=$(grep -m 1 'certificate SHA-256 digest:' release-meta/shotnotrack-apksigner.txt \
             | sed 's/.*digest:[[:space:]]*//' | tr -d '\r' || true)
           if [ -z "$CERT_SHA256" ]; then
             echo "::warning::Could not parse signing certificate SHA-256 from apksigner output."
@@ -248,7 +305,3 @@ jobs:
             --notes-file "$NOTES")
           echo "Draft release created: $RELEASE_URL"
           echo "- [\`$TAG\`]($RELEASE_URL) — draft release created" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Remove signing keystore
-        if: always() && github.event_name == 'workflow_dispatch' && inputs.release == true
-        run: rm -f "$RUNNER_TEMP/shotnotrack-release.keystore"

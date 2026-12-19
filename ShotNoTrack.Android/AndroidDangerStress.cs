@@ -25,7 +25,13 @@ internal static class AndroidDangerStress
         }
 
         VaultHeaderSession.Clear();
+#if DEBUG
         global::Android.Util.Log.Info(LogTag, "Danger mode stress exit");
+#endif
+        // Stop any active video recording first; the task completes only after
+        // CameraX finalizes and the plaintext temp file is wiped (or cleanup is
+        // attempted), so the process kill below does not race with final writes.
+        var videoCleanupTask = CameraActivity.EmergencyCleanupPendingVideoAsync();
         ExcludeAppTasksFromRecents(activity);
         try
         {
@@ -48,13 +54,20 @@ internal static class AndroidDangerStress
         }
 
         // ExcludeFromRecents is the best-effort mitigation for launchers that
-        // cache the overview card. Give the system a short moment to settle the
-        // task removal before killing the process, while the auth cache is
-        // already cleared synchronously above.
+        // cache the overview card. Keep the original ~500 ms settle delay, but
+        // wait for temp-video cleanup (bounded) before killing the process.
         var handler = new Handler(Looper.MainLooper!);
-        handler.PostDelayed(
-            () => Process.KillProcess(Process.MyPid()),
-            500);
+        var settleAndCleanup = Task.WhenAll(
+            Task.Delay(500),
+            videoCleanupTask.ContinueWith(
+                _ => { },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default));
+        _ = Task.WhenAny(settleAndCleanup, Task.Delay(3000))
+            .ContinueWith(
+                _ => handler.Post(() => Process.KillProcess(Process.MyPid())),
+                TaskScheduler.Default);
     }
 
     private static void ExcludeAppTasksFromRecents(Activity activity)

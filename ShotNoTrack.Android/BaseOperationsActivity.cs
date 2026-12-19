@@ -26,7 +26,9 @@ public class BaseOperationsActivity : AvaloniaMainActivity
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
+#if DEBUG
         global::Android.Util.Log.Info(LogTag, "BaseOperationsActivity.OnCreate begin");
+#endif
 
         AppViewFactory.Override = () =>
         {
@@ -59,7 +61,9 @@ public class BaseOperationsActivity : AvaloniaMainActivity
         PlatformServices.DangerStressTrigger = _dangerStressTrigger;
         AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToNonOobeActivity(this);
         _shakeMonitor = new AndroidShakeMonitor(this, HandleDangerShake);
+#if DEBUG
         global::Android.Util.Log.Info(LogTag, "BaseOperationsActivity.OnCreate end");
+#endif
     }
 
     private void FinishFromChild()

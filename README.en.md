@@ -28,10 +28,10 @@ installable Android Debug APKs with GitHub Actions.
 | Android APK | ✅ Built with GitHub Actions, with GitHub Artifact Attestation build provenance |
 | Single container file (randomly prefilled) | ✅ |
 | Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 2 MiB–10 MiB per slot) | ✅ Layout inputs are collapsed by default once a vault exists; creation confirmation warns about fingerprinting/leak risk when parameters are outside the randomized range; UI notes that adding bases later is unsupported and recommends choosing a larger base count now; v4 encrypted header envelope + encrypted WAL/BaseHeader + mtime obfuscation (bit 0 enabled by default) |
-| Hardware-bound vault header | ✅ Optional Android Keystore biometric/lockscreen strict binding (off by default in Settings; OOBE has a checked-by-default recommended option that prompts for authentication and enables it after the first vault is created and its recovery key is confirmed; cancel/failure falls back to the recovery key); 15-minute in-process auth grace; falls back to recovery key |
+| Hardware-bound vault header | ✅ Optional Android Keystore biometric/lockscreen strict binding (off by default in Settings; OOBE has a checked-by-default recommended option that prompts for authentication and enables it after the first vault is created and its recovery key is confirmed; cancel/failure falls back to the recovery key); Android 10→11+ upgrade detects legacy time-bound keys and re-authenticates to upgrade them to per-use binding after the next Keystore unlock; activity-resume waits time out after 5 seconds and cancel on destroy; 15-minute in-process auth grace; falls back to recovery key |
 | Accessibility hardening | ✅ App UI is hidden from accessibility services by default (`View.importantForAccessibility=noHideDescendants`, covering the main UI, Base screens, camera screen and camera confirmation/overflow dialogs); OOBE always remains accessible so blocking can be turned off there; it can also be disabled in Settings (restoring accessibility access). Best-effort: system IME, system permission/installer/export surfaces, Toasts and root/privileged tools are outside the app's control (see limitation 19) |
-| External recovery key | ✅ 256-bit recovery key shown once at creation; restores only the header key; never stored in plaintext |
-| Convenient auto-unlock (own risk) | ✅ Off by default; user must enable it in Settings and confirm a risk checkbox; uses an app-private local key to auto-open the header when Keystore is disabled and the user does not want to enter the recovery key; explicitly warns of the security trade-off and user responsibility |
+| External recovery key | ✅ 256-bit recovery key shown once at creation; restores only the header key; never stored in plaintext; no copy button and never written to the system clipboard (manual transcription/print only); unlock input is masked |
+| Convenient auto-unlock (own risk) | ✅ Off by default; user must enable it in Settings and confirm a risk checkbox; uses an app-private local key to auto-open the header when Keystore is disabled and the user does not want to enter the recovery key; local key file uses user-only permissions and atomic temp-file replacement, and is best-effort zero-overwritten before deletion; explicitly warns of the security trade-off and user responsibility |
 | OOBE & screen-off maintenance | ✅ Privacy policy checkbox required before continuing; automatic cover traffic and screen-off mtime-bit flip are both asked in OOBE and enabled by default; OOBE also recommends Android Keystore (checked by default where available) and enables accessibility blocking by default (while OOBE itself stays accessible) |
 | New-vault confirmation | ✅ Shows estimated disk usage before creation |
 | Argon2id unlocks the base private key | ✅ |
@@ -41,7 +41,7 @@ installable Android Debug APKs with GitHub Actions.
 | Activation = regenerate keys and clear the base | ✅ |
 | Post-quantum KEM | ✅ ML-KEM-768 |
 | Camera capture | ✅ CameraX single JPEG (metadata-sanitized before storage: EXIF/XMP/ICC/IPTC/COM and trailing data removed, only a minimal orientation tag kept; re-sanitized on export) + silent video (photo/video mode switch); base/slot selectors and tap-to-focus in the camera screen |
-| Video & slot sharding | ✅ Photos/videos larger than one slot are automatically sharded: the starting slot stores an encrypted index and the following consecutive slots store shards; the Base screen reassembles by index for reading/preview/export. Before video recording a dialog requires confirming the starting Base/slot and explicitly entering the max slots (including index), live-displays an estimated recording time, and refuses over-limit results; near size/time limits the UI warns and recommends stopping; an off-by-default Settings option can pause at the confirmed slot limit and let the user check extra slots (no contiguity required); after saving a video a long Toast reports the exact occupied slot number(s)/list; the Base screen blocks text writes to index/shard slots and shows a hint. Multi-slot writes are not one WAL transaction; video recording briefly uses an app-private temp file (see limitation 3) |
+| Video & slot sharding | ✅ Photos/videos larger than one slot are automatically sharded: the starting slot stores an encrypted index and the following consecutive slots store shards; the Base screen reassembles by index for reading/preview/export. Before video recording a dialog requires confirming the starting Base/slot and explicitly entering the max slots (including index), live-displays an estimated recording time, and refuses over-limit results; near size/time limits the UI warns and recommends stopping; an off-by-default Settings option can pause at the confirmed slot limit and let the user check extra slots (no contiguity required); after saving a video a long Toast reports the exact occupied slot number(s)/list; the Base screen blocks text writes to index/shard slots and shows a hint. Multi-slot writes are not one WAL transaction; video temp files are swept synchronously on startup, overwritten/deleted only after CameraX Finalize closes the Recorder, and Danger Mode exit waits (bounded) for cleanup before killing the process; camera confirm/overflow dialogs also set `FLAG_SECURE` (see limitation 3) |
 | Full metadata resistance (ctime, block-level write patterns) | ⏳ Design phase |
 
 > Note: .NET 10's built-in `MLKem` is **not supported** on Android/iOS/macOS
@@ -103,9 +103,11 @@ the `ShotNoTrack-android-debug` CI artifact.
 The workflow generates **GitHub Artifact Attestations** (SLSA build provenance) for
 Debug APKs on pushes to `main` and manual non-release runs, and for signed Release
 APKs on manual release runs. `pull_request` runs (including fork PRs) are not
-attested, so they cannot fail for lacking OIDC/attestation write access. Attestations
-are signed with short-lived Sigstore certificates and bind the APK digest to this
-repository, workflow, commit, and run; signing secrets are never part of them.
+attested, so they cannot fail for lacking OIDC/attestation write access. The workflow is
+split into `build` (`contents: read` only), `attest` (`id-token/attestations: write`), and
+`release` (`contents: write` only on manual release runs) jobs to keep permissions scoped by
+event. Attestations are signed with short-lived Sigstore certificates and bind the APK digest
+to this repository, workflow, commit, and run; signing secrets are never part of them.
 
 Verification requires the GitHub CLI (this repository is public and uses the
 public-good Sigstore instance):
@@ -193,16 +195,20 @@ HeaderEnvelope (512 B, random-looking)
   memory and zeroed on lock/dispose.
 - **Recovery key** is a 256-bit external key generated at vault creation and shown exactly
   once (16 groups of 4 hex digits). It wraps only HK, does not directly encrypt base
-  private keys, and is never stored in plaintext on the device. If it is lost and the
+  private keys, and is never stored in plaintext on the device. The app has no copy button
+  and never writes this key to the system clipboard; transcribe or print it manually and
+  store it safely. The recovery-code unlock input is masked. If the key is lost and the
   device Keystore is unavailable, the vault header cannot be recovered.
 - **Strict Keystore binding** is an opt-in setting that is off by default and must be
   explicitly enabled by the user in Settings. When enabled, Android Keystore generates a
   non-exportable AES-256-GCM device key that requires biometric/lockscreen authentication
   for use; it wraps the current HK and stores the 60-byte result in the Keystore wrap slot.
   Android 11+ uses per-use auth keys (biometric strong or device credential); Android 10
-  uses a 30-second auth-validity key with BiometricPrompt. After successful auth, the app
-  skips re-authentication for 15 minutes within the same process (in-memory cache only;
-  process restart clears it).
+  uses a 30-second auth-validity key with BiometricPrompt. A key created on Android 10 and
+  carried across an OS upgrade is detected as legacy on Android 11+; after it unlocks the
+  vault, the app re-authenticates and upgrades the binding to a fresh per-use key. After
+  successful auth, the app skips re-authentication for 15 minutes within the same process
+  (in-memory cache only; process restart clears it).
 - **Convenient auto-unlock** is another opt-in, off-by-default setting for users who do not
   want Keystore and do not want to enter the recovery key on every launch: the app stores a
   random local key in its private directory and wraps HK with it in the Auto-unlock wrap. It
@@ -444,8 +450,15 @@ of recent-apps thumbnails.
    new media is not treated as complete before commit). The pre-record dialog and max
    slot limit bound the consecutive slots a single recording may overwrite, but
    without unlocking the base the app cannot check whether those slots already contain
-   data, so the user still confirms the range is acceptable. CameraX and the system
-   camera stack may still leave temporary buffers/logs and need further auditing.
+   data, so the user still confirms the range is acceptable. On app startup
+   (`Application.OnCreate`) leftover `snt-rec-*.mp4` files are synchronously enumerated and
+   best-effort overwritten/deleted. Normal stop/discard waits for CameraX Finalize, closes
+   the Recorder, and only then reads/overwrites/deletes the temp file; `OnDestroy` no longer
+   drops Finalize events and includes a 2-second fallback cleanup. Danger Mode stress exit
+   stops recording and waits (up to about 3 seconds) for temp-file cleanup before killing
+   the process. If the process is force-killed before Finalize or cleanup fails, the file is
+   swept on next launch; flash FTL/filesystem logs may still retain old blocks. CameraX and
+   the system camera stack may still leave temporary buffers/logs and need further auditing.
    JPEG metadata is sanitized at capture and export, but MP4 container metadata
    (for example `moov`/`mvhd`/`udta` creation time or encoder tags) is not yet
    sanitized and remains a follow-up.
@@ -500,11 +513,14 @@ of recent-apps thumbnails.
     without temporary character arrays, and the secure keyboard writes directly into a
     pinned character buffer. **Remaining limits:**
     - With the secure keyboard disabled, the system IME/TextBox control itself still
-      temporarily holds a framework `string`; showing/copying the one-time recovery key
-      also necessarily creates a `string`. Managed strings are immutable and cannot be
-      reliably zeroed. `Vault.TakeRecoveryCode()` returns the code once and
+      temporarily holds a framework `string`; showing the one-time recovery key also
+      necessarily creates a `string` (the clipboard copy was removed and the app never
+      places the recovery key on the system clipboard). Managed strings are immutable and
+      cannot be reliably zeroed. `Vault.TakeRecoveryCode()` returns the code once and
       zeros/discards the vault's pinned recovery buffer, and the UI clears the display
-      after confirmation; this only shortens exposure.
+      after confirmation; this only shortens exposure. The Base screen clears decrypted
+      preview/details and text payload on clear/dispose, but managed strings may remain in
+      the GC heap until collected.
     - Argon2id/Konscious and BouncyCastle ML-KEM internal workspaces, JNI/Keystore
       bridging, GC dumps, swap, or root memory access may still retain copies.
       `VaultSession.Dispose` reflectively wipes `m_seed`/`m_encoding` on the pinned
@@ -532,10 +548,11 @@ of recent-apps thumbnails.
     deriving independent aliases per vault and matching delete/detection logic; otherwise
     a shared key can be deleted incorrectly or cannot be attributed to a vault.
 17. **Android Keystore platform glue lacks instrumentation tests.** StrongBox fallback,
-    Android 10/11+ branches, authentication cancel/failure, invalidated-key deletion, and
-    blocking Back on the recovery-key dialog currently rely on compile checks and manual
-    device verification; Android instrumentation tests or software doubles for the
-    platform service should be added.
+    Android 10/11+ branches, authentication cancel/failure, invalidated-key deletion,
+    Android 10→11+ legacy time-bound key detection and automatic upgrade/fallback, destroy/
+    timeout cancellation of resume waits, and blocking Back on the recovery-key dialog
+    currently rely on compile checks and manual device verification; Android instrumentation
+    tests or software doubles for the platform service should be added.
 18. **Convenient auto-unlock is an explicit security trade-off.** When enabled, the
     `auto_unlock.key` file in the app's private directory plus the vault's Auto-unlock wrap
     can bypass the recovery key to unlock the header key; any adversary who can read app

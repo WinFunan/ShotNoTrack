@@ -630,6 +630,9 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
         _loadedSlotType = default;
         _loadedSlotIndex = -1;
+        // Decrypted preview text must not remain in the managed heap after the
+        // slot is cleared; managed strings cannot be zeroed, so drop references.
+        Details = string.Empty;
     }
 
     public async Task ApplyScreenOffMaintenanceAsync()
@@ -727,6 +730,10 @@ public partial class BaseOperationsViewModel : ViewModelBase
             PlatformServices.ScreenOffMaintenanceHandler = null;
         }
 
+        // Drop user-entered / decrypted managed strings on lock/dispose.
+        Payload = string.Empty;
+        Details = string.Empty;
+        Status = string.Empty;
         _context?.Dispose();
         _gate.Dispose();
     }

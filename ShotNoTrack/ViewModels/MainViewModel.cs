@@ -683,7 +683,11 @@ public partial class MainViewModel : ViewModelBase
                     return;
                 }
 
-                OpenVaultWithHeaderKey(headerKey, storeSession: true);
+                if (OpenVaultWithHeaderKey(headerKey, storeSession: true) &&
+                    protector.NeedsKeyUpgrade)
+                {
+                    await RebindLegacyKeystoreAsync(protector);
+                }
             }
             finally
             {
@@ -704,6 +708,84 @@ public partial class MainViewModel : ViewModelBase
             RefreshKeystoreProperties();
             RevokeDangerGraceSession();
         }
+    }
+
+    /// <summary>
+    /// Upgrades a legacy time-bound Keystore key (created on Android 10) to a
+    /// per-use authentication key after the old key has unlocked the vault.
+    /// The old key must be removed before recreating the same alias; the fresh
+    /// wrap is committed afterwards. If the user cancels or wrapping fails, the
+    /// Keystore wrap is cleared and the recovery key remains the fallback.
+    /// </summary>
+    private async Task RebindLegacyKeystoreAsync(IVaultHeaderKeyProtector protector)
+    {
+        var vault = _vault;
+        if (vault is null || _disposed)
+        {
+            return;
+        }
+
+        Status = L.LegacyKeystoreRebindPromptStatus;
+        try
+        {
+            protector.DeleteKeystoreKey();
+            AppPreferences.KeystoreHeaderEnabled = false;
+            IsKeystoreHeaderEnabled = false;
+
+            using var headerKey = new PinnedByteBuffer(VaultLayout.HeaderKeySize);
+            vault.CopyHeaderKey(headerKey.AsSpan());
+            var headerKeyForPlatform = headerKey.AsReadOnlySpan().ToArray();
+            byte[] wrapped;
+            try
+            {
+                wrapped = await protector.WrapHeaderKeyAsync(headerKeyForPlatform);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(headerKeyForPlatform);
+            }
+
+            if (wrapped.Length != VaultLayout.EnvelopeKeystoreWrapSize)
+            {
+                CryptographicOperations.ZeroMemory(wrapped);
+                throw new CryptographicException("Unexpected Keystore wrap length.");
+            }
+
+            vault.SetKeystoreWrap(wrapped);
+            CryptographicOperations.ZeroMemory(wrapped);
+            AppPreferences.KeystoreHeaderEnabled = true;
+            IsKeystoreHeaderEnabled = true;
+            Status = L.LegacyKeystoreRebound;
+        }
+        catch (OperationCanceledException)
+        {
+            DisableKeystoreAfterFailedUpgrade(vault);
+        }
+        catch
+        {
+            DisableKeystoreAfterFailedUpgrade(vault);
+        }
+        finally
+        {
+            RefreshKeystoreProperties();
+            RefreshLocalAutoUnlockProperties();
+        }
+    }
+
+    private void DisableKeystoreAfterFailedUpgrade(Vault vault)
+    {
+        AppPreferences.KeystoreHeaderEnabled = false;
+        IsKeystoreHeaderEnabled = false;
+        try
+        {
+            vault.ClearKeystoreWrap();
+        }
+        catch
+        {
+            // Best-effort clearing; the recovery key still restores the header.
+        }
+
+        Status = L.LegacyKeystoreRebindFailedFallback;
     }
 
     [RelayCommand]
@@ -1084,6 +1166,7 @@ public partial class MainViewModel : ViewModelBase
         }
         finally
         {
+            ClearPassword();
             IsBusy = false;
             RevokeDangerGraceSession();
         }
@@ -1131,6 +1214,7 @@ public partial class MainViewModel : ViewModelBase
         }
         finally
         {
+            ClearPassword();
             IsBusy = false;
             RevokeDangerGraceSession();
         }
@@ -1838,6 +1922,9 @@ public partial class MainViewModel : ViewModelBase
         IsSettingsVisible = false;
         IsCreateConfirmVisible = false;
         IsCreateRangeWarningVisible = false;
+        RecoveryKeyText = string.Empty;
+        IsRecoveryKeyConfirmed = false;
+        IsRecoveryKeyDialogVisible = false;
         IsExternalLinkConfirmVisible = false;
         IsLocalAutoUnlockConfirmVisible = false;
         IsLocalAutoUnlockWarningAccepted = false;
@@ -1877,6 +1964,10 @@ public partial class MainViewModel : ViewModelBase
             }
         }
 
+        // Do not keep the in-memory header key alive after transitioning to the
+        // locked state; recovery/Keystore auth must be repeated to unlock again.
+        _headerKey?.Dispose();
+        _headerKey = null;
         IsVaultLocked = true;
         RefreshKeystoreProperties();
     }

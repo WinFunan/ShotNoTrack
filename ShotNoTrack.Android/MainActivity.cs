@@ -30,11 +30,15 @@ public class MainActivity : AvaloniaMainActivity
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
+#if DEBUG
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate begin");
+#endif
         // Danger Mode is never persisted; a fresh activity launch always starts with it off.
         DangerModeState.IsEnabled = false;
         base.OnCreate(savedInstanceState);
+#if DEBUG
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate after base");
+#endif
 
         // Keep decrypted media out of the recent-apps thumbnail and screenshots.
         Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
@@ -57,7 +61,9 @@ public class MainActivity : AvaloniaMainActivity
         RegisterScreenOffReceiver();
         global::ShotNoTrack.AppViewFactory.RefreshPlatformCapabilities();
         global::ShotNoTrack.AppViewFactory.UpdateAccessibilityPolicy();
+#if DEBUG
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate end");
+#endif
     }
 
     private void RegisterScreenOffReceiver()
@@ -75,13 +81,22 @@ public class MainActivity : AvaloniaMainActivity
             }
             else
             {
+                // ACTION_SCREEN_OFF is a protected system broadcast on older
+                // Android releases and cannot be sent by normal third-party apps;
+                // the NotExported flag is only available on Android 13+. Handler
+                // transitions remain idempotent.
                 RegisterReceiver(_screenOffReceiver, filter);
             }
         }
         catch (Exception ex)
         {
             _screenOffReceiver = null;
+#if DEBUG
             global::Android.Util.Log.Error(LogTag, "Failed to register screen-off receiver: " + ex);
+#else
+            _ = ex;
+            global::Android.Util.Log.Error(LogTag, "Failed to register screen-off receiver.");
+#endif
         }
     }
 
@@ -97,6 +112,7 @@ public class MainActivity : AvaloniaMainActivity
 
     protected override void OnDestroy()
     {
+        _headerKeyProtector?.SetActivityDestroyed();
         if (_screenOffReceiver is not null)
         {
             try
@@ -231,7 +247,9 @@ public class MainActivity : AvaloniaMainActivity
         }
 
         _shakeMonitor?.Start();
+#if DEBUG
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnResume");
+#endif
     }
 
     private void HandleDangerShake()

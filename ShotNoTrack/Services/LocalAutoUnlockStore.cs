@@ -48,22 +48,51 @@ public static class LocalAutoUnlockStore
             Directory.CreateDirectory(directory);
         }
 
+        var temporaryPath = path + ".tmp";
         var key = new PinnedByteBuffer(KeySize);
         try
         {
             RandomNumberGenerator.Fill(key.AsSpan());
-            using var stream = new FileStream(
-                path,
-                FileMode.Create,
-                FileAccess.Write,
-                FileShare.None);
-            stream.Write(key.AsReadOnlySpan());
-            stream.Flush(true);
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.Create,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+            };
+            if (!OperatingSystem.IsWindows())
+            {
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+
+            using (var stream = new FileStream(temporaryPath, options))
+            {
+                stream.Write(key.AsReadOnlySpan());
+                stream.Flush(true);
+            }
+
+            if (!OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    File.SetUnixFileMode(
+                        temporaryPath,
+                        UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
+                catch
+                {
+                    // Best-effort permission tightening on Android/filesystems without chmod.
+                }
+            }
+
+            // Atomic replace within the same directory so a crash never leaves a
+            // half-written key file or silently truncates the previous one.
+            File.Move(temporaryPath, path, overwrite: true);
             return key;
         }
         catch
         {
             key.Dispose();
+            WipeAndDeleteFile(temporaryPath);
             throw;
         }
     }
@@ -105,14 +134,59 @@ public static class LocalAutoUnlockStore
         try
         {
             var path = TryGetKeyPath();
-            if (path is not null && File.Exists(path))
+            if (path is not null)
+            {
+                WipeAndDeleteFile(path);
+                WipeAndDeleteFile(path + ".tmp");
+            }
+        }
+        catch
+        {
+            // Best-effort removal; the vault's auto-unlock wrap is cleared separately.
+        }
+    }
+
+    private static void WipeAndDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                var length = new FileInfo(path).Length;
+                using (var stream = new FileStream(
+                    path,
+                    FileMode.Open,
+                    FileAccess.Write,
+                    FileShare.None))
+                {
+                    var zeros = new byte[Math.Min(Math.Max(length, 1), 4096)];
+                    long remaining = length;
+                    while (remaining > 0)
+                    {
+                        var count = (int)Math.Min(zeros.Length, remaining);
+                        stream.Write(zeros, 0, count);
+                        remaining -= count;
+                    }
+
+                    stream.Flush(true);
+                }
+            }
+        }
+        catch
+        {
+            // Best-effort overwrite; deletion below still runs.
+        }
+
+        try
+        {
+            if (File.Exists(path))
             {
                 File.Delete(path);
             }
         }
         catch
         {
-            // Best-effort removal; the vault's auto-unlock wrap is cleared separately.
+            // Best-effort deletion of the local key/temp file.
         }
     }
 }

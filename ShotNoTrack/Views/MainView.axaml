@@ -177,6 +177,7 @@
                                TextWrapping="Wrap" />
                     <TextBox x:Name="RecoveryCodeBox"
                              PlaceholderText="{Binding L.RecoveryCodePlaceholder}"
+                             PasswordChar="*"
                              FontFamily="Consolas,monospace"
                              TextWrapping="Wrap"
                              input:TextInputOptions.IsSensitive="True"
@@ -621,11 +622,6 @@
                                  MinHeight="120"
                                  AcceptsReturn="True"
                                  input:TextInputOptions.IsSensitive="True" />
-                        <Button Content="{Binding L.RecoveryKeyCopyButton}"
-                                Click="OnCopyRecoveryKeyClick"
-                                Background="#33FFFFFF"
-                                Foreground="White"
-                                HorizontalAlignment="Left" />
                         <CheckBox Content="{Binding L.RecoveryKeyConfirmCheckbox}"
                                   IsChecked="{Binding IsRecoveryKeyConfirmed, Mode=TwoWay}"
                                   Foreground="White" />

@@ -29,8 +29,12 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
     private readonly Java.Util.Concurrent.IExecutor _callbackExecutor =
         Java.Util.Concurrent.Executors.NewSingleThreadExecutor();
     private readonly object _resumeSync = new();
+    private readonly object _authSync = new();
     private bool _activityResumed;
+    private bool _activityDestroyed;
     private TaskCompletionSource<bool>? _resumeSignal;
+    private TaskCompletionSource<bool>? _pendingAuthentication;
+    private global::Android.OS.CancellationSignal? _pendingCancellation;
 
     public AndroidHeaderKeyProtector(Activity activity)
     {
@@ -48,6 +52,11 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
     {
         lock (_resumeSync)
         {
+            if (_activityDestroyed)
+            {
+                return;
+            }
+
             _activityResumed = resumed;
             if (resumed)
             {
@@ -57,19 +66,65 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
         }
     }
 
-    private Task WaitForActivityResumeAsync()
+    /// <summary>
+    /// Called from MainActivity.OnDestroy. Cancels pending resume waits and
+    /// BiometricPrompt completions so a destroyed Activity cannot leave an
+    /// authenticated cipher or operation hanging indefinitely.
+    /// </summary>
+    public void SetActivityDestroyed()
     {
         lock (_resumeSync)
         {
+            _activityDestroyed = true;
+            _activityResumed = false;
+            _resumeSignal?.TrySetCanceled();
+            _resumeSignal = null;
+        }
+
+        lock (_authSync)
+        {
+            try
+            {
+                _pendingCancellation?.Cancel();
+            }
+            catch
+            {
+                // Prompt may already have been dismissed.
+            }
+
+            _pendingAuthentication?.TrySetResult(false);
+            _pendingAuthentication = null;
+            _pendingCancellation = null;
+        }
+    }
+
+    private async Task WaitForActivityResumeAsync()
+    {
+        Task waitTask;
+        lock (_resumeSync)
+        {
+            if (_activityDestroyed)
+            {
+                throw new OperationCanceledException("Activity was destroyed.");
+            }
+
             if (_activityResumed)
             {
-                return Task.CompletedTask;
+                return;
             }
 
             _resumeSignal ??= new TaskCompletionSource<bool>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
-            return _resumeSignal.Task;
+            waitTask = _resumeSignal.Task;
         }
+
+        var completed = await Task.WhenAny(waitTask, Task.Delay(5000)).ConfigureAwait(false);
+        if (completed != waitTask)
+        {
+            throw new TimeoutException("Timed out waiting for the activity to resume.");
+        }
+
+        await waitTask.ConfigureAwait(false);
     }
 
     public bool IsAvailable => OperatingSystem.IsAndroidVersionAtLeast(29);
@@ -90,7 +145,35 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
             }
             catch (Exception ex)
             {
-                global::Android.Util.Log.Warn(LogTag, "Keystore alias check failed: " + ex.Message);
+                LogWarn("Keystore alias check failed.", ex);
+                return false;
+            }
+        }
+    }
+
+    public bool NeedsKeyUpgrade
+    {
+        get
+        {
+            if (!OperatingSystem.IsAndroidVersionAtLeast(30))
+            {
+                return false;
+            }
+
+            try
+            {
+                var keyStore = OpenKeyStore();
+                if (!keyStore.ContainsAlias(KeyAlias))
+                {
+                    return false;
+                }
+
+                var key = keyStore.GetKey(KeyAlias, null);
+                return key is not null && !IsPerUseAuthKey(key);
+            }
+            catch (Exception ex)
+            {
+                LogWarn("Keystore key info check failed.", ex);
                 return false;
             }
         }
@@ -167,7 +250,7 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
             Array.Copy(keystoreWrap, iv.Length, ciphertext, 0, ciphertext.Length);
 
             Cipher cipher;
-            if (OperatingSystem.IsAndroidVersionAtLeast(30))
+            if (OperatingSystem.IsAndroidVersionAtLeast(30) && IsPerUseAuthKey(key))
             {
                 cipher = CreateDecryptCipher(key, iv);
                 var authenticated = await AuthenticateAsync(cipher);
@@ -180,6 +263,9 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
             }
             else
             {
+                // Android 10 time-bound keys (including keys created before an
+                // OS upgrade to Android 11+) require the legacy auth-then-use
+                // flow; MainViewModel upgrades them to per-use keys afterwards.
                 var authenticated = await AuthenticateAsync(cipher: null);
                 if (!authenticated)
                 {
@@ -201,7 +287,7 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
                 DeleteKeystoreKey();
             }
 
-            global::Android.Util.Log.Warn(LogTag, "Keystore unwrap failed: " + ex.Message);
+            LogWarn("Keystore unwrap failed.", ex);
             return null;
         }
     }
@@ -223,7 +309,7 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
         }
         catch (Exception ex)
         {
-            global::Android.Util.Log.Warn(LogTag, "Keystore delete failed: " + ex.Message);
+            LogWarn("Keystore delete failed.", ex);
         }
     }
 
@@ -297,7 +383,19 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
         var keyStore = OpenKeyStore();
         if (keyStore.ContainsAlias(KeyAlias))
         {
-            return;
+            if (!OperatingSystem.IsAndroidVersionAtLeast(30))
+            {
+                return;
+            }
+
+            var existing = keyStore.GetKey(KeyAlias, null);
+            if (existing is not null && IsPerUseAuthKey(existing))
+            {
+                return;
+            }
+
+            LogWarn("Existing Keystore key uses legacy time-bound authentication; regenerating per-use key.");
+            keyStore.DeleteEntry(KeyAlias);
         }
 
         if (OperatingSystem.IsAndroidVersionAtLeast(28))
@@ -309,7 +407,7 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
             }
             catch (Exception ex)
             {
-                global::Android.Util.Log.Warn(LogTag, "StrongBox key generation failed, retrying: " + ex.Message);
+                LogWarn("StrongBox key generation failed, retrying without StrongBox.", ex);
                 try
                 {
                     var cleanup = OpenKeyStore();
@@ -326,6 +424,32 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
         }
 
         GenerateKey(useStrongBox: false);
+    }
+
+    private static bool IsPerUseAuthKey(Java.Security.IKey key)
+    {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(30))
+        {
+            return false;
+        }
+
+        try
+        {
+            var factory = Java.Security.KeyFactory.GetInstance(KeyProperties.KeyAlgorithmAes, KeyStoreName)
+                ?? throw new InvalidOperationException("Keystore KeyFactory is unavailable.");
+            var info = factory.GetKeySpec(key, Java.Lang.Class.FromType(typeof(KeyInfo))) as KeyInfo;
+            if (info is null || !info.IsUserAuthenticationRequired)
+            {
+                return false;
+            }
+
+            return info.UserAuthenticationValidityDurationSeconds == 0;
+        }
+        catch (Exception ex)
+        {
+            LogWarn("Keystore key info query failed.", ex);
+            return false;
+        }
     }
 
     private static void GenerateKey(bool useStrongBox)
@@ -366,62 +490,115 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
         generator.GenerateKey();
     }
 
-    private Task<bool> AuthenticateAsync(Cipher? cipher)
+    private async Task<bool> AuthenticateAsync(Cipher? cipher)
     {
         if (!OperatingSystem.IsAndroidVersionAtLeast(29))
         {
-            return Task.FromResult(false);
+            return false;
         }
 
         var completion = new TaskCompletionSource<bool>(
             TaskCreationOptions.RunContinuationsAsynchronously);
-        _activity.RunOnUiThread(() =>
+        lock (_authSync)
         {
-            try
+            if (_activityDestroyed)
             {
-                var builder = new BiometricPrompt.Builder(_activity)
-                    .SetTitle(Localization.Current.KeystorePromptTitle)
-                    .SetSubtitle(Localization.Current.KeystorePromptSubtitle);
-                if (OperatingSystem.IsAndroidVersionAtLeast(30))
-                {
-                    var authenticators =
-                        (int)KeyPropertiesAuthType.BiometricStrong |
-                        (int)KeyPropertiesAuthType.DeviceCredential;
-                    builder.SetAllowedAuthenticators(authenticators);
-                }
-                else
-                {
-#pragma warning disable CA1422
-                    builder.SetDeviceCredentialAllowed(true);
-#pragma warning restore CA1422
-                }
+                return false;
+            }
 
-                var prompt = builder.Build();
-                // The platform BiometricPrompt on Android 10 requires a
-                // non-null CancellationSignal.
-                var cancellationSignal = new global::Android.OS.CancellationSignal();
-                if (cipher is not null)
-                {
-                    prompt.Authenticate(
-                        new BiometricPrompt.CryptoObject(cipher),
-                        cancellationSignal,
-                        _callbackExecutor,
-                        new AuthenticationCallback(completion));
-                }
-                else
-                {
-                    prompt.Authenticate(
-                        cancellationSignal,
-                        _callbackExecutor,
-                        new AuthenticationCallback(completion));
-                }
-            }
-            catch (Exception ex)
+            _pendingAuthentication = completion;
+            _pendingCancellation = null;
+        }
+
+        try
+        {
+            _activity.RunOnUiThread(() =>
             {
-                completion.TrySetException(ex);
+                try
+                {
+                    if (_activity.IsFinishing || _activity.IsDestroyed)
+                    {
+                        completion.TrySetResult(false);
+                        return;
+                    }
+
+                    var builder = new BiometricPrompt.Builder(_activity)
+                        .SetTitle(Localization.Current.KeystorePromptTitle)
+                        .SetSubtitle(Localization.Current.KeystorePromptSubtitle);
+                    if (OperatingSystem.IsAndroidVersionAtLeast(30))
+                    {
+                        var authenticators =
+                            (int)KeyPropertiesAuthType.BiometricStrong |
+                            (int)KeyPropertiesAuthType.DeviceCredential;
+                        builder.SetAllowedAuthenticators(authenticators);
+                    }
+                    else
+                    {
+#pragma warning disable CA1422
+                        builder.SetDeviceCredentialAllowed(true);
+#pragma warning restore CA1422
+                    }
+
+                    var prompt = builder.Build();
+                    // The platform BiometricPrompt on Android 10 requires a
+                    // non-null CancellationSignal.
+                    var cancellationSignal = new global::Android.OS.CancellationSignal();
+                    lock (_authSync)
+                    {
+                        if (_activityDestroyed)
+                        {
+                            cancellationSignal.Cancel();
+                            completion.TrySetResult(false);
+                            return;
+                        }
+
+                        _pendingCancellation = cancellationSignal;
+                    }
+
+                    if (cipher is not null)
+                    {
+                        prompt.Authenticate(
+                            new BiometricPrompt.CryptoObject(cipher),
+                            cancellationSignal,
+                            _callbackExecutor,
+                            new AuthenticationCallback(completion));
+                    }
+                    else
+                    {
+                        prompt.Authenticate(
+                            cancellationSignal,
+                            _callbackExecutor,
+                            new AuthenticationCallback(completion));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    completion.TrySetException(ex);
+                }
+            });
+            return await completion.Task.ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_authSync)
+            {
+                if (ReferenceEquals(_pendingAuthentication, completion))
+                {
+                    _pendingAuthentication = null;
+                    _pendingCancellation = null;
+                }
             }
-        });
-        return completion.Task;
+        }
+    }
+
+    private static void LogWarn(string message, Exception? ex = null)
+    {
+#if DEBUG
+        global::Android.Util.Log.Warn(LogTag, ex is null ? message : $"{message}: {ex.Message}");
+#else
+        _ = ex;
+        global::Android.Util.Log.Warn(LogTag, message);
+#endif
     }
 
     private sealed class AuthenticationCallback : BiometricPrompt.AuthenticationCallback

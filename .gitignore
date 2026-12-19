@@ -239,6 +239,10 @@ ClientBin/
 *.dbproj.schemaview
 *.jfm
 *.pfx
+*.p12
+*.jks
+*.keystore
+*.b64
 *.publishsettings
 orleans.codegen.cs
 

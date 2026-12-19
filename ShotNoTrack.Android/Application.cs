@@ -15,21 +15,44 @@ namespace ShotNoTrack.Android
         protected Application(nint javaReference, JniHandleOwnership transfer) : base(javaReference, transfer)
         {
             AndroidEnvironment.UnhandledExceptionRaiser += (_, args) =>
+            {
+#if DEBUG
                 global::Android.Util.Log.Error(LogTag, "Managed exception: " + args.Exception);
+#else
+                _ = args;
+                global::Android.Util.Log.Error(LogTag, "Unhandled managed exception.");
+#endif
+            };
             AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            {
+#if DEBUG
                 global::Android.Util.Log.Error(LogTag, "Unhandled exception: " + args.ExceptionObject);
+#else
+                _ = args;
+                global::Android.Util.Log.Error(LogTag, "Unhandled managed exception.");
+#endif
+            };
         }
 
         public override void OnCreate()
         {
+#if DEBUG
             global::Android.Util.Log.Info(LogTag, "Application.OnCreate begin");
+#endif
             base.OnCreate();
+            // Remove any plaintext video temp files left by a crash, force-stop,
+            // or process death before the user can open the camera again.
+            AndroidVideoTempCleanup.SweepOrphanedFiles(this);
+#if DEBUG
             global::Android.Util.Log.Info(LogTag, "Application.OnCreate end");
+#endif
         }
 
         protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
         {
+#if DEBUG
             global::Android.Util.Log.Info(LogTag, "CustomizeAppBuilder begin");
+#endif
 
             // Use the Android system family as the default. The compositor's
             // diagnostic text renderer can otherwise try to resolve the
@@ -53,7 +76,9 @@ namespace ShotNoTrack.Android
                     },
                 });
 
+#if DEBUG
             global::Android.Util.Log.Info(LogTag, "CustomizeAppBuilder end");
+#endif
             return result;
         }
     }

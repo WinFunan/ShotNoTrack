@@ -59,6 +59,8 @@ public class CameraActivity : AppCompatActivity
     private Recording? _recording;
     private Handler? _recordingTimerHandler;
     private string? _tempVideoPath;
+    private TaskCompletionSource<bool>? _pendingVideoCleanup;
+    private static CameraActivity? _current;
     private bool _videoMode;
     private bool _capturing;
     private bool _recordingInProgress;
@@ -90,6 +92,7 @@ public class CameraActivity : AppCompatActivity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+        global::System.Threading.Volatile.Write(ref _current, this);
 
         Title = Localization.Current.CameraTitle;
         Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
@@ -572,12 +575,15 @@ public class CameraActivity : AppCompatActivity
         {
             sanitized = JpegSanitizer.Sanitize(jpeg);
         }
-        catch (Exception ex)
+        catch
         {
             System.Security.Cryptography.CryptographicOperations.ZeroMemory(jpeg);
-            OnPhotoCaptureError(new InvalidOperationException(
+            _capturing = false;
+            UpdateModeUi();
+            Toast.MakeText(
+                this,
                 Localization.Current.PhotoSanitizationFailed,
-                ex));
+                ToastLength.Long)?.Show();
             return;
         }
 
@@ -697,8 +703,7 @@ public class CameraActivity : AppCompatActivity
 
                 StartRecording(baseIndex, startSlot, maxSlots);
             });
-        var dialog = builder.Show();
-        AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToDialog(dialog);
+        SecureDialog(builder.Show());
     }
 
     private void StartRecording(int baseIndex, int startSlot, int maxSlots)
@@ -710,9 +715,11 @@ public class CameraActivity : AppCompatActivity
 
         if (_videoCapture is null || _recorder is null)
         {
+#if DEBUG
             global::Android.Util.Log.Error(
                 "ShotNoTrack",
                 $"StartRecording skipped: videoCapture={_videoCapture is not null}, recorder={_recorder is not null}, mode={_videoMode}");
+#endif
             Toast.MakeText(
                 this,
                 Localization.Current.CaptureFailed("Video capture is not ready."),
@@ -754,6 +761,7 @@ public class CameraActivity : AppCompatActivity
             _maxVideoBytes = maxVideoBytes;
             _recordingFileSizeLimit = hardLimit;
             _tempVideoPath = path;
+            BeginPendingVideoCleanupTracking();
             _recordingInProgress = true;
             _stoppingRecording = false;
             _nearLimitWarning = false;
@@ -780,9 +788,14 @@ public class CameraActivity : AppCompatActivity
         }
         catch (Exception ex)
         {
+#if DEBUG
             global::Android.Util.Log.Error(
                 "ShotNoTrack",
                 "StartRecording failed: " + ex);
+#else
+            _ = ex;
+            global::Android.Util.Log.Error("ShotNoTrack", "StartRecording failed.");
+#endif
             _recording = null;
             _recordingInProgress = false;
             _stoppingRecording = false;
@@ -793,12 +806,18 @@ public class CameraActivity : AppCompatActivity
             _confirmedShardSlots.Clear();
             if (!string.IsNullOrEmpty(path))
             {
-                var cleanupPath = path;
-                Task.Run(() => OverwriteAndDeleteFile(cleanupPath));
+                ScheduleVideoFileCleanup(path);
+            }
+            else
+            {
+                CompletePendingVideoCleanup(Volatile.Read(ref _pendingVideoCleanup));
             }
 
             UpdateModeUi();
-            Toast.MakeText(this, Localization.Current.CaptureFailed(ex.Message), ToastLength.Long)?.Show();
+            Toast.MakeText(
+                this,
+                Localization.Current.CaptureFailed(ex.Message),
+                ToastLength.Long)?.Show();
         }
     }
 
@@ -823,52 +842,128 @@ public class CameraActivity : AppCompatActivity
 
     private void OnVideoRecordEvent(Java.Lang.Object? value)
     {
-        if (_destroyed || value is null)
+        if (value is null)
         {
             return;
         }
 
         var className = value.Class?.Name ?? string.Empty;
+#if DEBUG
         global::Android.Util.Log.Info("ShotNoTrack", "VideoRecordEvent: " + className);
+#endif
         if (className.EndsWith("VideoRecordEvent$Start", StringComparison.Ordinal))
         {
+            if (_destroyed)
+            {
+                return;
+            }
+
             _recordingStartedAtMs = SystemClock.ElapsedRealtime();
             StartRecordingTimer();
             UpdateModeUi();
             return;
         }
 
-        if (className.EndsWith("VideoRecordEvent$Finalize", StringComparison.Ordinal))
+        if (!className.EndsWith("VideoRecordEvent$Finalize", StringComparison.Ordinal))
         {
-            VideoRecordEvent.Finalize? finalize = null;
+            return;
+        }
+
+        VideoRecordEvent.Finalize? finalize = null;
+        try
+        {
+            finalize = value.JavaCast<VideoRecordEvent.Finalize>();
+        }
+        catch
+        {
+            // Handled below as a finalize error.
+        }
+
+        if (_destroyed || IsFinishing || IsDestroyed)
+        {
+            // The Activity may be finishing (for example Danger Mode stress
+            // exit), but Finalize still tells us the Recorder has released the
+            // file. Close it and clean up only now, after the last write.
+            HandleVideoFinalizeAfterDestroy();
+            return;
+        }
+
+        if (finalize is null)
+        {
+            CancelVideoRecording("Video finalize event is unavailable.");
+            return;
+        }
+
+        HandleVideoFinalize(finalize.Error, finalize.Cause?.Message);
+    }
+
+    private void HandleVideoFinalizeAfterDestroy()
+    {
+        StopRecordingTimer();
+        var recording = _recording;
+        _recording = null;
+        if (recording is not null)
+        {
             try
             {
-                finalize = value.JavaCast<VideoRecordEvent.Finalize>();
+                recording.Close();
             }
             catch
             {
-                // Handled below as a finalize error.
+                // Best-effort close; cleanup below still runs.
             }
+        }
 
-            if (finalize is null)
-            {
-                CancelVideoRecording("Video finalize event is unavailable.");
-                return;
-            }
+        var path = _tempVideoPath;
+        _tempVideoPath = null;
+        _recordingInProgress = false;
+        _stoppingRecording = false;
+        _capturing = false;
+        _discardRecording = false;
+        _finalizing = false;
+        _confirmedShardSlots.Clear();
+        _pendingMaxSlots = 0;
+        ZeroPendingOverflowBytes();
 
-            HandleVideoFinalize(finalize.Error, finalize.Cause?.Message);
+        if (!string.IsNullOrEmpty(path))
+        {
+            ScheduleVideoFileCleanup(path);
+        }
+        else
+        {
+            CompletePendingVideoCleanup(Volatile.Read(ref _pendingVideoCleanup));
         }
     }
 
     private void HandleVideoFinalize(int error, string? message)
     {
+#if DEBUG
         global::Android.Util.Log.Info(
             "ShotNoTrack",
             $"VideoRecordEvent Finalize error={error} message={message}");
+#else
+        _ = message;
+#endif
         StopRecordingTimer();
+        // Finalize means the Recorder has finished writing; close the recording
+        // before reading or overwriting/deleting the file so no writer can race
+        // with cleanup.
+        var recording = _recording;
+        _recording = null;
+        if (recording is not null)
+        {
+            try
+            {
+                recording.Close();
+            }
+            catch
+            {
+                // Best-effort close; no further writes are expected after Finalize.
+            }
+        }
+
         var path = _tempVideoPath;
         _tempVideoPath = null;
-        _recording = null;
         _recordingInProgress = false;
         _stoppingRecording = false;
         _nearLimitWarning = false;
@@ -881,8 +976,11 @@ public class CameraActivity : AppCompatActivity
         {
             if (!string.IsNullOrEmpty(path))
             {
-                var cleanupPath = path;
-                Task.Run(() => OverwriteAndDeleteFile(cleanupPath));
+                ScheduleVideoFileCleanup(path);
+            }
+            else
+            {
+                CompletePendingVideoCleanup(Volatile.Read(ref _pendingVideoCleanup));
             }
 
             _confirmedShardSlots.Clear();
@@ -911,8 +1009,11 @@ public class CameraActivity : AppCompatActivity
             _confirmedShardSlots.Clear();
             if (!string.IsNullOrEmpty(path))
             {
-                var cleanupPath = path;
-                Task.Run(() => OverwriteAndDeleteFile(cleanupPath));
+                ScheduleVideoFileCleanup(path);
+            }
+            else
+            {
+                CompletePendingVideoCleanup(Volatile.Read(ref _pendingVideoCleanup));
             }
 
             if (_statusText is not null)
@@ -940,9 +1041,17 @@ public class CameraActivity : AppCompatActivity
         var slotIndex = _pendingSlotIndex;
         var maxFileBytes = _recordingFileSizeLimit;
         var finalizePath = path!;
+        var cleanupTcs = Volatile.Read(ref _pendingVideoCleanup);
         Task.Run(() => ReadZeroAndDeleteVideo(finalizePath, maxFileBytes))
             .ContinueWith(
-                task => RunOnUiThread(() => CompleteVideoHandoff(task, baseIndex, slotIndex)),
+                task =>
+                {
+                    // The file is already overwritten/deleted in the task's
+                    // finally block; release any Danger Mode exit waiter before
+                    // handing bytes back to the UI activity.
+                    CompletePendingVideoCleanup(cleanupTcs);
+                    RunOnUiThread(() => CompleteVideoHandoff(task, baseIndex, slotIndex));
+                },
                 TaskScheduler.Default);
     }
 
@@ -961,7 +1070,7 @@ public class CameraActivity : AppCompatActivity
         }
         finally
         {
-            OverwriteAndDeleteFile(path);
+            AndroidVideoTempCleanup.OverwriteAndDeleteFile(path);
         }
     }
 
@@ -1090,9 +1199,22 @@ public class CameraActivity : AppCompatActivity
     private void CancelVideoRecording(string message)
     {
         StopRecordingTimer();
+        var recording = _recording;
+        _recording = null;
+        if (recording is not null)
+        {
+            try
+            {
+                recording.Close();
+            }
+            catch
+            {
+                // Best-effort close before cleanup.
+            }
+        }
+
         var path = _tempVideoPath;
         _tempVideoPath = null;
-        _recording = null;
         _recordingInProgress = false;
         _stoppingRecording = false;
         _nearLimitWarning = false;
@@ -1104,8 +1226,11 @@ public class CameraActivity : AppCompatActivity
         ZeroPendingOverflowBytes();
         if (!string.IsNullOrEmpty(path))
         {
-            var cleanupPath = path;
-            Task.Run(() => OverwriteAndDeleteFile(cleanupPath));
+            ScheduleVideoFileCleanup(path);
+        }
+        else
+        {
+            CompletePendingVideoCleanup(Volatile.Read(ref _pendingVideoCleanup));
         }
 
         if (_statusText is not null)
@@ -1157,7 +1282,11 @@ public class CameraActivity : AppCompatActivity
         }
         catch (Exception ex)
         {
+#if DEBUG
             global::Android.Util.Log.Warn("ShotNoTrack", "Recording pause failed: " + ex.Message);
+#else
+            _ = ex;
+#endif
             return false;
         }
     }
@@ -1170,7 +1299,11 @@ public class CameraActivity : AppCompatActivity
         }
         catch (Exception ex)
         {
+#if DEBUG
             global::Android.Util.Log.Warn("ShotNoTrack", "Recording resume failed: " + ex.Message);
+#else
+            _ = ex;
+#endif
         }
     }
 
@@ -1326,8 +1459,7 @@ public class CameraActivity : AppCompatActivity
             });
         }
 
-        var dialog = builder.Show();
-        AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToDialog(dialog);
+        SecureDialog(builder.Show());
     }
 
     private void ZeroPendingOverflowBytes()
@@ -1440,46 +1572,157 @@ public class CameraActivity : AppCompatActivity
         handler?.RemoveCallbacksAndMessages(null);
     }
 
-    private static void OverwriteAndDeleteFile(string path)
+    private void BeginPendingVideoCleanupTracking()
+    {
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var previous = Interlocked.Exchange(ref _pendingVideoCleanup, tcs);
+        previous?.TrySetResult(true);
+    }
+
+    private void CompletePendingVideoCleanup(TaskCompletionSource<bool>? tcs)
+    {
+        tcs?.TrySetResult(true);
+        if (tcs is not null)
+        {
+            Interlocked.CompareExchange(ref _pendingVideoCleanup, null, tcs);
+        }
+
+        if (_destroyed && Volatile.Read(ref _pendingVideoCleanup) is null)
+        {
+            Interlocked.CompareExchange(ref _current, null, this);
+        }
+    }
+
+    private void ScheduleVideoFileCleanup(string path)
+    {
+        var tcs = Volatile.Read(ref _pendingVideoCleanup);
+        Task.Run(() =>
+        {
+            try
+            {
+                AndroidVideoTempCleanup.OverwriteAndDeleteFile(path);
+            }
+            finally
+            {
+                CompletePendingVideoCleanup(tcs);
+            }
+        });
+    }
+
+    private void ForceCloseAndCleanupRecording()
+    {
+        var recording = _recording;
+        _recording = null;
+        if (recording is not null)
+        {
+            try
+            {
+                recording.Close();
+            }
+            catch
+            {
+                // Best-effort close before cleanup.
+            }
+        }
+
+        var path = _tempVideoPath;
+        _tempVideoPath = null;
+        _recordingInProgress = false;
+        _stoppingRecording = false;
+        _capturing = false;
+        _finalizing = false;
+        _discardRecording = false;
+        _confirmedShardSlots.Clear();
+        _pendingMaxSlots = 0;
+        if (!string.IsNullOrEmpty(path))
+        {
+            ScheduleVideoFileCleanup(path);
+        }
+        else
+        {
+            CompletePendingVideoCleanup(Volatile.Read(ref _pendingVideoCleanup));
+        }
+    }
+
+    private void ScheduleDestroyCleanupFallback(string capturedPath)
+    {
+        var handler = new Handler(Looper.MainLooper!);
+        handler.PostDelayed(
+            () =>
+            {
+                if (!string.Equals(_tempVideoPath, capturedPath, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                // Finalize never arrived; stop waiting and force best-effort cleanup.
+                ForceCloseAndCleanupRecording();
+            },
+            2000);
+    }
+
+    /// <summary>
+    /// Called by Danger Mode stress exit before the process is killed. Stops
+    /// any active recording and returns a task that completes only after the
+    /// plaintext temp file has been overwritten/deleted (or cleanup attempted).
+    /// </summary>
+    internal Task EmergencyCleanupAsync()
+    {
+        var tcs = Volatile.Read(ref _pendingVideoCleanup);
+        if (_recordingInProgress && _recording is not null)
+        {
+            _discardRecording = true;
+            if (!_stoppingRecording)
+            {
+                _stoppingRecording = true;
+                try
+                {
+                    _recording.Stop();
+                }
+                catch
+                {
+                    ForceCloseAndCleanupRecording();
+                }
+            }
+
+            return tcs?.Task ?? Task.CompletedTask;
+        }
+
+        if (_recording is not null)
+        {
+            ForceCloseAndCleanupRecording();
+            return tcs?.Task ?? Task.CompletedTask;
+        }
+
+        if (!string.IsNullOrEmpty(_tempVideoPath))
+        {
+            var path = _tempVideoPath;
+            _tempVideoPath = null;
+            ScheduleVideoFileCleanup(path);
+        }
+
+        return tcs?.Task ?? Task.CompletedTask;
+    }
+
+    internal static Task EmergencyCleanupPendingVideoAsync()
+    {
+        var current = Volatile.Read(ref _current);
+        return current is null ? Task.CompletedTask : current.EmergencyCleanupAsync();
+    }
+
+    private void SecureDialog(global::Android.App.AlertDialog? dialog)
     {
         try
         {
-            if (File.Exists(path))
-            {
-                var length = new FileInfo(path).Length;
-                using var stream = new FileStream(
-                    path,
-                    FileMode.Open,
-                    FileAccess.Write,
-                    FileShare.None);
-                var zeros = new byte[64 * 1024];
-                long remaining = length;
-                while (remaining > 0)
-                {
-                    var count = (int)Math.Min(zeros.Length, remaining);
-                    stream.Write(zeros, 0, count);
-                    remaining -= count;
-                }
-
-                stream.Flush(true);
-            }
+            // AlertDialog windows do not inherit the Activity's FLAG_SECURE.
+            dialog?.Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
         }
         catch
         {
-            // Best-effort overwrite; deletion below still runs.
+            // Best-effort screenshot protection for the dialog window.
         }
 
-        try
-        {
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-        }
-        catch
-        {
-            // Best-effort cleanup of the temporary plaintext video file.
-        }
+        AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToDialog(dialog);
     }
 
     private int Dp(int value)
@@ -1489,44 +1732,60 @@ public class CameraActivity : AppCompatActivity
     {
         _destroyed = true;
         StopRecordingTimer();
-        if (_recording is not null)
+
+        var recording = _recording;
+        var waitingForFinalize = recording is not null && _recordingInProgress;
+        if (waitingForFinalize)
         {
-            try
+            // Stop and wait for CameraX Finalize instead of deleting while the
+            // Recorder still holds the file. Finalize is still handled even
+            // after OnDestroy (see OnVideoRecordEvent).
+            _discardRecording = true;
+            if (!_stoppingRecording)
             {
-                _recording.Stop();
-            }
-            catch
-            {
-                // Recording may already be finalizing.
+                _stoppingRecording = true;
+                try
+                {
+                    recording!.Stop();
+                }
+                catch
+                {
+                    ForceCloseAndCleanupRecording();
+                    waitingForFinalize = false;
+                }
             }
 
-            try
+            if (waitingForFinalize && !string.IsNullOrEmpty(_tempVideoPath))
             {
-                _recording.Close();
+                ScheduleDestroyCleanupFallback(_tempVideoPath);
             }
-            catch
-            {
-                // Best-effort close.
-            }
-
-            _recording = null;
+        }
+        else if (recording is not null)
+        {
+            ForceCloseAndCleanupRecording();
+        }
+        else if (!_finalizing && !string.IsNullOrEmpty(_tempVideoPath))
+        {
+            var tempPath = _tempVideoPath;
+            _tempVideoPath = null;
+            ScheduleVideoFileCleanup(tempPath);
         }
 
-        var tempPath = _tempVideoPath;
-        _tempVideoPath = null;
-        if (!string.IsNullOrEmpty(tempPath))
+        if (!waitingForFinalize)
         {
-            var cleanupPath = tempPath;
-            Task.Run(() => OverwriteAndDeleteFile(cleanupPath));
+            _recordingInProgress = false;
+            _stoppingRecording = false;
+            _overflowPromptVisible = false;
+            _discardRecording = false;
+            _capturing = false;
+            _confirmedShardSlots.Clear();
+            ZeroPendingOverflowBytes();
         }
 
-        _recordingInProgress = false;
-        _stoppingRecording = false;
-        _overflowPromptVisible = false;
-        _discardRecording = false;
-        _capturing = false;
-        _confirmedShardSlots.Clear();
-        ZeroPendingOverflowBytes();
+        if (Volatile.Read(ref _pendingVideoCleanup) is null)
+        {
+            Interlocked.CompareExchange(ref _current, null, this);
+        }
 
         _cameraProvider?.UnbindAll();
         _cameraProvider = null;

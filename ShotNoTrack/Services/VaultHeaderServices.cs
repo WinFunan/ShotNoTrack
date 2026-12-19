@@ -13,6 +13,14 @@ public interface IVaultHeaderKeyProtector
     bool HasKeystoreKey { get; }
 
     /// <summary>
+    /// True when an existing Keystore key was created with the legacy
+    /// time-bound authentication mode but the current OS expects per-use
+    /// authentication (for example after upgrading Android 10 to 11+).
+    /// Callers should re-bind the header key after a successful unlock.
+    /// </summary>
+    bool NeedsKeyUpgrade { get; }
+
+    /// <summary>
     /// Wraps the 32-byte header key with the Keystore key after user
     /// authentication. Returns a 60-byte blob (12-byte IV + 48-byte GCM output).
     /// </summary>
