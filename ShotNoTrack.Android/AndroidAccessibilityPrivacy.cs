@@ -41,16 +41,23 @@ internal static class AndroidAccessibilityPrivacy
                 content.ImportantForAccessibility = target;
             }
 
-            global::Android.Util.Log.Info(
+#if DEBUG
+            // Debug-only diagnostic: some OEM ROMs filter Info/Warn logs.
+            // Error level is used only in debug builds so ADB verification can
+            // confirm the actual importantForAccessibility values.
+            global::Android.Util.Log.Error(
                 "ShotNoTrack",
                 $"Accessibility policy allow={allowAccessibility} decor={decor.ImportantForAccessibility} content={content?.ImportantForAccessibility}");
+#endif
         }
         catch (Exception ex)
         {
             // Accessibility hardening must never crash the app.
-            global::Android.Util.Log.Warn(
+#if DEBUG
+            global::Android.Util.Log.Error(
                 "ShotNoTrack",
                 "Failed to apply accessibility policy: " + ex.Message);
+#endif
         }
     }
 
