@@ -125,6 +125,18 @@ gh attestation verify ShotNoTrack-<tag>-signed.apk -R WinFunan/ShotNoTrack
 > APK SHA-256 与签名证书 SHA-256。若仓库改为私有仓库，GitHub Free/Pro/Team 不支持
 > Artifact Attestation（需要 Enterprise Cloud）。
 
+#### 定时 Android 模拟器冒烟测试
+
+`.github/workflows/android-emulator.yml` 会在每周一 03:00 UTC 定时运行（也支持手动
+`workflow_dispatch`）：
+
+- 工作流仅授予 `contents: read` 权限，不读取 Secrets，不上传 APK/artifact/asset；
+- 运行 Core 单元/模糊测试并构建 Debug APK；
+- 使用 `reactivecircus/android-emulator-runner@v2` 启动 API 29 x86_64 模拟器；
+- 在模拟器中安装并启动应用，通过 `uiautomator` 与键盘事件执行
+  `.github/scripts/android_emulator_smoke.py`：检查 OOBE 合法使用警告、隐私勾选门禁、
+  进入主界面后新建 Vault 布局参数默认展开，以及折叠/再展开切换。
+
 #### 手动发布签名 APK
 
 只有在 **Actions → Android CI → Run workflow** 手动触发（`workflow_dispatch`）时，
@@ -659,6 +671,20 @@ gh attestation verify ShotNoTrack-<tag>-signed.apk -R WinFunan/ShotNoTrack
 > compare the APK SHA-256 and signing certificate SHA-256 before installing. Artifact
 > Attestations are not available for private repositories on Free/Pro/Team plans
 > (Enterprise Cloud is required).
+
+#### Scheduled Android emulator smoke test
+
+`.github/workflows/android-emulator.yml` runs weekly on Monday at 03:00 UTC and can also
+be started manually via `workflow_dispatch`:
+
+- The workflow has only `contents: read` permission, reads no secrets, and uploads no
+  APK/artifact/assets;
+- It runs the Core unit/fuzz tests and builds the Debug APK;
+- It starts an API 29 x86_64 emulator with `reactivecircus/android-emulator-runner@v2`;
+- Inside the emulator it installs and launches the app, then runs
+  `.github/scripts/android_emulator_smoke.py` using `uiautomator` and key events to check
+  the OOBE legal-use warning, privacy gate, default-expanded new-vault layout inputs, and
+  collapse/expand toggling.
 
 #### Manually building a signed release APK
 

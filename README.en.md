@@ -129,6 +129,20 @@ gh attestation verify ShotNoTrack-<tag>-signed.apk -R WinFunan/ShotNoTrack
 > Attestations are not available for private repositories on Free/Pro/Team plans
 > (Enterprise Cloud is required).
 
+### Scheduled Android emulator smoke test
+
+`.github/workflows/android-emulator.yml` runs weekly on Monday at 03:00 UTC and can also
+be started manually via `workflow_dispatch`:
+
+- The workflow has only `contents: read` permission, reads no secrets, and uploads no
+  APK/artifact/assets;
+- It runs the Core unit/fuzz tests and builds the Debug APK;
+- It starts an API 29 x86_64 emulator with `reactivecircus/android-emulator-runner@v2`;
+- Inside the emulator it installs and launches the app, then runs
+  `.github/scripts/android_emulator_smoke.py` using `uiautomator` and key events to check
+  the OOBE legal-use warning, privacy gate, default-expanded new-vault layout inputs, and
+  collapse/expand toggling.
+
 ### Manually building a signed release APK
 
 The "release" checkbox only appears when the workflow is started manually via
