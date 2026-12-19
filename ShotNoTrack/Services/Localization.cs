@@ -165,13 +165,13 @@ public sealed class Localization : INotifyPropertyChanged
         "当前平台不支持 Base 操作子页面。",
         "Base operations are not available on this platform.");
 
-    public string CouldNotOpenBaseOperations(string message) => Pick(
+    public string CouldNotOpenBaseOperations => Pick(
         "无法打开 Base 操作页面，请重试。",
         "Could not open base operations; please try again.");
 
     public string BaseOperationsLoadingSlots => Pick("正在扫描 Slot…", "Scanning slots…");
 
-    public string BaseOperationsScanFailed(string message) => Pick(
+    public string BaseOperationsScanFailed => Pick(
         "扫描 Slot 失败，请重试。",
         "Slot scan failed; please try again.");
 
@@ -209,7 +209,7 @@ public sealed class Localization : INotifyPropertyChanged
         $"已导出：{path}",
         $"Exported: {path}");
 
-    public string ExportFailed(string message) => Pick(
+    public string ExportFailed => Pick(
         "导出失败，请重试。",
         "Export failed; please try again.");
 
@@ -379,7 +379,7 @@ public sealed class Localization : INotifyPropertyChanged
         "已关闭 Keystore 解锁并删除设备密钥；后续新进程启动将回退到恢复密钥。",
         "Keystore unlock disabled and the device key was deleted. Future new process launches will fall back to the recovery key.");
 
-    public string KeystoreToggleFailed(string message) => Pick(
+    public string KeystoreToggleFailed => Pick(
         "切换 Keystore 解锁失败，请重试。",
         "Failed to change Keystore unlock; please try again.");
 
@@ -413,7 +413,7 @@ public sealed class Localization : INotifyPropertyChanged
         "认证已取消或失败，请输入恢复密钥恢复 Vault 头。",
         "Authentication was cancelled or failed. Enter the recovery key to restore the vault header.");
 
-    public string KeystoreUnlockFailedFallback(string message) => Pick(
+    public string KeystoreUnlockFailedFallback => Pick(
         "Keystore 解锁失败，请输入恢复密钥。",
         "Keystore unlock failed. Enter the recovery key.");
 
@@ -455,7 +455,7 @@ public sealed class Localization : INotifyPropertyChanged
         "已关闭便捷自动解锁并清除本地密钥；之后不启用 Keystore 时新进程启动需要恢复密钥。",
         "Convenient auto-unlock disabled and the local key was cleared. Future new process launches without Keystore will require the recovery key.");
 
-    public string LocalAutoUnlockToggleFailed(string message) => Pick(
+    public string LocalAutoUnlockToggleFailed => Pick(
         "切换便捷自动解锁失败，请重试。",
         "Failed to change convenient auto-unlock; please try again.");
 
@@ -509,7 +509,7 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string RecoveryCodeRequired => Pick("请输入恢复密钥。", "Enter a recovery key.");
 
-    public string RecoveryUnlockFailed(string message) => Pick(
+    public string RecoveryUnlockFailed => Pick(
         "恢复密钥无效或 Vault 头无法解密，请检查后重试。",
         "The recovery key is invalid or the vault header cannot be decrypted; check it and try again.");
 
@@ -697,20 +697,20 @@ public sealed class Localization : INotifyPropertyChanged
         "已停止并丢弃本次录制。",
         "Recording stopped and discarded.");
 
-    public string CameraVideoFinalizeError(int error, string? message) => Pick(
+    public string CameraVideoFinalizeError => Pick(
         "视频录制失败，未保存该视频。",
         "Video recording failed; the video was not saved.");
 
     public string CameraPermissionDenied => Pick("相机权限被拒绝。", "Camera permission denied.");
 
-    public string CameraStartFailed(string message) => Pick(
+    public string CameraStartFailed => Pick(
         "相机启动失败，请检查相机权限后重试。",
         "Camera start failed; check camera permission and try again.");
 
     // Status messages.
     public string StatusReady => Pick("就绪。", "Ready.");
 
-    public string VaultPathUnavailable(string message) => Pick(
+    public string VaultPathUnavailable => Pick(
         "Vault 存储路径不可用，请检查应用存储状态。",
         "The vault storage path is unavailable; check the app's storage state.");
 
@@ -718,7 +718,7 @@ public sealed class Localization : INotifyPropertyChanged
         "Base 数量、每个 Base 的 Slot 数和 Slot 大小必须是整数。",
         "Base count, slots per base and slot size must be integers.");
 
-    public string InvalidVaultLayout(string message) => Pick(
+    public string InvalidVaultLayout => Pick(
         "Vault 布局参数无效，请检查 Base 数量、Slot 数量和 Slot 大小是否在允许范围内。",
         "Invalid vault layout parameters; check the base count, slots per base and slot size limits.");
 
@@ -730,7 +730,7 @@ public sealed class Localization : INotifyPropertyChanged
         $"已打开现有 Vault：{bases} 个 Base × {slots} 个 Slot × {slotSizeKib} KiB。请选择 Base 并输入密码。",
         $"Existing vault opened: {bases} bases x {slots} slots x {slotSizeKib} KiB. Select a base and enter its password.");
 
-    public string CouldNotOpenExistingVault(string message) => Pick(
+    public string CouldNotOpenExistingVault => Pick(
         "无法打开现有 Vault，请重试或检查存储状态。",
         "Could not open the existing vault; try again or check the storage state.");
 
@@ -746,7 +746,7 @@ public sealed class Localization : INotifyPropertyChanged
         $"已创建 {bases} 个 Base × {slots} 个 Slot × {slotSizeKib} KiB。Base 00 已使用你的密码激活；其他 Base 使用已丢弃的密钥。",
         $"Created {bases} bases x {slots} slots x {slotSizeKib} KiB. Base 00 is activated with your password; the other bases use discarded keys.");
 
-    public string CreateFailed(string message) => Pick(
+    public string CreateFailed => Pick(
         "创建 Vault 失败，请重试；如问题持续请检查可用存储空间。",
         "Failed to create the vault; try again, and check free storage if the problem persists.");
 
@@ -770,7 +770,7 @@ public sealed class Localization : INotifyPropertyChanged
         $"Base {baseIndex:00} 已重新生成密钥。激活前写入的内容按设计已永久不可恢复。",
         $"Base {baseIndex:00} re-keyed. Any content written before activation is now unrecoverable by design.");
 
-    public string ActivationFailed(string message) => Pick(
+    public string ActivationFailed => Pick(
         "激活 Base 失败，请重试。",
         "Base activation failed; please try again.");
 
@@ -786,7 +786,7 @@ public sealed class Localization : INotifyPropertyChanged
         "密码错误，或此 Base 从未激活。",
         "Wrong password, or this base was never activated.");
 
-    public string UnlockFailed(string message) => Pick(
+    public string UnlockFailed => Pick(
         "解锁失败，请检查密码后重试。",
         "Unlock failed; check the password and try again.");
 
@@ -846,7 +846,7 @@ public sealed class Localization : INotifyPropertyChanged
         $"Wrote {bytes} bytes to base {baseIndex:00}, slot {slotIndex:00}, without a password. " +
         "If this base was never activated, the data is now unrecoverable and the app cannot tell.");
 
-    public string WriteFailed(string message) => Pick(
+    public string WriteFailed => Pick(
         "写入失败，请重试。",
         "Write failed; please try again.");
 
@@ -896,9 +896,13 @@ public sealed class Localization : INotifyPropertyChanged
         $"已保存 {bytes} 字节{SlotTypeName(mediaType)}：Base {baseIndex:00} 的 Slot {indexSlot:00} 为加密索引，另有 {shardCount} 个分片（共 {totalSlots} 个连续 Slot）。缓冲区已清零。",
         $"Saved {bytes} bytes of {mediaType}: base {baseIndex:00}, slot {indexSlot:00} is the encrypted index, with {shardCount} shard(s) ({totalSlots} consecutive slots total). The buffer was zeroed.");
 
-    public string CaptureFailed(string message) => Pick(
+    public string CaptureFailed => Pick(
         "拍摄失败，请重试。",
         "Capture failed; please try again.");
+
+    public string CaptureFailedWithReason(string reason) => Pick(
+        $"拍摄失败：{reason}",
+        $"Capture failed: {reason}");
 
     public string InvalidCaptureTarget => Pick(
         "相机返回的目标 Base / Slot 无效。",
@@ -964,7 +968,7 @@ public sealed class Localization : INotifyPropertyChanged
         $"已从 Slot {slotIndex:00} 读取 {length} 字节（{SlotTypeName(type)}）。",
         $"Read {length} bytes ({type}) from slot {slotIndex:00}.");
 
-    public string ReadFailed(string message) => Pick(
+    public string ReadFailed => Pick(
         "读取失败，请重试。",
         "Read failed; please try again.");
 
@@ -976,7 +980,7 @@ public sealed class Localization : INotifyPropertyChanged
         "已在浏览器中打开隐私政策。",
         "Opened privacy policy in the browser.");
 
-    public string CouldNotOpenBrowser(string message) => Pick(
+    public string CouldNotOpenBrowser => Pick(
         "无法打开浏览器，请重试。",
         "Could not open the browser; please try again.");
 

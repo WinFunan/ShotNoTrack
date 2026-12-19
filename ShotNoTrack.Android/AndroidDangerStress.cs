@@ -55,8 +55,19 @@ internal static class AndroidDangerStress
 
         // ExcludeFromRecents is the best-effort mitigation for launchers that
         // cache the overview card. Keep the original ~500 ms settle delay, but
-        // wait for temp-video cleanup (bounded) before killing the process.
+        // make temp-video cleanup completion a necessary condition before
+        // killing the process (overwriting a 256 MiB video can take longer than
+        // a few seconds on slow flash).
         var handler = new Handler(Looper.MainLooper!);
+        var killScheduled = 0;
+        void KillOnce()
+        {
+            if (Interlocked.Exchange(ref killScheduled, 1) == 0)
+            {
+                handler.Post(() => Process.KillProcess(Process.MyPid()));
+            }
+        }
+
         var settleAndCleanup = Task.WhenAll(
             Task.Delay(500),
             videoCleanupTask.ContinueWith(
@@ -64,10 +75,25 @@ internal static class AndroidDangerStress
                 CancellationToken.None,
                 TaskContinuationOptions.ExecuteSynchronously,
                 TaskScheduler.Default));
-        _ = Task.WhenAny(settleAndCleanup, Task.Delay(3000))
-            .ContinueWith(
-                _ => handler.Post(() => Process.KillProcess(Process.MyPid())),
-                TaskScheduler.Default);
+        _ = settleAndCleanup.ContinueWith(_ => KillOnce(), TaskScheduler.Default);
+
+        // Safety valve only for a stuck filesystem/Recorder: if cleanup has not
+        // completed after 30 seconds, kill anyway. Application.OnCreate always
+        // sweeps leftover snt-rec-*.mp4 files on the next launch.
+        _ = Task.Delay(30_000).ContinueWith(
+            _ =>
+            {
+                if (!settleAndCleanup.IsCompleted)
+                {
+#if DEBUG
+                    global::Android.Util.Log.Warn(
+                        LogTag,
+                        "Danger exit temp-video cleanup exceeded 30s safety valve; relying on startup sweep.");
+#endif
+                    KillOnce();
+                }
+            },
+            TaskScheduler.Default);
     }
 
     private static void ExcludeAppTasksFromRecents(Activity activity)

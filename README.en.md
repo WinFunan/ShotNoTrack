@@ -110,8 +110,11 @@ APKs on manual release runs. `pull_request` runs (including fork PRs) are not
 attested, so they cannot fail for lacking OIDC/attestation write access. The workflow is
 split into `build` (`contents: read` only), `attest` (`id-token/attestations: write`), and
 `release` (`contents: write` only on manual release runs) jobs to keep permissions scoped by
-event. Attestations are signed with short-lived Sigstore certificates and bind the APK digest
-to this repository, workflow, commit, and run; signing secrets are never part of them.
+event. Third-party actions are pinned to full commit SHAs with version comments, and
+`.github/dependabot.yml` checks GitHub Actions (including pinned-SHA updates) and NuGet
+dependencies weekly. See [SECURITY.md](SECURITY.md) for vulnerability reporting and security
+boundaries. Attestations are signed with short-lived Sigstore certificates and bind the APK
+digest to this repository, workflow, commit, and run; signing secrets are never part of them.
 
 Verification requires the GitHub CLI (this repository is public and uses the
 public-good Sigstore instance):
@@ -230,7 +233,9 @@ HeaderEnvelope (512 B, random-looking)
   (in-memory cache only; process restart clears it).
 - **Convenient auto-unlock** is another opt-in, off-by-default setting for users who do not
   want Keystore and do not want to enter the recovery key on every launch: the app stores a
-  random local key in its private directory and wraps HK with it in the Auto-unlock wrap. It
+  random local key in its private directory and wraps HK with it in the Auto-unlock wrap. Stale
+  `.tmp` key files are synchronously wiped on startup; the local key file uses user-only
+  permissions and atomic replacement. It
   requires an explicit risk-confirmation dialog (convenience trade-off, consequences borne by
   the user); anyone who can read the app's private data can bypass the recovery-key
   protection. Enabling Keystore automatically disables and clears convenience mode; if app
@@ -474,9 +479,10 @@ of recent-apps thumbnails.
    best-effort overwritten/deleted. Normal stop/discard waits for CameraX Finalize, closes
    the Recorder, and only then reads/overwrites/deletes the temp file; `OnDestroy` no longer
    drops Finalize events and includes a 2-second fallback cleanup. Danger Mode stress exit
-   stops recording and waits (up to about 3 seconds) for temp-file cleanup before killing
-   the process. If the process is force-killed before Finalize or cleanup fails, the file is
-   swept on next launch; flash FTL/filesystem logs may still retain old blocks. CameraX and
+   stops recording and treats temp-file cleanup completion as a precondition for killing
+   the process, with only a 30-second safety valve for stuck storage/Recorder. If the safety
+   valve fires, the process is force-killed, or cleanup fails, the file is swept on next
+   launch; flash FTL/filesystem logs may still retain old blocks. CameraX and
    the system camera stack may still leave temporary buffers/logs and need further auditing.
    JPEG metadata is sanitized at capture and export, but MP4 container metadata
    (for example `moov`/`mvhd`/`udta` creation time or encoder tags) is not yet

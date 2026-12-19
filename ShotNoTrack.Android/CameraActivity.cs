@@ -308,9 +308,9 @@ public class CameraActivity : AppCompatActivity
             BindUseCases();
             UpdateModeUi();
         }
-        catch (Exception ex)
+        catch
         {
-            Toast.MakeText(this, Localization.Current.CameraStartFailed(ex.Message), ToastLength.Long)?.Show();
+            Toast.MakeText(this, Localization.Current.CameraStartFailed, ToastLength.Long)?.Show();
             SetResult(Result.Canceled);
             Finish();
         }
@@ -414,7 +414,7 @@ public class CameraActivity : AppCompatActivity
             BindUseCases();
             UpdateModeUi();
         }
-        catch (Exception ex)
+        catch
         {
             _videoMode = !_videoMode;
             try
@@ -427,7 +427,7 @@ public class CameraActivity : AppCompatActivity
             }
 
             UpdateModeUi();
-            Toast.MakeText(this, Localization.Current.CameraStartFailed(ex.Message), ToastLength.Long)?.Show();
+            Toast.MakeText(this, Localization.Current.CameraStartFailed, ToastLength.Long)?.Show();
         }
     }
 
@@ -554,11 +554,11 @@ public class CameraActivity : AppCompatActivity
         {
             imageCapture.TakePicture(
                 ContextCompat.GetMainExecutor(this),
-                new CaptureCallback(OnPhotoCaptured, OnPhotoCaptureError));
+                new CaptureCallback(OnPhotoCaptured, _ => OnPhotoCaptureError()));
         }
-        catch (Exception ex)
+        catch
         {
-            OnPhotoCaptureError(ex);
+            OnPhotoCaptureError();
         }
     }
 
@@ -601,11 +601,11 @@ public class CameraActivity : AppCompatActivity
         Finish();
     }
 
-    private void OnPhotoCaptureError(Exception ex)
+    private void OnPhotoCaptureError()
     {
         _capturing = false;
         UpdateModeUi();
-        Toast.MakeText(this, Localization.Current.CaptureFailed(ex.Message), ToastLength.Long)?.Show();
+        Toast.MakeText(this, Localization.Current.CaptureFailed, ToastLength.Long)?.Show();
     }
 
     private void ShowVideoConfirmationDialog(string? initialText = null)
@@ -722,7 +722,7 @@ public class CameraActivity : AppCompatActivity
 #endif
             Toast.MakeText(
                 this,
-                Localization.Current.CaptureFailed("Video capture is not ready."),
+                Localization.Current.CaptureFailed,
                 ToastLength.Long)?.Show();
             return;
         }
@@ -814,10 +814,7 @@ public class CameraActivity : AppCompatActivity
             }
 
             UpdateModeUi();
-            Toast.MakeText(
-                this,
-                Localization.Current.CaptureFailed(ex.Message),
-                ToastLength.Long)?.Show();
+            Toast.MakeText(this, Localization.Current.CaptureFailed, ToastLength.Long)?.Show();
         }
     }
 
@@ -834,9 +831,9 @@ public class CameraActivity : AppCompatActivity
         {
             _recording?.Stop();
         }
-        catch (Exception ex)
+        catch
         {
-            CancelVideoRecording(ex.Message);
+            CancelVideoRecording();
         }
     }
 
@@ -890,7 +887,7 @@ public class CameraActivity : AppCompatActivity
 
         if (finalize is null)
         {
-            CancelVideoRecording("Video finalize event is unavailable.");
+            CancelVideoRecording();
             return;
         }
 
@@ -1024,7 +1021,7 @@ public class CameraActivity : AppCompatActivity
             UpdateModeUi();
             Toast.MakeText(
                 this,
-                Localization.Current.CameraVideoFinalizeError(error, message),
+                Localization.Current.CameraVideoFinalizeError,
                 ToastLength.Long)?.Show();
             return;
         }
@@ -1092,8 +1089,7 @@ public class CameraActivity : AppCompatActivity
 
         if (task.Status != TaskStatus.RanToCompletion)
         {
-            var message = task.Exception?.GetBaseException().Message ?? "Video output could not be read.";
-            ResetAfterVideoReadFailure(message);
+            ResetAfterVideoReadFailure();
             return;
         }
 
@@ -1101,7 +1097,7 @@ public class CameraActivity : AppCompatActivity
         if (bytes.Length == 0)
         {
             System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);
-            ResetAfterVideoReadFailure("Video output is empty.");
+            ResetAfterVideoReadFailure();
             return;
         }
 
@@ -1161,7 +1157,7 @@ public class CameraActivity : AppCompatActivity
         Finish();
     }
 
-    private void ResetAfterVideoReadFailure(string message)
+    private void ResetAfterVideoReadFailure(string? safeReason = null)
     {
         _finalizing = false;
         _capturing = false;
@@ -1173,7 +1169,10 @@ public class CameraActivity : AppCompatActivity
         }
 
         UpdateModeUi();
-        Toast.MakeText(this, Localization.Current.CaptureFailed(message), ToastLength.Long)?.Show();
+        var message = safeReason is null
+            ? Localization.Current.CaptureFailed
+            : Localization.Current.CaptureFailedWithReason(safeReason);
+        Toast.MakeText(this, message, ToastLength.Long)?.Show();
     }
 
     private void ResetAfterVideoDiscarded()
@@ -1196,7 +1195,7 @@ public class CameraActivity : AppCompatActivity
             ToastLength.Long)?.Show();
     }
 
-    private void CancelVideoRecording(string message)
+    private void CancelVideoRecording()
     {
         StopRecordingTimer();
         var recording = _recording;
@@ -1239,7 +1238,7 @@ public class CameraActivity : AppCompatActivity
         }
 
         UpdateModeUi();
-        Toast.MakeText(this, Localization.Current.CaptureFailed(message), ToastLength.Long)?.Show();
+        Toast.MakeText(this, Localization.Current.CaptureFailed, ToastLength.Long)?.Show();
     }
 
     private List<int> GetAvailableExtraSlots()
@@ -1326,10 +1325,10 @@ public class CameraActivity : AppCompatActivity
         {
             _recording.Stop();
         }
-        catch (Exception ex)
+        catch
         {
             _discardRecording = false;
-            CancelVideoRecording(ex.Message);
+            CancelVideoRecording();
         }
     }
 

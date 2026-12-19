@@ -97,8 +97,29 @@ public static class LocalAutoUnlockStore
         }
     }
 
+    /// <summary>
+    /// Removes a leftover temporary key file from a previous process death.
+    /// Called at startup and before reading the key.
+    /// </summary>
+    public static void CleanupStaleTempFile()
+    {
+        try
+        {
+            var path = TryGetKeyPath();
+            if (path is not null)
+            {
+                WipeAndDeleteFile(path + ".tmp");
+            }
+        }
+        catch
+        {
+            // Best-effort startup cleanup.
+        }
+    }
+
     public static PinnedByteBuffer? TryReadKey()
     {
+        CleanupStaleTempFile();
         PinnedByteBuffer? key = null;
         try
         {

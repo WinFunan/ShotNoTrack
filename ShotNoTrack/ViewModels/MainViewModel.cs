@@ -274,10 +274,10 @@ public partial class MainViewModel : ViewModelBase
         {
             VaultPath = VaultPaths.DefaultVaultPath;
         }
-        catch (Exception ex)
+        catch
         {
             VaultPath = string.Empty;
-            Status = L.VaultPathUnavailable(ex.Message);
+            Status = L.VaultPathUnavailable;
         }
 
         // First-run onboarding: show OOBE only when there is no vault file yet.
@@ -461,10 +461,10 @@ public partial class MainViewModel : ViewModelBase
                 throw;
             }
         }
-        catch (Exception ex)
+        catch
         {
             VaultHeaderSession.Clear();
-            Status = L.CouldNotOpenExistingVault(ex.Message);
+            Status = L.CouldNotOpenExistingVault;
             RefreshKeystoreProperties();
             return false;
         }
@@ -603,7 +603,7 @@ public partial class MainViewModel : ViewModelBase
         }
         catch (Exception ex) when (ex is ArgumentOutOfRangeException or OverflowException)
         {
-            Status = L.InvalidVaultLayout(ex.Message);
+            Status = L.InvalidVaultLayout;
             return false;
         }
     }
@@ -630,9 +630,9 @@ public partial class MainViewModel : ViewModelBase
             ClearRecoveryCodeInput();
             ApplyUnlockedVault(vault, storeSession: true);
         }
-        catch (Exception ex)
+        catch
         {
-            Status = L.RecoveryUnlockFailed(ex.Message);
+            Status = L.RecoveryUnlockFailed;
         }
         finally
         {
@@ -698,9 +698,9 @@ public partial class MainViewModel : ViewModelBase
                 }
             }
         }
-        catch (Exception ex)
+        catch
         {
-            Status = L.KeystoreUnlockFailedFallback(ex.Message);
+            Status = L.KeystoreUnlockFailedFallback;
         }
         finally
         {
@@ -868,9 +868,9 @@ public partial class MainViewModel : ViewModelBase
         {
             Status = L.KeystoreToggleCancelled;
         }
-        catch (Exception ex)
+        catch
         {
-            Status = L.KeystoreToggleFailed(ex.Message);
+            Status = L.KeystoreToggleFailed;
         }
         finally
         {
@@ -896,9 +896,9 @@ public partial class MainViewModel : ViewModelBase
                 DisableLocalAutoUnlockCore(clearSession: true);
                 Status = L.LocalAutoUnlockDisabledStatus;
             }
-            catch (Exception ex)
+            catch
             {
-                Status = L.LocalAutoUnlockToggleFailed(ex.Message);
+                Status = L.LocalAutoUnlockToggleFailed;
             }
 
             RevokeDangerGraceSession();
@@ -955,7 +955,7 @@ public partial class MainViewModel : ViewModelBase
             VaultHeaderSession.Clear();
             Status = L.LocalAutoUnlockEnabledStatus;
         }
-        catch (Exception ex)
+        catch
         {
             LocalAutoUnlockStore.DeleteKey();
             try
@@ -967,7 +967,7 @@ public partial class MainViewModel : ViewModelBase
                 // Best-effort cleanup after a failed enable.
             }
 
-            Status = L.LocalAutoUnlockToggleFailed(ex.Message);
+            Status = L.LocalAutoUnlockToggleFailed;
         }
         finally
         {
@@ -1160,9 +1160,9 @@ public partial class MainViewModel : ViewModelBase
                 _gate.Release();
             }
         }
-        catch (Exception ex)
+        catch
         {
-            Status = L.CreateFailed(ex.Message);
+            Status = L.CreateFailed;
         }
         finally
         {
@@ -1208,9 +1208,9 @@ public partial class MainViewModel : ViewModelBase
                 _gate.Release();
             }
         }
-        catch (Exception ex)
+        catch
         {
-            Status = L.ActivationFailed(ex.Message);
+            Status = L.ActivationFailed;
         }
         finally
         {
@@ -1275,20 +1275,20 @@ public partial class MainViewModel : ViewModelBase
             {
                 launcher.Open(context);
             }
-            catch (Exception ex)
+            catch
             {
                 context.Dispose();
                 ReloadVaultAfterBaseOperationsClosed();
-                Status = L.CouldNotOpenBaseOperations(ex.Message);
+                Status = L.CouldNotOpenBaseOperations;
             }
         }
         catch (InvalidPasswordException)
         {
             Status = L.WrongPasswordOrUnactivated;
         }
-        catch (Exception ex)
+        catch
         {
-            Status = L.UnlockFailed(ex.Message);
+            Status = L.UnlockFailed;
         }
         finally
         {
@@ -1499,9 +1499,9 @@ public partial class MainViewModel : ViewModelBase
                 ex.AvailableSlots,
                 ex.StartSlotIndex);
         }
-        catch (Exception ex)
+        catch
         {
-            Status = L.CaptureFailed(ex.Message);
+            Status = L.CaptureFailed;
         }
         finally
         {
@@ -1626,9 +1626,9 @@ public partial class MainViewModel : ViewModelBase
             IsAboutVisible = false;
             Status = L.PrivacyPolicyOpened;
         }
-        catch (Exception ex)
+        catch
         {
-            Status = L.CouldNotOpenBrowser(ex.Message);
+            Status = L.CouldNotOpenBrowser;
         }
     }
 
@@ -1958,9 +1958,9 @@ public partial class MainViewModel : ViewModelBase
                 RevokeDangerGraceSession();
                 return;
             }
-            catch (Exception ex)
+            catch
             {
-                Status = L.CouldNotOpenExistingVault(ex.Message);
+                Status = L.CouldNotOpenExistingVault;
             }
         }
 

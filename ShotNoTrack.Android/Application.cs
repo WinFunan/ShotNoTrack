@@ -40,9 +40,11 @@ namespace ShotNoTrack.Android
             global::Android.Util.Log.Info(LogTag, "Application.OnCreate begin");
 #endif
             base.OnCreate();
-            // Remove any plaintext video temp files left by a crash, force-stop,
-            // or process death before the user can open the camera again.
+            // Remove any plaintext video temp files / local auto-unlock temp files
+            // left by a crash, force-stop, or process death before the user can
+            // use the app again.
             AndroidVideoTempCleanup.SweepOrphanedFiles(this);
+            global::ShotNoTrack.Services.LocalAutoUnlockStore.CleanupStaleTempFile();
 #if DEBUG
             global::Android.Util.Log.Info(LogTag, "Application.OnCreate end");
 #endif

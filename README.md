@@ -108,7 +108,7 @@ artifact 中下载 APK。
 签名 Release APK 生成 **GitHub Artifact Attestation**（SLSA build provenance）。
 `pull_request` 构建（包括 fork PR）不生成 attestation，避免没有 OIDC / attestation
 写入权限时失败。工作流拆分为 `build`（仅 `contents: read`）、`attest`（`id-token/attestations: write`）
-与 `release`（仅发布时授予 `contents: write`）三个 job，按事件收紧权限。attestation 使用 Sigstore
+与 `release`（仅发布时授予 `contents: write`）三个 job，按事件收紧权限；第三方 Action 均按完整 commit SHA 固定并保留版本注释，`.github/dependabot.yml` 每周检查 GitHub Actions（包括固定 SHA 的更新）与 NuGet 依赖。漏洞报告方式和安全边界见 [SECURITY.md](SECURITY.md)。attestation 使用 Sigstore
 短期证书签名，绑定 APK 摘要与仓库、工作流、提交和运行；签名 Secrets 不会进入 attestation。
 
 验证需要 GitHub CLI（当前仓库为公开仓库，使用 Sigstore 公共实例）：
@@ -205,6 +205,7 @@ HeaderEnvelope (512 B，全部看似随机)
   用于包装当前 HK 并把 60 字节包装结果写入 Keystore wrap slot。Android 11+ 使用按次认证密钥
   （允许生物识别或锁屏凭据）；Android 10 使用 30 秒有效期密钥配合 BiometricPrompt。
   进程内认证成功后 15 分钟内免重复认证（仅内存缓存，进程重启即失效）。
+- **便捷自动解锁** 的本地密钥文件在启动时同步清扫残留 `.tmp`；密钥文件使用仅用户读写权限与原子替换。
 - **便捷自动解锁** 也是默认关闭、必须在设置中主动开启的选项，用于“不启用 Keystore，也不想每次
   输入恢复密钥”的场景：应用在私有目录保存一把随机本地密钥，并用它包装 HK 写入 Auto-unlock wrap。
   启用前必须确认明确的风险弹窗（便捷性妥协、后果自担）；能读取应用私有数据的人可绕过恢复密钥。
@@ -376,9 +377,9 @@ Android 端使用 CameraX 的 `ImageCapture` 采集 JPEG、`Recorder`/`VideoCapt
    `ImageCapture` 直接进入内存；视频经 CameraX `Recorder` 写入应用私有 cache 目录的临时 MP4。
    应用启动时会在 `Application.OnCreate` 同步枚举并尽力覆写/删除残留的 `snt-rec-*.mp4`。
    正常停止或丢弃时会等待 CameraX Finalize 后先关闭 Recorder，再读取到内存、覆写清零并删除临时文件；
-   `OnDestroy` 不再提前丢弃 Finalize 事件，并带有 2 秒兜底清理；Danger Mode 应力退出会先停止录制并等待
-   临时文件清理完成（最长约 3 秒）再杀进程。若进程在 Finalize 前被强杀或清理失败，残留文件会在下次
-   启动时被清扫；闪存 FTL/文件系统日志仍可能保留旧数据块。视频无音频；应用内视频播放、连拍、缩略图
+   `OnDestroy` 不再提前丢弃 Finalize 事件，并带有 2 秒兜底清理；Danger Mode 应力退出会先停止录制并把
+   临时文件清理完成作为杀进程的必要条件，仅保留 30 秒安全阀应对存储/Recorder 卡死；若触发安全阀或清理
+   失败，残留文件会在下次启动时被清扫；闪存 FTL/文件系统日志仍可能保留旧数据块。视频无音频；应用内视频播放、连拍、缩略图
    缓存、前后台切换清屏仍是待办。分片媒体各 Slot 写入分别通过 WAL，
    但“索引 + 多个分片”不是单个事务；中途断电可能留下部分分片或被覆盖的旧索引（索引最后写入，
    提交前不会被当作已完成的媒体）。视频录制前的确认对话框与最大 Slot 数限制只能限定单次录制可覆盖的
@@ -653,8 +654,11 @@ APKs on manual release runs. `pull_request` runs (including fork PRs) are not
 attested, so they cannot fail for lacking OIDC/attestation write access. The workflow is
 split into `build` (`contents: read` only), `attest` (`id-token/attestations: write`), and
 `release` (`contents: write` only on manual release runs) jobs to keep permissions scoped by
-event. Attestations are signed with short-lived Sigstore certificates and bind the APK digest
-to this repository, workflow, commit, and run; signing secrets are never part of them.
+event. Third-party actions are pinned to full commit SHAs with version comments, and
+`.github/dependabot.yml` checks GitHub Actions (including pinned-SHA updates) and NuGet
+dependencies weekly. See [SECURITY.md](SECURITY.md) for vulnerability reporting and security
+boundaries. Attestations are signed with short-lived Sigstore certificates and bind the APK
+digest to this repository, workflow, commit, and run; signing secrets are never part of them.
 
 Verification requires the GitHub CLI (this repository is public and uses the
 public-good Sigstore instance):
@@ -773,7 +777,9 @@ HeaderEnvelope (512 B, random-looking)
   (in-memory cache only; process restart clears it).
 - **Convenient auto-unlock** is another opt-in, off-by-default setting for users who do not
   want Keystore and do not want to enter the recovery key on every launch: the app stores a
-  random local key in its private directory and wraps HK with it in the Auto-unlock wrap. It
+  random local key in its private directory and wraps HK with it in the Auto-unlock wrap. Stale
+  `.tmp` key files are synchronously wiped on startup; the local key file uses user-only
+  permissions and atomic replacement. It
   requires an explicit risk-confirmation dialog (convenience trade-off, consequences borne by
   the user); anyone who can read the app's private data can bypass the recovery-key
   protection. Enabling Keystore automatically disables and clears convenience mode; if app
@@ -1017,9 +1023,10 @@ of recent-apps thumbnails.
    best-effort overwritten/deleted. Normal stop/discard waits for CameraX Finalize, closes
    the Recorder, and only then reads/overwrites/deletes the temp file; `OnDestroy` no longer
    drops Finalize events and includes a 2-second fallback cleanup. Danger Mode stress exit
-   stops recording and waits (up to about 3 seconds) for temp-file cleanup before killing
-   the process. If the process is force-killed before Finalize or cleanup fails, the file is
-   swept on next launch; flash FTL/filesystem logs may still retain old blocks. CameraX and
+   stops recording and treats temp-file cleanup completion as a precondition for killing
+   the process, with only a 30-second safety valve for stuck storage/Recorder. If the safety
+   valve fires, the process is force-killed, or cleanup fails, the file is swept on next
+   launch; flash FTL/filesystem logs may still retain old blocks. CameraX and
    the system camera stack may still leave temporary buffers/logs and need further auditing.
    JPEG metadata is sanitized at capture and export, but MP4 container metadata
    (for example `moov`/`mvhd`/`udta` creation time or encoder tags) is not yet

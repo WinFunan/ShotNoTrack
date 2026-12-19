@@ -194,11 +194,11 @@ public partial class BaseOperationsViewModel : ViewModelBase
                 Status = L.BaseOperationsNoSession;
             }
         }
-        catch (Exception ex)
+        catch
         {
             if (!_disposed)
             {
-                Status = L.BaseOperationsScanFailed(ex.Message);
+                Status = L.BaseOperationsScanFailed;
             }
         }
         finally
@@ -349,11 +349,11 @@ public partial class BaseOperationsViewModel : ViewModelBase
                 Status = L.BaseOperationsNoSession;
             }
         }
-        catch (Exception ex)
+        catch
         {
             if (!_disposed)
             {
-                Status = L.ReadFailed(ex.Message);
+                Status = L.ReadFailed;
             }
         }
         finally
@@ -473,11 +473,11 @@ public partial class BaseOperationsViewModel : ViewModelBase
                 Status = L.BaseOperationsNoSession;
             }
         }
-        catch (Exception ex)
+        catch
         {
             if (!_disposed)
             {
-                Status = L.ExportFailed(ex.Message);
+                Status = L.ExportFailed;
             }
         }
         finally
@@ -571,11 +571,11 @@ public partial class BaseOperationsViewModel : ViewModelBase
                 Status = L.BaseOperationsNoSession;
             }
         }
-        catch (Exception ex)
+        catch
         {
             if (!_disposed)
             {
-                Status = L.WriteFailed(ex.Message);
+                Status = L.WriteFailed;
             }
         }
         finally
