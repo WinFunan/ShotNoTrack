@@ -354,18 +354,21 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
                 }
 
                 var prompt = builder.Build();
+                // The platform BiometricPrompt on Android 10 requires a
+                // non-null CancellationSignal.
+                var cancellationSignal = new global::Android.OS.CancellationSignal();
                 if (cipher is not null)
                 {
                     prompt.Authenticate(
                         new BiometricPrompt.CryptoObject(cipher),
-                        null,
+                        cancellationSignal,
                         _callbackExecutor,
                         new AuthenticationCallback(completion));
                 }
                 else
                 {
                     prompt.Authenticate(
-                        null,
+                        cancellationSignal,
                         _callbackExecutor,
                         new AuthenticationCallback(completion));
                 }
