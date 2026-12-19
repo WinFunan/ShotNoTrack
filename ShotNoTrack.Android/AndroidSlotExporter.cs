@@ -38,23 +38,44 @@ public sealed class AndroidSlotExporter : ISlotExporter
 
         var fileName = $"ShotNoTrack_slot{slotIndex:00}_{DateTime.Now:yyyyMMdd_HHmmss_fff}{extension}";
 
-        if (OperatingSystem.IsAndroidVersionAtLeast(29))
+        byte[]? sanitizedPhoto = null;
+        try
         {
-            return ExportViaMediaStore(data, fileName, mimeType, kind);
-        }
-
-        var baseDir = _context.GetExternalFilesDir(kind switch
+            // Defense in depth: even if a photo was stored before capture-time
+            // sanitization existed (or came from another path), never export
+            // EXIF/XMP/IPTC/COM metadata to shared storage.
+            var payload = data;
+            if (type == SlotMediaType.Photo)
             {
-                ExportKind.Image => "Pictures",
-                ExportKind.Video => "Movies",
-                _ => "Download",
-            })?.AbsolutePath
-            ?? _context.FilesDir?.AbsolutePath
-            ?? Path.GetTempPath();
-        Directory.CreateDirectory(baseDir);
-        var path = Path.Combine(baseDir, fileName);
-        File.WriteAllBytes(path, data);
-        return path;
+                sanitizedPhoto = JpegSanitizer.Sanitize(data);
+                payload = sanitizedPhoto;
+            }
+
+            if (OperatingSystem.IsAndroidVersionAtLeast(29))
+            {
+                return ExportViaMediaStore(payload, fileName, mimeType, kind);
+            }
+
+            var baseDir = _context.GetExternalFilesDir(kind switch
+                {
+                    ExportKind.Image => "Pictures",
+                    ExportKind.Video => "Movies",
+                    _ => "Download",
+                })?.AbsolutePath
+                ?? _context.FilesDir?.AbsolutePath
+                ?? Path.GetTempPath();
+            Directory.CreateDirectory(baseDir);
+            var path = Path.Combine(baseDir, fileName);
+            File.WriteAllBytes(path, payload);
+            return path;
+        }
+        finally
+        {
+            if (sanitizedPhoto is not null)
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(sanitizedPhoto);
+            }
+        }
     }
 
     private string ExportViaMediaStore(

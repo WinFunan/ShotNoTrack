@@ -23,7 +23,7 @@ installable Android Debug APKs with GitHub Actions.
 | Danger enhanced sub-option | ✅ Optional: strong shaking triggers the same stress exit as screen-off; on the slot page, one finger must continuously hold a fixed bottom enable area outside the ScrollViewer (multi-touch; operate with another finger); releasing triggers stress exit |
 | Secure keyboard & password strength | ✅ Optional in-app secure keyboard (no system IME); lightweight password strength indicator |
 | Post-unlock operations screen | ✅ Unlocking opens a child Activity; the main Activity resets before navigation and reloads a locked vault state on return |
-| Decrypted viewing/export | ✅ Photo slots (including reassembled sharded photos) show an in-app preview and full-screen viewer; in-app video playback is not implemented yet; export requires a second confirmation; Android 10+ saves to Pictures/ShotNoTrack via MediaStore (videos to Movies/ShotNoTrack, text/other to Download/ShotNoTrack) |
+| Decrypted viewing/export | ✅ Photo slots (including reassembled sharded photos) show an in-app preview and full-screen viewer; in-app video playback is not implemented yet; export requires a second confirmation; Android 10+ saves to Pictures/ShotNoTrack via MediaStore (videos to Movies/ShotNoTrack, text/other to Download/ShotNoTrack); JPEG photos are sanitized again before export |
 | Crash-safe transactions (WAL) | ✅ Fixed write-ahead journal; slot writes / base activation survive power loss; vault creation uses temp file + atomic rename |
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |
@@ -40,7 +40,7 @@ installable Android Debug APKs with GitHub Actions.
 | Writing requires no password (writing to an unactivated base silently loses data) | ✅ |
 | Activation = regenerate keys and clear the base | ✅ |
 | Post-quantum KEM | ✅ ML-KEM-768 |
-| Camera capture | ✅ CameraX single JPEG + silent video (photo/video mode switch); base/slot selectors and tap-to-focus in the camera screen |
+| Camera capture | ✅ CameraX single JPEG (metadata-sanitized before storage: EXIF/XMP/ICC/IPTC/COM and trailing data removed, only a minimal orientation tag kept; re-sanitized on export) + silent video (photo/video mode switch); base/slot selectors and tap-to-focus in the camera screen |
 | Video & slot sharding | ✅ Photos/videos larger than one slot are automatically sharded: the starting slot stores an encrypted index and the following consecutive slots store shards; the Base screen reassembles by index for reading/preview/export. Before video recording a dialog requires confirming the starting Base/slot and explicitly entering the max slots (including index), live-displays an estimated recording time, and refuses over-limit results; near size/time limits the UI warns and recommends stopping; an off-by-default Settings option can pause at the confirmed slot limit and let the user check extra slots (no contiguity required); after saving a video a long Toast reports the exact occupied slot number(s)/list; the Base screen blocks text writes to index/shard slots and shows a hint. Multi-slot writes are not one WAL transaction; video recording briefly uses an app-private temp file (see limitation 3) |
 | Full metadata resistance (ctime, block-level write patterns) | ⏳ Design phase |
 
@@ -342,8 +342,15 @@ base/slot, and focus by tapping the preview or pressing the focus button:
 
 1. Photo: `CameraActivity` receives an `ImageProxy` through
    `ImageCapture.OnImageCapturedCallback` and copies JPEG bytes out of
-   `PlaneProxy.Buffer`; an in-process static bridge hands the bytes and selected
-   base/slot to the Avalonia activity (no temporary files on the photo path).
+   `PlaneProxy.Buffer`. `JpegSanitizer` (Core) then rebuilds the JPEG before it
+   crosses the in-process bridge: all APPn/COM segments (EXIF, XMP, ICC,
+   IPTC/Photoshop, maker notes, embedded thumbnails, comments) and bytes after EOI
+   are dropped, canonical JFIF is written, and only a minimal EXIF segment with the
+   orientation tag (2–8) is re-emitted so display rotation stays correct. The
+   original EXIF-bearing buffer is zeroed; if sanitation fails, the photo is
+   rejected and never stored unsanitized. The sanitized bytes and selected
+   base/slot are handed to the Avalonia activity through the static bridge (no
+   temporary files on the photo path).
 2. Video: tapping Record first opens a confirmation dialog showing the selected
    Base/start slot. The user must reconfirm the start slot and explicitly enter the
    maximum slots this video may use (including the index slot, 1 through the remaining
@@ -381,6 +388,9 @@ base/slot, and focus by tapping the preview or pressing the focus button:
    blocked and a hint is shown below the payload field, preventing accidental
    overwrites of sharded media. After a video is saved, a long Toast reports the exact
    occupied slot number(s) (single slot, contiguous range, or non-contiguous slot list).
+6. Exporting a JPEG photo runs `JpegSanitizer` again before writing to MediaStore or
+   app-specific external storage, so even previously stored or externally injected
+   photos cannot leak EXIF/XMP/IPTC/COM metadata on export.
 
 The camera activity also sets `FLAG_SECURE`, keeping the preview and screenshots out
 of recent-apps thumbnails.
@@ -411,6 +421,9 @@ of recent-apps thumbnails.
    without unlocking the base the app cannot check whether those slots already contain
    data, so the user still confirms the range is acceptable. CameraX and the system
    camera stack may still leave temporary buffers/logs and need further auditing.
+   JPEG metadata is sanitized at capture and export, but MP4 container metadata
+   (for example `moov`/`mvhd`/`udta` creation time or encoder tags) is not yet
+   sanitized and remains a follow-up.
 4. **Cover traffic is still basic.** By default, screen-off randomly rewrites the
    random padding in slot headers and the journal area, and obfuscates mtime; it does
    not write fake slot records and cannot hide real slot-body changes in before/after
@@ -529,6 +542,7 @@ of recent-apps thumbnails.
 - [x] OOBE-recommended Keystore auto-enable after first vault creation + accessibility-service UI blocking by default (OOBE stays accessible; toggle in OOBE/Settings)
 - [x] Logical vs physical slot separation: encrypted per-base permutation mapping; UI, shard index, camera confirmation/overflow picker and Core APIs all use logical IDs (currently a static permutation; dynamic relocation awaits log-structured layout)
 - [ ] KeySlot redesign (8 independent key slots all unlock the same master key) and slot-level steganography (no reserved area)
+- [x] JPEG metadata sanitization (drop EXIF/XMP/ICC/IPTC/COM and trailing data, keep only minimal orientation tag; re-sanitized on export)
 - [x] Video capture and multi-slot sharding (CameraX Recorder silent MP4; temporary cache file, see limitation 3)
 - [x] Shard photos/videos across multiple slots with an encrypted index (automatic consecutive shards when larger than one slot; index committed last; Base screen reassembles by index for read/export)
 - [ ] Log-structured random placement inside the single container + encrypted index to reduce block-level localization

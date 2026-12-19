@@ -567,9 +567,26 @@ public class CameraActivity : AppCompatActivity
             return;
         }
 
+        byte[] sanitized;
+        try
+        {
+            sanitized = JpegSanitizer.Sanitize(jpeg);
+        }
+        catch (Exception ex)
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(jpeg);
+            OnPhotoCaptureError(new InvalidOperationException(
+                Localization.Current.PhotoSanitizationFailed,
+                ex));
+            return;
+        }
+
+        // Never keep the original EXIF-bearing buffer around; only the
+        // sanitized JPEG crosses the in-process bridge to the vault writer.
+        System.Security.Cryptography.CryptographicOperations.ZeroMemory(jpeg);
         _capturing = false;
         CameraCaptureBridge.Clear();
-        CameraCaptureBridge.PendingData = jpeg;
+        CameraCaptureBridge.PendingData = sanitized;
         CameraCaptureBridge.PendingMode = CameraCaptureMode.Photo;
         CameraCaptureBridge.PendingBaseIndex = _pendingBaseIndex;
         CameraCaptureBridge.PendingSlotIndex = _pendingSlotIndex;

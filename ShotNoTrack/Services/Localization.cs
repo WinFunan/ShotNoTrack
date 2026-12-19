@@ -840,6 +840,10 @@ public sealed class Localization : INotifyPropertyChanged
         "照片拍摄已取消。",
         "Photo capture was cancelled.");
 
+    public string PhotoSanitizationFailed => Pick(
+        "照片元数据清理失败，未保存该照片。",
+        "Failed to sanitize photo metadata; the photo was not saved.");
+
     public string MediaCaptureCancelled => Pick(
         "拍摄已取消。",
         "Capture was cancelled.");
@@ -849,8 +853,8 @@ public sealed class Localization : INotifyPropertyChanged
         $"Photo is {photoBytes} bytes; this vault's slot capacity is {capacity} bytes.");
 
     public string PhotoCaptured(int bytes, int baseIndex, int slotIndex) => Pick(
-        $"已拍摄 {bytes} 字节并写入 Base {baseIndex:00} 的 Slot {slotIndex:00}。写入后 JPEG 缓冲区已清零。",
-        $"Captured {bytes} bytes and wrote them to base {baseIndex:00}, slot {slotIndex:00}. The JPEG buffer was zeroed after the write.");
+        $"已拍摄 {bytes} 字节并写入 Base {baseIndex:00} 的 Slot {slotIndex:00}。EXIF/元数据已清洗，写入后 JPEG 缓冲区已清零。",
+        $"Captured {bytes} bytes and wrote them to base {baseIndex:00}, slot {slotIndex:00}. EXIF/metadata was sanitized and the JPEG buffer was zeroed after the write.");
 
     public string VideoCaptured(int bytes, int baseIndex, int slotIndex) => Pick(
         $"已录制 {bytes} 字节视频并写入 Base {baseIndex:00} 的 Slot {slotIndex:00}。写入后 MP4 缓冲区已清零。",
