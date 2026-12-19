@@ -35,7 +35,7 @@
 | 无障碍防护 | ✅ 默认屏蔽无障碍服务读取/操作应用界面（`View.importantForAccessibility=noHideDescendants`，覆盖主界面、Base 页面、拍摄界面及相机确认/溢出对话框）；OOBE 始终保持无障碍可访问，便于在 OOBE 中取消屏蔽；也可在设置中关闭（关闭后恢复无障碍访问）。best-effort：系统 IME、系统权限/安装器/导出界面、Toast 等系统窗口以及 Root/特权工具不在屏蔽范围内（见已知限制 19） |
 | 外部恢复密钥 | ✅ 创建时显示一次 256 位恢复密钥，仅用于恢复头密钥；不保存明文；不提供复制按钮、不写入系统剪贴板，需手动抄写/打印；解锁输入框以掩码显示 |
 | 便捷自动解锁（自担风险） | ✅ 默认关闭、需进设置并勾选风险确认主动开启；不启用 Keystore 且不想输入恢复密钥时用应用私有本地密钥自动解包头密钥；本地密钥文件使用仅用户读写权限、临时文件 + 原子替换，删除前尽力覆写清零；明确提示安全妥协与后果自担 |
-| OOBE 与息屏维护 | ✅ 必须勾选隐私政策才能进入；息屏自动封面流量、息屏反转 mtime 混淆位均在 OOBE 询问并默认启用；OOBE 还默认勾选推荐启用 Android Keystore（可用设备上）并默认开启无障碍屏蔽（OOBE 本身可被无障碍访问） |
+| OOBE 与息屏维护 | ✅ 必须勾选隐私政策才能进入；顶部显示醒目的合法使用警告（不得用于违反所在地区法律法规的事项）；息屏自动封面流量、息屏反转 mtime 混淆位均在 OOBE 询问并默认启用；OOBE 还默认勾选推荐启用 Android Keystore（可用设备上）并默认开启无障碍屏蔽（OOBE 本身可被无障碍访问） |
 | 创建前空间确认 | ✅ 弹窗提示预计占用空间 |
 | Argon2id 解锁 base 私钥 | ✅ |
 | ML-KEM-768 封装每个 slot 的 AES 密钥 | ✅ 托管 BouncyCastle 2.7.0 |
@@ -563,7 +563,7 @@ installable Android Debug APKs with GitHub Actions.
 | Accessibility hardening | ✅ App UI is hidden from accessibility services by default (`View.importantForAccessibility=noHideDescendants`, covering the main UI, Base screens, camera screen and camera confirmation/overflow dialogs); OOBE always remains accessible so blocking can be turned off there; it can also be disabled in Settings (restoring accessibility access). Best-effort: system IME, system permission/installer/export surfaces, Toasts and root/privileged tools are outside the app's control (see limitation 19) |
 | External recovery key | ✅ 256-bit recovery key shown once at creation; restores only the header key; never stored in plaintext; no copy button and never written to the system clipboard (manual transcription/print only); unlock input is masked |
 | Convenient auto-unlock (own risk) | ✅ Off by default; user must enable it in Settings and confirm a risk checkbox; uses an app-private local key to auto-open the header when Keystore is disabled and the user does not want to enter the recovery key; local key file uses user-only permissions and atomic temp-file replacement, and is best-effort zero-overwritten before deletion; explicitly warns of the security trade-off and user responsibility |
-| OOBE & screen-off maintenance | ✅ Privacy policy checkbox required before continuing; automatic cover traffic and screen-off mtime-bit flip are both asked in OOBE and enabled by default; OOBE also recommends Android Keystore (checked by default where available) and enables accessibility blocking by default (while OOBE itself stays accessible) |
+| OOBE & screen-off maintenance | ✅ Privacy policy checkbox required before continuing; a prominent legal-use warning (do not use for matters violating local laws/regulations) appears at the top; automatic cover traffic and screen-off mtime-bit flip are both asked in OOBE and enabled by default; OOBE also recommends Android Keystore (checked by default where available) and enables accessibility blocking by default (while OOBE itself stays accessible) |
 | New-vault confirmation | ✅ Shows estimated disk usage before creation |
 | Argon2id unlocks the base private key | ✅ |
 | ML-KEM-768 encapsulates each slot's AES key | ✅ Managed BouncyCastle 2.7.0 |

@@ -246,6 +246,14 @@ public sealed class Localization : INotifyPropertyChanged
         "本地优先的可否认存储相机",
         "Local-first deniable storage camera");
 
+    public string OobeLegalWarningTitle => Pick(
+        "合法使用警告",
+        "Legal use warning");
+
+    public string OobeLegalWarningText => Pick(
+        "本应用仅用于合法的隐私保护用途。请勿将本应用用于任何违反您所在国家或地区法律法规的事项。开发者不鼓励、不支持也不对任何违法使用承担责任；使用本应用即表示你自行确认用途合法，并自行承担相应责任。",
+        "This app is intended only for lawful privacy protection. Do not use it for any purpose that violates the laws or regulations of your country or region. The developers do not encourage, support, or accept responsibility for any unlawful use; by using this app you confirm that your use is lawful and accept sole responsibility for it.");
+
     public string OobeReadPolicyLead => Pick(
         "开始前，请先阅读隐私政策。",
         "Please read the privacy policy before you begin.");
