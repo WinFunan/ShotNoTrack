@@ -17,7 +17,7 @@
 
 Shot No Track is a privacy-camera prototype built with **.NET 10 + Avalonia + Android**. Photos and videos go directly into a single-file encrypted container with multiple password-protected Bases and Slots. The container is designed to look like random data and to hide layout, keys, and write locations as much as possible.
 
-> **Important:** This is still an Android prototype that has not been independently security-audited. **Do not use it to store data whose disclosure would cause unacceptable harm.** It is not a forensic-level "leave no trace" tool. Use it only in compliance with the laws and regulations of your country or region; do not use it for unlawful purposes.
+> **Important:** Shot No Track has undergone multiple rounds of code self-review and fuzzing, but it is still an Android prototype and has not yet undergone an independent security audit. The project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. **You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage.** It is not a forensic-level "leave no trace" tool. Use it only in compliance with the laws and regulations of your country or region; do not use it for unlawful purposes.
 
 ## Positioning and goals
 

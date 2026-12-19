@@ -4,7 +4,7 @@
 
 This document is the technical companion to the [README](README.en.md). It centralizes Shot No Track's threat model, core cryptography/storage design, implemented mitigations, residual risks, and future technical design. See [SECURITY.md](SECURITY.md) for vulnerability reporting and supported versions.
 
-> **Important:** Shot No Track is an Android prototype that has not been independently security-audited. Do not use it to store data whose disclosure would cause unacceptable harm. It is not a forensic-level "leaving no trace" tool and does not claim to resist adversaries with root, physical imaging, memory-forensics access, or the ability to compel passwords.
+> **Important:** Shot No Track has undergone multiple rounds of code self-review and fuzzing, but it is still an Android prototype that has not been independently security-audited. The project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage. It is not a forensic-level "leaving no trace" tool and does not claim to resist adversaries with root, physical imaging, memory-forensics access, or the ability to compel passwords.
 
 ---
 

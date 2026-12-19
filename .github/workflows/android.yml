@@ -282,7 +282,7 @@ jobs:
           - 构建来源证明：下载 APK 后运行 \`gh attestation verify <APK 路径> -R ${GITHUB_REPOSITORY}\` 校验 GitHub Artifact Attestation（SLSA build provenance）
           - 文档：[README](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/README.md) · [隐私政策](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/PRIVACY.md) · [许可说明](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/LICENSING.md)
 
-          > 当前版本是尚未完成安全审计的 Android 原型，请勿用于存储一旦泄露会造成不可接受损失的数据。安装前请核对 APK SHA-256 与签名指纹。
+          > 当前版本是已进行多轮代码自我审查和模糊测试的 Android 原型，尚未经过独立安全审计；项目当前宏观目标是发展到拥有足够资源以获得独立安全审计的程度。您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。安装前请核对 APK SHA-256 与签名指纹。
 
           ## English
 
@@ -295,7 +295,7 @@ jobs:
           - Build provenance: after downloading the APK run \`gh attestation verify <apk-path> -R ${GITHUB_REPOSITORY}\` to verify the GitHub Artifact Attestation (SLSA build provenance)
           - Docs: [README](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/README.en.md) · [Privacy policy](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/PRIVACY.en.md) · [Licensing](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/LICENSING.md)
 
-          > This release is an Android prototype that has not been security-audited. Do not use it to store data whose disclosure would cause unacceptable harm. Verify the APK SHA-256 and signing fingerprint before installing.
+          > This release is an Android prototype that has undergone multiple rounds of code self-review and fuzzing but has not yet undergone an independent security audit. The project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage. Verify the APK SHA-256 and signing fingerprint before installing.
           EOF
 
           RELEASE_URL=$(gh release create "$TAG" "$ASSET" \

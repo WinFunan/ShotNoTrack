@@ -39,7 +39,7 @@ The App uses open-source components such as Avalonia, .NET, BouncyCastle, Argon2
 
 ## 7. Security and Prototype Disclaimer
 
-The App is a prototype that has not yet completed a security audit; the vault's plausible-deniability design does not equal absolute security. Do not use the App to store data whose disclosure would cause unacceptable harm.
+The App has undergone multiple rounds of code self-review and fuzzing, but it is still a prototype that has not yet undergone an independent security audit. The project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage; the vault's plausible-deniability design does not equal absolute security.
 
 ## 8. Policy Updates
 

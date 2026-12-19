@@ -2,9 +2,9 @@
 
 ## 支持版本 / Supported versions
 
-Shot No Track 目前是**尚未经过独立安全审计的 Android 原型**，不应直接用于存储一旦泄露会造成不可接受损失的数据。安全修复只针对最新 `main` 分支和最新发布的测试/候选构建；旧的开发提交、旧开发版 Vault 文件和自行修改的构建不在支持范围内。
+Shot No Track 已进行多轮代码自我审查和模糊测试，但目前仍是**尚未经过独立安全审计的 Android 原型**。项目当前的宏观目标是发展到拥有足够资源以获得独立安全审计的程度。您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。安全修复只针对最新 `main` 分支和最新发布的测试/候选构建；旧的开发提交、旧开发版 Vault 文件和自行修改的构建不在支持范围内。
 
-Shot No Track is currently an **unreleased Android prototype that has not been independently security-audited**. Do not use it to store data whose disclosure would cause unacceptable harm. Security fixes target the latest `main` branch and the latest pre-release/candidate build only; old development commits, old development-format vault files, and locally modified builds are unsupported.
+Shot No Track has undergone multiple rounds of code self-review and fuzzing, but it is still an **Android prototype that has not been independently security-audited**. The project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage. Security fixes target the latest `main` branch and the latest pre-release/candidate build only; old development commits, old development-format vault files, and locally modified builds are unsupported.
 
 ## 报告安全漏洞 / Reporting a vulnerability
 

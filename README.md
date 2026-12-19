@@ -21,7 +21,7 @@
 
 Shot No Track 是一个基于 **.NET 10 + Avalonia + Android** 的隐私相机原型：照片/视频直接进入单文件加密容器，支持多个独立密码的 Base 与 Slot，容器外观接近随机数据，并尽量隐藏布局、密钥与写入位置。
 
-> **重要提示：** 本项目仍是尚未经过独立安全审计的 Android 原型，**不应直接用于存储一旦泄露会造成不可接受损失的数据**。它不是取证级“无迹可寻”工具。请在遵守所在国家或地区法律法规的前提下使用，不得用于任何违法事项。
+> **重要提示：** 本项目已进行多轮代码自我审查和模糊测试，但目前仍是 Android 原型，尚未经过独立安全审计。项目当前的宏观目标是发展到拥有足够资源以获得独立安全审计的程度。**您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。** 它不是取证级“无迹可寻”工具。请在遵守所在国家或地区法律法规的前提下使用，不得用于任何违法事项。
 
 ### 项目定位与目标
 
@@ -116,7 +116,7 @@ Debug APK 输出在 `ShotNoTrack.Android/bin/Debug/net10.0-android/`（CI 产物
 
 Shot No Track is a privacy-camera prototype built with **.NET 10 + Avalonia + Android**. Photos and videos go directly into a single-file encrypted container with multiple password-protected Bases and Slots. The container is designed to look like random data and to hide layout, keys, and write locations as much as possible.
 
-> **Important:** This is still an Android prototype that has not been independently security-audited. **Do not use it to store data whose disclosure would cause unacceptable harm.** It is not a forensic-level "leave no trace" tool. Use it only in compliance with the laws and regulations of your country or region; do not use it for unlawful purposes.
+> **Important:** Shot No Track has undergone multiple rounds of code self-review and fuzzing, but it is still an Android prototype and has not yet undergone an independent security audit. The project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. **You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage.** It is not a forensic-level "leave no trace" tool. Use it only in compliance with the laws and regulations of your country or region; do not use it for unlawful purposes.
 
 ### Positioning and goals
 
