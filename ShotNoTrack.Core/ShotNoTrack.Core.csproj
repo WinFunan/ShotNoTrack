@@ -45,12 +45,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="README.md" Pack="true" PackagePath="\" />
-    <None Include="..\COPYING.LESSER" Pack="true" PackagePath="licenses\" Link="licenses\COPYING.LESSER" />
-    <None Include="..\COPYING" Pack="true" PackagePath="licenses\" Link="licenses\COPYING" />
-    <None Include="..\NOTICE" Pack="true" PackagePath="licenses\" Link="licenses\NOTICE" />
-    <None Include="..\LICENSING.md" Pack="true" PackagePath="licenses\" Link="licenses\LICENSING.md" />
-    <None Include="..\GPL-ADDITIONAL-PERMISSIONS.md" Pack="true" PackagePath="licenses\" Link="licenses\GPL-ADDITIONAL-PERMISSIONS.md" />
+    <None Update="README.md" Pack="true" PackagePath="/" />
+    <None Include="..\COPYING.LESSER" Pack="true" PackagePath="licenses/" Link="licenses/COPYING.LESSER" />
+    <None Include="..\COPYING" Pack="true" PackagePath="licenses/" Link="licenses/COPYING" />
+    <None Include="..\NOTICE" Pack="true" PackagePath="licenses/" Link="licenses/NOTICE" />
+    <None Include="..\LICENSING.md" Pack="true" PackagePath="licenses/" Link="licenses/LICENSING.md" />
+    <None Include="..\GPL-ADDITIONAL-PERMISSIONS.md" Pack="true" PackagePath="licenses/" Link="licenses/GPL-ADDITIONAL-PERMISSIONS.md" />
     <None Include="..\ShotNoTrack\Assets\Icon.png" Pack="true" PackagePath="icon.png" Link="icon.png" />
   </ItemGroup>
 

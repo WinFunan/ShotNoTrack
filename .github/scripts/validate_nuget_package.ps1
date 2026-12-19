@@ -27,7 +27,7 @@ foreach ($path in @($nupkg, $snupkg)) {
 function Get-ZipEntryNames([string]$path) {
     $zip = [System.IO.Compression.ZipFile]::OpenRead($path)
     try {
-        return @($zip.Entries | ForEach-Object { $_.FullName })
+        return @($zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' })
     }
     finally {
         $zip.Dispose()
