@@ -320,6 +320,19 @@ ML-KEM decapsulation uses implicit rejection: a random encapsulation ciphertext
 yields a pseudorandom key, after which the AES-GCM authentication tag fails, so
 empty slots are not mistaken for used slots.
 
+**Logical vs physical slots:** each BaseHeader's encrypted body contains a
+logical-to-physical mapping (`SlotMapVersion = 1`, a full one-byte-per-slot permutation in
+the reserved random area). The UI, shard index, camera confirmation/overflow picker,
+Base operations screen, and all public Core APIs use stable logical slot numbers
+`0..N-1`; Vault and VaultSession resolve the actual physical record offset through the
+mapping. The mapping is AEAD-encrypted/authenticated with the HK-derived BaseHeader key
+and is unreadable without HK. Creating or reactivating a base generates a fresh random
+permutation, and journal replay of `SlotWrite` also resolves the physical location
+through the current BaseHeader mapping. Unused logical slots still correspond to random
+physical bytes. The mapping is a static permutation for the lifetime of a base today;
+log-structured random placement/relocation later needs mutable mappings and an
+additional mapping-update transaction.
+
 ### Camera capture
 
 The Android side uses CameraX `ImageCapture` for JPEG and `Recorder`/`VideoCapture`
@@ -425,8 +438,9 @@ of recent-apps thumbnails.
    changes can still reveal activity patterns; hash/length/layout values themselves no
    longer appear in plaintext. Weak base passwords can still be attacked offline once an
    adversary obtains the header key (for example via the recovery key or Keystore auth).
-10. **v4 is incompatible with old development vaults.** v1/v2/v3 files cannot be opened
-    and must be deleted and recreated.
+10. **v4 is incompatible with old development vaults.** v1/v2/v3 files, as well as v4
+    development files created before logical slot mapping existed, cannot be opened and
+    must be deleted and recreated (older files lack the new encrypted mapping field).
 11. **The recovery key must be stored externally by the user.** The app does not store
     the recovery key in plaintext; if the device Keystore is unusable and the user loses
     the recovery key, the vault header (and the location of all bases) is unrecoverable.

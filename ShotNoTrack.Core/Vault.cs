@@ -824,7 +824,8 @@ public sealed class Vault : IDisposable
                 baseIndex,
                 privateKeyParameters,
                 header.SlotCount,
-                header.SlotSize);
+                header.SlotSize,
+                header.SlotMapping);
         }
         finally
         {
@@ -836,11 +837,36 @@ public sealed class Vault : IDisposable
         }
     }
 
-    internal void ReadSlotHeader(int baseIndex, int slotIndex, Span<byte> buffer)
-        => ReadExactly(buffer, Config.SlotOffset(baseIndex, slotIndex));
+    internal void ReadSlotHeaderAtPhysical(int baseIndex, int physicalSlotIndex, Span<byte> buffer)
+        => ReadExactly(buffer, Config.SlotOffset(baseIndex, physicalSlotIndex));
 
-    internal void ReadSlotBody(int baseIndex, int slotIndex, Span<byte> buffer)
-        => ReadExactly(buffer, Config.SlotOffset(baseIndex, slotIndex) + VaultLayout.SlotHeaderSize);
+    internal void ReadSlotBodyAtPhysical(int baseIndex, int physicalSlotIndex, Span<byte> buffer)
+        => ReadExactly(
+            buffer,
+            Config.SlotOffset(baseIndex, physicalSlotIndex) + VaultLayout.SlotHeaderSize);
+
+    internal int[] GetSlotMappingSnapshot(int baseIndex)
+    {
+        ThrowIfDisposed();
+        ValidateBaseIndex(baseIndex);
+        var header = ReadBaseHeader(baseIndex);
+        var mapping = new int[header.SlotMapping.Length];
+        for (var i = 0; i < mapping.Length; i++)
+        {
+            mapping[i] = header.SlotMapping[i];
+        }
+
+        return mapping;
+    }
+
+    internal int GetPhysicalSlotIndex(int baseIndex, int logicalSlotIndex)
+    {
+        ThrowIfDisposed();
+        ValidateBaseIndex(baseIndex);
+        ValidateSlotIndex(logicalSlotIndex);
+        var header = ReadBaseHeader(baseIndex);
+        return header.SlotMapping[logicalSlotIndex];
+    }
 
     private static void WriteNewEnvelope(
         FileStream stream,
@@ -1074,6 +1100,7 @@ public sealed class Vault : IDisposable
                 Flags = 0,
                 SlotCount = Config.SlotsPerBase,
                 SlotSize = Config.SlotBodySize,
+                SlotMapping = GenerateSlotMapping(Config.SlotsPerBase),
             };
 
             return SerializeBaseHeader(header);
@@ -1145,6 +1172,15 @@ public sealed class Vault : IDisposable
             throw new InvalidDataException("Unsupported Argon2 parameters.");
         }
 
+        var slotMapVersion = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_SlotMapVersion));
+        if (slotMapVersion != VaultLayout.SlotMapVersion)
+        {
+            throw new InvalidDataException("Unsupported slot mapping version in base header.");
+        }
+
+        var slotMapping = buffer.AsSpan(VaultLayout.B_SlotMapping, slotCount).ToArray();
+        ValidateSlotMapping(slotMapping, slotCount);
+
         return new BaseHeader
         {
             PublicKey = buffer.AsSpan(VaultLayout.B_PublicKey, publicKeyLength).ToArray(),
@@ -1162,7 +1198,49 @@ public sealed class Vault : IDisposable
             Flags = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_Flags)),
             SlotCount = slotCount,
             SlotSize = slotSize,
+            SlotMapping = slotMapping,
         };
+    }
+
+    private static byte[] GenerateSlotMapping(int slotCount)
+    {
+        if (slotCount < VaultLayout.MinSlotsPerBase || slotCount > VaultLayout.MaxSlotsPerBase)
+        {
+            throw new ArgumentOutOfRangeException(nameof(slotCount));
+        }
+
+        var mapping = new byte[slotCount];
+        for (var i = 0; i < slotCount; i++)
+        {
+            mapping[i] = (byte)i;
+        }
+
+        for (var i = slotCount - 1; i > 0; i--)
+        {
+            var j = RandomNumberGenerator.GetInt32(i + 1);
+            (mapping[i], mapping[j]) = (mapping[j], mapping[i]);
+        }
+
+        return mapping;
+    }
+
+    private static void ValidateSlotMapping(ReadOnlySpan<byte> mapping, int slotCount)
+    {
+        if (mapping.Length != slotCount)
+        {
+            throw new InvalidDataException("Slot mapping length does not match the base layout.");
+        }
+
+        var seen = new bool[slotCount];
+        foreach (var physicalSlot in mapping)
+        {
+            if (physicalSlot >= slotCount || seen[physicalSlot])
+            {
+                throw new InvalidDataException("Slot mapping is not a valid permutation.");
+            }
+
+            seen[physicalSlot] = true;
+        }
     }
 
     private static byte[] SerializeBaseHeader(BaseHeader header)
@@ -1197,6 +1275,11 @@ public sealed class Vault : IDisposable
         BinaryPrimitives.WriteInt32LittleEndian(
             buffer.AsSpan(VaultLayout.B_SlotSize),
             header.SlotSize);
+        ValidateSlotMapping(header.SlotMapping, header.SlotCount);
+        BinaryPrimitives.WriteInt32LittleEndian(
+            buffer.AsSpan(VaultLayout.B_SlotMapVersion),
+            VaultLayout.SlotMapVersion);
+        header.SlotMapping.CopyTo(buffer.AsSpan(VaultLayout.B_SlotMapping));
         return buffer;
     }
 
@@ -1420,7 +1503,9 @@ public sealed class Vault : IDisposable
                     throw new InvalidDataException("Unexpected slot transaction payload size.");
                 }
 
-                var offset = Config.SlotOffset(baseIndex, slotIndex);
+                var baseHeader = ReadBaseHeader(baseIndex);
+                var physicalSlotIndex = baseHeader.SlotMapping[slotIndex];
+                var offset = Config.SlotOffset(baseIndex, physicalSlotIndex);
                 WriteAt(payload[VaultLayout.SlotHeaderSize..], offset + VaultLayout.SlotHeaderSize);
                 FaultHook?.Invoke("BetweenSlotWrites");
                 WriteAt(payload[..VaultLayout.SlotHeaderSize], offset);
@@ -1661,5 +1746,6 @@ public sealed class Vault : IDisposable
         public required int Flags { get; init; }
         public required int SlotCount { get; init; }
         public required int SlotSize { get; init; }
+        public required byte[] SlotMapping { get; init; }
     }
 }

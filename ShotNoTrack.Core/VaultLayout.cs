@@ -99,6 +99,11 @@ public static class VaultLayout
     public const int B_Flags = 6192;
     public const int B_SlotCount = 6196;
     public const int B_SlotSize = 6200;
+    // Encrypted logical-to-physical slot permutation stored in the base header.
+    // mapping[logicalSlot] = physicalSlot; one byte per slot (max 128).
+    public const int B_SlotMapVersion = 6204;
+    public const int B_SlotMapping = 6208;
+    public const int SlotMapVersion = 1;
 
     // Slot header offsets.
     public const int S_Encapsulation = 0;

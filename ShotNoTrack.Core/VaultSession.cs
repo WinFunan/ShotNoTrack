@@ -15,6 +15,7 @@ public sealed class VaultSession : IDisposable
 
     private readonly Vault _vault;
     private readonly MLKemPrivateKeyParameters _privateKey;
+    private readonly int[] _physicalSlots;
     private readonly int _slotCount;
     private readonly int _slotSize;
     private bool _disposed;
@@ -24,13 +25,32 @@ public sealed class VaultSession : IDisposable
         int baseIndex,
         MLKemPrivateKeyParameters privateKey,
         int slotCount,
-        int slotSize)
+        int slotSize,
+        byte[] slotMapping)
     {
         _vault = vault;
         BaseIndex = baseIndex;
         _privateKey = privateKey;
         _slotCount = slotCount;
         _slotSize = slotSize;
+        if (slotMapping.Length != slotCount)
+        {
+            throw new ArgumentException("Slot mapping length does not match the base layout.", nameof(slotMapping));
+        }
+
+        _physicalSlots = new int[slotCount];
+        var seen = new bool[slotCount];
+        for (var logical = 0; logical < slotCount; logical++)
+        {
+            var physical = slotMapping[logical];
+            if (physical >= slotCount || seen[physical])
+            {
+                throw new ArgumentException("Slot mapping is not a valid permutation.", nameof(slotMapping));
+            }
+
+            seen[physical] = true;
+            _physicalSlots[logical] = physical;
+        }
     }
 
     public int BaseIndex { get; }
@@ -42,7 +62,7 @@ public sealed class VaultSession : IDisposable
         var header = new byte[VaultLayout.SlotHeaderSize];
         for (var slot = 0; slot < _slotCount; slot++)
         {
-            _vault.ReadSlotHeader(BaseIndex, slot, header);
+            _vault.ReadSlotHeaderAtPhysical(BaseIndex, _physicalSlots[slot], header);
             if (TryReadMeta(header, out var meta, out var slotKey))
             {
                 CryptographicOperations.ZeroMemory(slotKey);
@@ -63,8 +83,9 @@ public sealed class VaultSession : IDisposable
             throw new ArgumentOutOfRangeException(nameof(slotIndex));
         }
 
+        var physicalSlot = _physicalSlots[slotIndex];
         var header = new byte[VaultLayout.SlotHeaderSize];
-        _vault.ReadSlotHeader(BaseIndex, slotIndex, header);
+        _vault.ReadSlotHeaderAtPhysical(BaseIndex, physicalSlot, header);
         if (!TryReadMeta(header, out var meta, out var slotKey))
         {
             throw new InvalidOperationException("Slot is empty or unreadable.");
@@ -74,7 +95,7 @@ public sealed class VaultSession : IDisposable
         byte[]? plaintext = null;
         try
         {
-            _vault.ReadSlotBody(BaseIndex, slotIndex, body);
+            _vault.ReadSlotBodyAtPhysical(BaseIndex, physicalSlot, body);
             plaintext = VaultCrypto.Decrypt(
                 slotKey,
                 header.AsSpan(VaultLayout.S_BodyNonce, VaultLayout.AesNonceSize),
@@ -114,7 +135,7 @@ public sealed class VaultSession : IDisposable
         }
 
         var header = new byte[VaultLayout.SlotHeaderSize];
-        _vault.ReadSlotHeader(BaseIndex, slotIndex, header);
+        _vault.ReadSlotHeaderAtPhysical(BaseIndex, _physicalSlots[slotIndex], header);
         if (!TryReadMeta(header, out var meta, out var slotKey))
         {
             return null;

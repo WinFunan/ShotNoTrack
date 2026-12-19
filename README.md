@@ -274,6 +274,15 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 对随机封装密文会返回一个伪随机密钥，随后 AES-GCM 的认证标签失败，
 因此“空槽”不会被误判为“已用槽”。
 
+**逻辑 Slot 与物理 Slot 分离：** 每个 BaseHeader 的加密体中包含逻辑→物理映射
+（`SlotMapVersion = 1`，位于预留随机区的每槽 1 字节完整排列）。UI、分片索引、相机确认与
+溢出选择、Base 操作页面以及 Core 公共 API 全部使用稳定的逻辑 Slot 编号 `0..N-1`；Vault 和
+VaultSession 在读写时通过映射解析实际物理记录偏移。映射由 HK 派生的 BaseHeader 密钥做
+AEAD 加密与认证，没有 HK 时不可读；创建 Base 或重新激活时生成新的随机排列，WAL 重放
+`SlotWrite` 时也通过当前 BaseHeader 映射解析物理位置。未使用的逻辑 Slot 对应物理记录仍是
+随机字节。当前映射在一次 Base 生命周期内是静态排列；后续 log-structured 随机放置/重定位
+需要可变映射和额外的映射更新事务。
+
 #### 相机采集
 
 Android 端使用 CameraX 的 `ImageCapture` 采集 JPEG、`Recorder`/`VideoCapture` 录制无声视频。
@@ -342,7 +351,8 @@ Android 端使用 CameraX 的 `ImageCapture` 采集 JPEG、`Recorder`/`VideoCapt
 9. **v4 隐藏固定结构与布局，但仍存在侧信道。** 文件大小、写入时机、mtime/ctime、文件系统
    日志、快照以及块级前后变化仍可能泄露活动模式；哈希/长度/布局值本身不再以明文出现。
    弱 Base 密码在攻击者已获得头密钥（例如恢复密钥或 Keystore 授权）后仍可能被离线尝试。
-10. **v4 不兼容旧开发版 vault。** v1/v2/v3 文件均无法打开，需要删除后重建。
+10. **v4 不兼容旧开发版 vault。** v1/v2/v3 以及引入逻辑 Slot 映射之前的旧 v4 开发版文件
+    均无法打开，需要删除后重建（已解锁的旧文件不包含新的加密映射字段）。
 11. **恢复密钥必须由用户外部保存。** 应用不以明文保存恢复密钥；若设备 Keystore 失效且用户
     丢失恢复密钥，Vault 头（以及其中所有 Base 的定位信息）无法恢复。未开启 Keystore 时每次
     新进程启动都需要输入恢复密钥；开启后同一进程内认证成功可享受 15 分钟免重复认证。
@@ -790,6 +800,19 @@ ML-KEM decapsulation uses implicit rejection: a random encapsulation ciphertext
 yields a pseudorandom key, after which the AES-GCM authentication tag fails, so
 empty slots are not mistaken for used slots.
 
+**Logical vs physical slots:** each BaseHeader's encrypted body contains a
+logical-to-physical mapping (`SlotMapVersion = 1`, a full one-byte-per-slot permutation in
+the reserved random area). The UI, shard index, camera confirmation/overflow picker,
+Base operations screen, and all public Core APIs use stable logical slot numbers
+`0..N-1`; Vault and VaultSession resolve the actual physical record offset through the
+mapping. The mapping is AEAD-encrypted/authenticated with the HK-derived BaseHeader key
+and is unreadable without HK. Creating or reactivating a base generates a fresh random
+permutation, and journal replay of `SlotWrite` also resolves the physical location
+through the current BaseHeader mapping. Unused logical slots still correspond to random
+physical bytes. The mapping is a static permutation for the lifetime of a base today;
+log-structured random placement/relocation later needs mutable mappings and an
+additional mapping-update transaction.
+
 #### Camera capture
 
 The Android side uses CameraX `ImageCapture` for JPEG and `Recorder`/`VideoCapture`
@@ -895,8 +918,9 @@ of recent-apps thumbnails.
    changes can still reveal activity patterns; hash/length/layout values themselves no
    longer appear in plaintext. Weak base passwords can still be attacked offline once an
    adversary obtains the header key (for example via the recovery key or Keystore auth).
-10. **v4 is incompatible with old development vaults.** v1/v2/v3 files cannot be opened
-    and must be deleted and recreated.
+10. **v4 is incompatible with old development vaults.** v1/v2/v3 files, as well as v4
+    development files created before logical slot mapping existed, cannot be opened and
+    must be deleted and recreated (older files lack the new encrypted mapping field).
 11. **The recovery key must be stored externally by the user.** The app does not store
     the recovery key in plaintext; if the device Keystore is unusable and the user loses
     the recovery key, the vault header (and the location of all bases) is unrecoverable.

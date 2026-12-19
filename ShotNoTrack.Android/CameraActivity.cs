@@ -675,9 +675,20 @@ public class CameraActivity : AppCompatActivity
 
     private void StartRecording(int baseIndex, int startSlot, int maxSlots)
     {
-        if (_capturing || _finalizing || _recordingInProgress ||
-            _videoCapture is null || _recorder is null)
+        if (_capturing || _finalizing || _recordingInProgress)
         {
+            return;
+        }
+
+        if (_videoCapture is null || _recorder is null)
+        {
+            global::Android.Util.Log.Error(
+                "ShotNoTrack",
+                $"StartRecording skipped: videoCapture={_videoCapture is not null}, recorder={_recorder is not null}, mode={_videoMode}");
+            Toast.MakeText(
+                this,
+                Localization.Current.CaptureFailed("Video capture is not ready."),
+                ToastLength.Long)?.Show();
             return;
         }
 
@@ -741,6 +752,9 @@ public class CameraActivity : AppCompatActivity
         }
         catch (Exception ex)
         {
+            global::Android.Util.Log.Error(
+                "ShotNoTrack",
+                "StartRecording failed: " + ex);
             _recording = null;
             _recordingInProgress = false;
             _stoppingRecording = false;
@@ -787,6 +801,7 @@ public class CameraActivity : AppCompatActivity
         }
 
         var className = value.Class?.Name ?? string.Empty;
+        global::Android.Util.Log.Info("ShotNoTrack", "VideoRecordEvent: " + className);
         if (className.EndsWith("VideoRecordEvent$Start", StringComparison.Ordinal))
         {
             _recordingStartedAtMs = SystemClock.ElapsedRealtime();
@@ -819,6 +834,9 @@ public class CameraActivity : AppCompatActivity
 
     private void HandleVideoFinalize(int error, string? message)
     {
+        global::Android.Util.Log.Info(
+            "ShotNoTrack",
+            $"VideoRecordEvent Finalize error={error} message={message}");
         StopRecordingTimer();
         var path = _tempVideoPath;
         _tempVideoPath = null;

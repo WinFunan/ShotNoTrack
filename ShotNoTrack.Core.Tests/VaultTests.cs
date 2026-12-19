@@ -247,6 +247,56 @@ public sealed class VaultTests : IDisposable
         Assert.Equal(-1, Encoding.Latin1.GetString(prefix).IndexOf("SNTWAL", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void LogicalSlotMapping_IsEncryptedPermutationAndPersists()
+    {
+        var config = new VaultConfig(
+            BaseCount: 1,
+            SlotsPerBase: 16,
+            SlotBodySize: 16 * 1024,
+            Flags: VaultFlags.AutoMtimeObfuscation);
+        int[] firstMapping;
+        string recoveryCode;
+        int physical7;
+        using (var vault = CreateVault("pw", activatedBaseIndex: 0, config))
+        {
+            recoveryCode = _recoveryCode;
+            firstMapping = vault.GetSlotMappingSnapshot(0);
+            Assert.Equal(16, firstMapping.Length);
+            Assert.Equal(
+                Enumerable.Range(0, 16).ToArray(),
+                firstMapping.OrderBy(x => x).ToArray());
+            Assert.False(firstMapping.SequenceEqual(Enumerable.Range(0, 16)));
+
+            var payload = Encoding.UTF8.GetBytes("logical slot content");
+            vault.SaveSlot(0, 7, payload, SlotMediaType.Text);
+            physical7 = vault.GetPhysicalSlotIndex(0, 7);
+            Assert.Equal(firstMapping[7], physical7);
+        }
+
+        // The logical content must be stored at the mapped physical record.
+        var physicalSlotSize = config.SlotRecordSize;
+        var physicalAtMapped = new byte[physicalSlotSize];
+        var physicalAtLogical = new byte[physicalSlotSize];
+        using (var stream = File.OpenRead(_path))
+        {
+            stream.Position = config.SlotOffset(0, physical7);
+            stream.ReadExactly(physicalAtMapped);
+            stream.Position = config.SlotOffset(0, 7);
+            stream.ReadExactly(physicalAtLogical);
+        }
+
+        Assert.False(physicalAtMapped.AsSpan().SequenceEqual(physicalAtLogical));
+
+        using var reopened = Vault.Open(_path, recoveryCode);
+        Assert.Equal(firstMapping, reopened.GetSlotMappingSnapshot(0));
+        using var session = reopened.UnlockBase(0, "pw");
+        Assert.Equal(
+            "logical slot content",
+            Encoding.UTF8.GetString(session.ReadSlot(7)));
+        Assert.DoesNotContain(session.ScanSlots(), slot => slot.Index != 7);
+    }
+
     [Theory]
     [InlineData(0, 16, 512 * 1024)]
     [InlineData(8, 0, 512 * 1024)]
@@ -444,8 +494,10 @@ public sealed class VaultTests : IDisposable
     [Fact]
     public void IdleJournalRegion_DoesNotRetainCommittedRecords()
     {
+        int physicalSlot1;
         using (var vault = CreateVault("pw", activatedBaseIndex: 0))
         {
+            physicalSlot1 = vault.GetPhysicalSlotIndex(0, 1);
             vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("slot content"), SlotMediaType.Text);
         }
 
@@ -453,7 +505,7 @@ public sealed class VaultTests : IDisposable
         using (var stream = File.OpenRead(_path))
         {
             var slotRecord = new byte[config.SlotRecordSize];
-            stream.Position = config.SlotOffset(0, 1);
+            stream.Position = config.SlotOffset(0, physicalSlot1);
             stream.ReadExactly(slotRecord);
 
             var journalPayload = new byte[config.JournalPayloadSize];
@@ -503,13 +555,15 @@ public sealed class VaultTests : IDisposable
     [Fact]
     public void CoverTraffic_PreservesSlotsAndRandomizesPadding()
     {
+        int physicalSlot1;
         using (var vault = CreateVault("pw", activatedBaseIndex: 0))
         {
+            physicalSlot1 = vault.GetPhysicalSlotIndex(0, 1);
             vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("keep me"), SlotMediaType.Text);
         }
 
         var config = VaultConfig.Default;
-        var slotPaddingOffset = config.SlotOffset(0, 1)
+        var slotPaddingOffset = config.SlotOffset(0, physicalSlot1)
             + VaultLayout.S_BodyTag
             + VaultLayout.AesTagSize;
         var slotPaddingLength = VaultLayout.SlotHeaderSize
