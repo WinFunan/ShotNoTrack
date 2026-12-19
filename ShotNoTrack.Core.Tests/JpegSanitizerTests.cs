@@ -150,6 +150,78 @@ public sealed class JpegSanitizerTests
         });
     }
 
+    [Fact]
+    public void Fuzz_Sanitize_RandomAndMutatedInputs_OnlyThrowsInvalidData_AndIsIdempotent()
+    {
+        var random = new Random(0x4A504547);
+        var seed = BuildJpeg(6);
+        var progressive = BuildProgressiveJpeg();
+        var iterations = FuzzSettings.Iterations(3000);
+        for (var i = 0; i < iterations; i++)
+        {
+            byte[] input;
+            switch (i % 5)
+            {
+                case 0:
+                    input = new byte[random.Next(0, 256)];
+                    random.NextBytes(input);
+                    break;
+                case 1:
+                    input = Mutate(seed, random);
+                    break;
+                case 2:
+                    input = seed.AsSpan(0, random.Next(0, seed.Length)).ToArray();
+                    break;
+                case 3:
+                    input = Mutate(progressive, random);
+                    break;
+                default:
+                {
+                    var body = new byte[random.Next(0, 128)];
+                    random.NextBytes(body);
+                    input = new byte[body.Length + 2];
+                    input[0] = 0xFF;
+                    input[1] = 0xD8;
+                    body.CopyTo(input, 2);
+                    break;
+                }
+            }
+
+            try
+            {
+                var sanitized = JpegSanitizer.Sanitize(input);
+                Assert.True(sanitized.Length >= 2 + CanonicalApp0.Length);
+                Assert.Equal(0xFF, sanitized[0]);
+                Assert.Equal(0xD8, sanitized[1]);
+                Assert.Equal(CanonicalApp0, sanitized[2..(2 + CanonicalApp0.Length)]);
+                Assert.Equal(0xFF, sanitized[^2]);
+                Assert.Equal(0xD9, sanitized[^1]);
+                Assert.Equal(sanitized, JpegSanitizer.Sanitize(sanitized));
+            }
+            catch (InvalidDataException)
+            {
+                // Expected for malformed/truncated/random inputs.
+            }
+        }
+    }
+
+    private static byte[] Mutate(byte[] source, Random random)
+    {
+        var mutated = (byte[])source.Clone();
+        var flips = random.Next(1, 8);
+        for (var j = 0; j < flips; j++)
+        {
+            mutated[random.Next(mutated.Length)] ^= (byte)random.Next(1, 256);
+        }
+
+        if (random.Next(4) == 0)
+        {
+            Array.Resize(ref mutated, random.Next(0, mutated.Length));
+        }
+
+        return mutated;
+    }
+
     private static byte[] BuildJpeg(
         int? orientation = 6,
         bool bigEndian = false,

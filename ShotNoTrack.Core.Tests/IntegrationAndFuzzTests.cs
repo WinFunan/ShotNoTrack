@@ -188,10 +188,11 @@ public sealed class IntegrationAndFuzzTests : IDisposable
     public void Fuzz_VaultConfigParse_RandomAndAdversarialManifests_OnlyThrowExpectedExceptions()
     {
         var random = new Random(0x5A17C0DE);
-        for (var i = 0; i < 800; i++)
+        var iterations = FuzzSettings.Iterations(800);
+        for (var i = 0; i < iterations; i++)
         {
             byte[] manifest;
-            if (i < 500)
+            if (i < iterations * 5 / 8)
             {
                 manifest = RandomBytes(random, random.Next(0, 100));
             }
@@ -233,7 +234,8 @@ public sealed class IntegrationAndFuzzTests : IDisposable
         }
 
         // Valid configurations still round-trip through the encrypted manifest payload.
-        for (var i = 0; i < 40; i++)
+        var validIterations = FuzzSettings.Iterations(40);
+        for (var i = 0; i < validIterations; i++)
         {
             var config = new VaultConfig(
                 BaseCount: random.Next(VaultLayout.MinBaseCount, 5),
@@ -258,7 +260,8 @@ public sealed class IntegrationAndFuzzTests : IDisposable
     {
         var random = new Random(0x60B6364E);
         const string alphabet = "0123456789abcdefABCDEF-ghijklmnopqrstuvwxyzGHIJKLMNOPQRSTUVWXYZ \t\r\n\0中文";
-        for (var i = 0; i < 1500; i++)
+        var iterations = FuzzSettings.Iterations(1500);
+        for (var i = 0; i < iterations; i++)
         {
             var length = random.Next(0, 160);
             var builder = new StringBuilder(length);
@@ -281,7 +284,8 @@ public sealed class IntegrationAndFuzzTests : IDisposable
             }
         }
 
-        for (var i = 0; i < 100; i++)
+        var validIterations = FuzzSettings.Iterations(100);
+        for (var i = 0; i < validIterations; i++)
         {
             var key = RandomNumberGenerator.GetBytes(32);
             try
@@ -320,7 +324,8 @@ public sealed class IntegrationAndFuzzTests : IDisposable
         var localKey = RandomNumberGenerator.GetBytes(VaultLayout.HeaderKeySize);
         try
         {
-            for (var i = 0; i < 60; i++)
+            var iterations = FuzzSettings.Iterations(60);
+            for (var i = 0; i < iterations; i++)
             {
                 var path = NewPath($"random-{i}.vault");
                 var length = i switch
@@ -395,7 +400,8 @@ public sealed class IntegrationAndFuzzTests : IDisposable
         try
         {
             var random = new Random(0xC0FFEE);
-            for (var i = 0; i < 80; i++)
+            var iterations = FuzzSettings.Iterations(80);
+            for (var i = 0; i < iterations; i++)
             {
                 var path = NewPath($"mutated-{i}.vault");
                 byte[] mutated;
@@ -506,6 +512,74 @@ public sealed class IntegrationAndFuzzTests : IDisposable
         {
             CryptographicOperations.ZeroMemory(headerKeyCopy);
         }
+    }
+
+    [Fact]
+    public void Fuzz_ShardedMediaIndex_RandomAndMutatedPayloads_OnlyThrowExpected()
+    {
+        var random = new Random(0x5A4D1D8);
+        const int slotCount = 16;
+        const int slotSize = 1024;
+        const int indexSlot = 1;
+        var valid = ShardedMediaFormat.Build(
+            SlotMediaType.Video,
+            totalLength: 5 * slotSize,
+            chunkSize: slotSize,
+            indexSlot: indexSlot,
+            shardSlots: new[] { 0, 2, 3, 4, 5 });
+        var iterations = FuzzSettings.Iterations(2000);
+        for (var i = 0; i < iterations; i++)
+        {
+            byte[] payload;
+            switch (i % 5)
+            {
+                case 0:
+                    payload = RandomBytes(random, random.Next(0, 128));
+                    break;
+                case 1:
+                    payload = RandomBytes(random, ShardedMediaFormat.HeaderSize + random.Next(0, 32));
+                    break;
+                case 2:
+                {
+                    payload = (byte[])valid.Clone();
+                    for (var j = 0; j < random.Next(1, 5); j++)
+                    {
+                        payload[random.Next(payload.Length)] ^= (byte)random.Next(1, 256);
+                    }
+
+                    break;
+                }
+                case 3:
+                    payload = valid.AsSpan(0, random.Next(0, valid.Length)).ToArray();
+                    break;
+                default:
+                {
+                    payload = (byte[])valid.Clone();
+                    // Hostile geometry / count values while keeping the magic.
+                    var offsets = new[] { 8, 12, 16, 24, 28, 32 };
+                    var offset = offsets[random.Next(offsets.Length)];
+                    BinaryPrimitives.WriteInt32LittleEndian(
+                        payload.AsSpan(offset),
+                        random.Next(2) == 0 ? int.MinValue : int.MaxValue);
+                    break;
+                }
+            }
+
+            AssertOnlyExpectedFailureOrSuccess(
+                () =>
+                {
+                    var parsed = ShardedMediaFormat.Parse(payload, slotCount, slotSize, indexSlot);
+                    Assert.InRange(parsed.ShardSlots.Length, 1, slotCount - 1);
+                    Assert.Equal(parsed.ShardSlots.Length, parsed.ShardSlots.Distinct().Count());
+                    Assert.DoesNotContain(indexSlot, parsed.ShardSlots);
+                    Assert.All(parsed.ShardSlots, slot => Assert.InRange(slot, 0, slotCount - 1));
+                },
+                typeof(InvalidDataException));
+        }
+
+        var roundTrip = ShardedMediaFormat.Parse(valid, slotCount, slotSize, indexSlot);
+        Assert.Equal(SlotMediaType.Video, roundTrip.MediaType);
+        Assert.Equal(new[] { 0, 2, 3, 4, 5 }, roundTrip.ShardSlots);
     }
 
     public void Dispose()
