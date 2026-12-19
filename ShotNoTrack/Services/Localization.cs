@@ -155,6 +155,14 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string ExportSlotButton => Pick("导出", "Export");
 
+    public string ConfirmExportButton => Pick("确认导出", "Export");
+
+    public string ExportConfirmTitle => Pick("确认导出？", "Export this item?");
+
+    public string ExportConfirmMessage => Pick(
+        "导出后文件将不再受 Vault 加密保护：图片会写入系统相册的 Pictures/ShotNoTrack，文本/其他内容会写入 Download/ShotNoTrack。明文文件很难彻底擦除，请确认当前环境安全并确实需要导出。",
+        "The exported file will no longer be protected by the vault: images are written to Pictures/ShotNoTrack in the system gallery, while text/other content goes to Download/ShotNoTrack. Plaintext files are hard to securely erase; make sure it is safe and intended.");
+
     public string ImageViewerTitle => Pick("图片预览", "Image preview");
 
     public string ImagePreviewUnavailable => Pick(

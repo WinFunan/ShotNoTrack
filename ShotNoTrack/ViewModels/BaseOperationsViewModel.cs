@@ -64,6 +64,9 @@ public partial class BaseOperationsViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isImageViewerVisible;
 
+    [ObservableProperty]
+    private bool _isExportConfirmVisible;
+
     public BaseOperationsViewModel(BaseOperationsContext? context, Action? closeAction)
     {
         _context = context;
@@ -254,11 +257,47 @@ public partial class BaseOperationsViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task ExportSlotAsync()
+    private void ExportSlot()
+    {
+        if (_context is null)
+        {
+            Status = L.BaseOperationsNoSession;
+            return;
+        }
+
+        if (IsBusy)
+        {
+            return;
+        }
+
+        if (_loadedSlotBytes is null || _loadedSlotBytes.Length == 0)
+        {
+            Status = L.NoSlotLoadedForExport;
+            return;
+        }
+
+        if (PlatformServices.SlotExporter is not { IsSupported: true })
+        {
+            Status = L.ExportUnavailable;
+            return;
+        }
+
+        IsExportConfirmVisible = true;
+    }
+
+    [RelayCommand]
+    private void CancelExport()
+    {
+        IsExportConfirmVisible = false;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmExportSlotAsync()
     {
         var context = _context;
         if (context is null)
         {
+            IsExportConfirmVisible = false;
             Status = L.BaseOperationsNoSession;
             return;
         }
@@ -271,16 +310,19 @@ public partial class BaseOperationsViewModel : ViewModelBase
         var bytes = _loadedSlotBytes;
         if (bytes is null || bytes.Length == 0)
         {
+            IsExportConfirmVisible = false;
             Status = L.NoSlotLoadedForExport;
             return;
         }
 
         if (PlatformServices.SlotExporter is not { IsSupported: true } exporter)
         {
+            IsExportConfirmVisible = false;
             Status = L.ExportUnavailable;
             return;
         }
 
+        IsExportConfirmVisible = false;
         IsBusy = true;
         try
         {
@@ -421,6 +463,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
     private void ClearLoadedSlot()
     {
+        IsExportConfirmVisible = false;
         IsImageViewerVisible = false;
         var image = PreviewImage;
         PreviewImage = null;
