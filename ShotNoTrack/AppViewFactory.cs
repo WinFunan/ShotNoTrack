@@ -19,6 +19,12 @@ public static class AppViewFactory
     public static bool IsRecoveryKeyDialogVisible =>
         _mainViewModel?.IsRecoveryKeyDialogVisible == true;
 
+    public static void RefreshPlatformCapabilities() =>
+        _mainViewModel?.RefreshPlatformCapabilities();
+
+    public static void UpdateAccessibilityPolicy() =>
+        _mainViewModel?.ApplyAccessibilityPolicy();
+
     public static Control CreateMainView()
     {
         var factory = Override;

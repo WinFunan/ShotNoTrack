@@ -81,6 +81,12 @@ public class CameraActivity : AppCompatActivity
     private readonly List<int> _confirmedShardSlots = new();
     private byte[]? _pendingOverflowBytes;
 
+    protected override void OnResume()
+    {
+        base.OnResume();
+        AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToNonOobeActivity(this);
+    }
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
@@ -213,6 +219,7 @@ public class CameraActivity : AppCompatActivity
         root.AddView(bottomPanel, bottomParams);
 
         SetContentView(root);
+        AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToNonOobeActivity(this);
         UpdateModeUi();
 
         if (ContextCompat.CheckSelfPermission(this, global::Android.Manifest.Permission.Camera) != Permission.Granted)
@@ -673,7 +680,8 @@ public class CameraActivity : AppCompatActivity
 
                 StartRecording(baseIndex, startSlot, maxSlots);
             });
-        builder.Show();
+        var dialog = builder.Show();
+        AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToDialog(dialog);
     }
 
     private void StartRecording(int baseIndex, int startSlot, int maxSlots)
@@ -1301,7 +1309,8 @@ public class CameraActivity : AppCompatActivity
             });
         }
 
-        builder.Show();
+        var dialog = builder.Show();
+        AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToDialog(dialog);
     }
 
     private void ZeroPendingOverflowBytes()

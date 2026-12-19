@@ -236,6 +236,14 @@
                               IsChecked="{Binding IsPrivacyPolicyAccepted, Mode=TwoWay}"
                               Foreground="White"
                               Margin="0,4,0,0" />
+                    <CheckBox Content="{Binding L.AccessibilityBlockLabel}"
+                              IsChecked="{Binding IsAccessibilityBlocked, Mode=TwoWay}"
+                              Foreground="White"
+                              Margin="0,6,0,0" />
+                    <TextBlock Text="{Binding L.AccessibilityBlockOobeHint}"
+                               Foreground="#B0B0B0"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
                     <CheckBox Content="{Binding L.CoverTrafficLabel}"
                               IsChecked="{Binding AutoCoverTrafficOnScreenOff, Mode=TwoWay}"
                               Foreground="White" />
@@ -247,6 +255,16 @@
                               IsChecked="{Binding FlipMtimeOnScreenOff, Mode=TwoWay}"
                               Foreground="White" />
                     <TextBlock Text="{Binding L.MtimeFlipHint}"
+                               Foreground="#B0B0B0"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
+                    <CheckBox Content="{Binding L.OobeKeystoreLabel}"
+                              IsChecked="{Binding IsOobeKeystoreRequested, Mode=TwoWay}"
+                              IsVisible="{Binding IsKeystoreHeaderAvailable}"
+                              Foreground="White"
+                              Margin="0,6,0,0" />
+                    <TextBlock Text="{Binding L.OobeKeystoreHint}"
+                               IsVisible="{Binding IsKeystoreHeaderAvailable}"
                                Foreground="#B0B0B0"
                                FontSize="12"
                                TextWrapping="Wrap" />
@@ -380,6 +398,14 @@
                                   Foreground="White"
                                   Margin="0,8,0,0" />
                         <TextBlock Text="{Binding L.MtimeFlipHint}"
+                                   Foreground="#B0B0B0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <CheckBox Content="{Binding L.AccessibilityBlockLabel}"
+                                  IsChecked="{Binding IsAccessibilityBlocked, Mode=TwoWay}"
+                                  Foreground="White"
+                                  Margin="0,8,0,0" />
+                        <TextBlock Text="{Binding L.AccessibilityBlockSettingsHint}"
                                    Foreground="#B0B0B0"
                                    FontSize="12"
                                    TextWrapping="Wrap" />

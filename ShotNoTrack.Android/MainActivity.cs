@@ -23,6 +23,7 @@ public class MainActivity : AvaloniaMainActivity
     private AndroidToastNotifier? _toastNotifier;
     private AndroidBaseOperationsLauncher? _baseOperationsLauncher;
     private AndroidHeaderKeyProtector? _headerKeyProtector;
+    private AndroidAccessibilityPrivacyController? _accessibilityPrivacy;
     private AndroidDangerStressTrigger? _dangerStressTrigger;
     private AndroidShakeMonitor? _shakeMonitor;
     private ScreenOffReceiver? _screenOffReceiver;
@@ -50,8 +51,12 @@ public class MainActivity : AvaloniaMainActivity
         PlatformServices.HeaderKeyProtector = _headerKeyProtector;
         _dangerStressTrigger = new AndroidDangerStressTrigger(this);
         PlatformServices.DangerStressTrigger = _dangerStressTrigger;
+        _accessibilityPrivacy = new AndroidAccessibilityPrivacyController(this);
+        PlatformServices.AccessibilityPrivacy = _accessibilityPrivacy;
         _shakeMonitor = new AndroidShakeMonitor(this, HandleDangerShake);
         RegisterScreenOffReceiver();
+        global::ShotNoTrack.AppViewFactory.RefreshPlatformCapabilities();
+        global::ShotNoTrack.AppViewFactory.UpdateAccessibilityPolicy();
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate end");
     }
 
@@ -136,6 +141,11 @@ public class MainActivity : AvaloniaMainActivity
             PlatformServices.DangerStressTrigger = null;
         }
 
+        if (ReferenceEquals(PlatformServices.AccessibilityPrivacy, _accessibilityPrivacy))
+        {
+            PlatformServices.AccessibilityPrivacy = null;
+        }
+
         _shakeMonitor?.Stop();
         _shakeMonitor?.Dispose();
         _shakeMonitor = null;
@@ -212,6 +222,12 @@ public class MainActivity : AvaloniaMainActivity
         if (_dangerStressTrigger is not null && PlatformServices.DangerStressTrigger is null)
         {
             PlatformServices.DangerStressTrigger = _dangerStressTrigger;
+        }
+
+        if (ReferenceEquals(PlatformServices.AccessibilityPrivacy, _accessibilityPrivacy))
+        {
+            global::ShotNoTrack.AppViewFactory.RefreshPlatformCapabilities();
+            global::ShotNoTrack.AppViewFactory.UpdateAccessibilityPolicy();
         }
 
         _shakeMonitor?.Start();

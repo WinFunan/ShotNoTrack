@@ -54,6 +54,18 @@ public interface IToastNotifier
     void Show(string message);
 }
 
+public interface IAccessibilityPrivacyController
+{
+    bool IsSupported { get; }
+
+    /// <summary>
+    /// Applies the accessibility visibility policy: when
+    /// <paramref name="blockAccessibility"/> is true, UI is hidden from
+    /// accessibility services unless <paramref name="allowOobe"/> is true.
+    /// </summary>
+    void Apply(bool blockAccessibility, bool allowOobe);
+}
+
 public static class PlatformServices
 {
     public static ICameraCaptureLauncher? Camera { get; set; }
@@ -63,6 +75,7 @@ public static class PlatformServices
     public static IVaultHeaderKeyProtector? HeaderKeyProtector { get; set; }
     public static IDangerStressTrigger? DangerStressTrigger { get; set; }
     public static IToastNotifier? ToastNotifier { get; set; }
+    public static IAccessibilityPrivacyController? AccessibilityPrivacy { get; set; }
 
     /// <summary>
     /// Registered by the active vault view model; invoked in the background

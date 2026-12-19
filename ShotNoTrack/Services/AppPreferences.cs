@@ -23,6 +23,8 @@ public static class AppPreferences
     private const string LocalAutoUnlockFileName = "local_auto_unlock.txt";
     private const string DangerEnhancedStressFileName = "danger_enhanced_stress.txt";
     private const string VideoOverflowSlotPickerFileName = "video_overflow_slot_picker.txt";
+    private const string AccessibilityBlockedFileName = "accessibility_blocked.txt";
+    private const string OobeKeystoreRequestedFileName = "oobe_keystore_requested.txt";
 
     private static StartupScreenKind? _startupScreen;
     private static bool? _secureKeyboardEnabled;
@@ -32,6 +34,47 @@ public static class AppPreferences
     private static bool? _localAutoUnlockEnabled;
     private static bool? _dangerEnhancedStressEnabled;
     private static bool? _videoOverflowSlotPickerEnabled;
+    private static bool? _accessibilityBlocked;
+    private static bool? _oobeKeystoreRequested;
+
+    /// <summary>
+    /// Default true: hide the app's UI from accessibility services (except
+    /// OOBE so users can still turn this off with a screen reader). Persisted;
+    /// can be disabled in OOBE or Settings.
+    /// </summary>
+    public static bool AccessibilityBlocked
+    {
+        get => _accessibilityBlocked ??= TryLoadBool(AccessibilityBlockedFileName) ?? true;
+        set
+        {
+            if (_accessibilityBlocked == value)
+            {
+                return;
+            }
+
+            _accessibilityBlocked = value;
+            TrySaveBool(AccessibilityBlockedFileName, value);
+        }
+    }
+
+    /// <summary>
+    /// OOBE recommendation (default true): offer to enable Android Keystore
+    /// header protection after the first vault is created.
+    /// </summary>
+    public static bool OobeKeystoreRequested
+    {
+        get => _oobeKeystoreRequested ??= TryLoadBool(OobeKeystoreRequestedFileName) ?? true;
+        set
+        {
+            if (_oobeKeystoreRequested == value)
+            {
+                return;
+            }
+
+            _oobeKeystoreRequested = value;
+            TrySaveBool(OobeKeystoreRequestedFileName, value);
+        }
+    }
 
     /// <summary>
     /// Off by default. When enabled, reaching the confirmed video slot budget

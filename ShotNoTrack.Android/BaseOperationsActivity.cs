@@ -57,6 +57,7 @@ public class BaseOperationsActivity : AvaloniaMainActivity
                 _viewModel = null;
             });
         PlatformServices.DangerStressTrigger = _dangerStressTrigger;
+        AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToNonOobeActivity(this);
         _shakeMonitor = new AndroidShakeMonitor(this, HandleDangerShake);
         global::Android.Util.Log.Info(LogTag, "BaseOperationsActivity.OnCreate end");
     }
@@ -74,6 +75,7 @@ public class BaseOperationsActivity : AvaloniaMainActivity
     protected override void OnResume()
     {
         base.OnResume();
+        AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToNonOobeActivity(this);
         _shakeMonitor?.Start();
     }
 

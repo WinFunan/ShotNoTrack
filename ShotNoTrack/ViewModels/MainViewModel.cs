@@ -31,6 +31,8 @@ public partial class MainViewModel : ViewModelBase
     private bool _keyboardSymbols;
     private string? _pendingExternalUrl;
     private VaultConfig? _pendingCreateConfig;
+    private bool _oobeWasShown;
+    private bool _pendingOobeKeystoreEnable;
     private Func<Task>? _screenOffMaintenanceHandler;
 
     public string VaultPath { get; }
@@ -166,8 +168,30 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [ObservableProperty]
+    private bool _isAccessibilityBlocked = AppPreferences.AccessibilityBlocked;
+
+    partial void OnIsAccessibilityBlockedChanged(bool value)
+    {
+        AppPreferences.AccessibilityBlocked = value;
+        ApplyAccessibilityPolicy();
+    }
+
+    [ObservableProperty]
+    private bool _isOobeKeystoreRequested = AppPreferences.OobeKeystoreRequested;
+
+    partial void OnIsOobeKeystoreRequestedChanged(bool value)
+    {
+        AppPreferences.OobeKeystoreRequested = value;
+    }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsMainVisible))]
     private bool _isOobeVisible;
+
+    partial void OnIsOobeVisibleChanged(bool value)
+    {
+        ApplyAccessibilityPolicy();
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsMainVisible))]
@@ -262,6 +286,7 @@ public partial class MainViewModel : ViewModelBase
         // recovery key before the main UI is revealed.
         var vaultExists = !string.IsNullOrEmpty(VaultPath) && File.Exists(VaultPath);
         IsOobeVisible = !string.IsNullOrEmpty(VaultPath) && !vaultExists;
+        _oobeWasShown = IsOobeVisible;
         IsVaultLocked = vaultExists;
         IsVaultLayoutExpanded = !vaultExists;
         IsKeystoreHeaderEnabled = AppPreferences.KeystoreHeaderEnabled;
@@ -460,6 +485,26 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanRetryKeystoreUnlock));
         OnPropertyChanged(nameof(KeystoreToggleButtonText));
         OnPropertyChanged(nameof(KeystoreStatusText));
+    }
+
+    /// <summary>
+    /// Applies the current accessibility visibility policy. OOBE is the only
+    /// screen allowed to remain visible to accessibility services while
+    /// blocking is enabled, because that is where users can turn blocking off.
+    /// </summary>
+    public void ApplyAccessibilityPolicy()
+    {
+        PlatformServices.AccessibilityPrivacy?.Apply(IsAccessibilityBlocked, IsOobeVisible);
+    }
+
+    /// <summary>
+    /// Called by MainActivity once platform services are wired after
+    /// base.OnCreate, because bindings evaluated during view creation may have
+    /// observed a null platform service.
+    /// </summary>
+    public void RefreshPlatformCapabilities()
+    {
+        RefreshKeystoreProperties();
     }
 
     private void RefreshLocalAutoUnlockProperties()
@@ -737,6 +782,10 @@ public partial class MainViewModel : ViewModelBase
                 Status = L.KeystoreDisabled;
             }
         }
+        catch (OperationCanceledException)
+        {
+            Status = L.KeystoreToggleCancelled;
+        }
         catch (Exception ex)
         {
             Status = L.KeystoreToggleFailed(ex.Message);
@@ -867,6 +916,28 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
+    private async Task EnableKeystoreFromOobeAsync(bool scheduleStartupCamera)
+    {
+        var shouldEnable = _pendingOobeKeystoreEnable;
+        _pendingOobeKeystoreEnable = false;
+        try
+        {
+            if (shouldEnable && !_disposed && _vault is not null && !IsBusy &&
+                IsOobeKeystoreRequested && IsKeystoreHeaderAvailable)
+            {
+                Status = L.KeystoreOobeAutoPromptStatus;
+                await ToggleKeystoreHeaderAsync();
+            }
+        }
+        finally
+        {
+            if (scheduleStartupCamera)
+            {
+                ScheduleStartupCameraIfNeeded();
+            }
+        }
+    }
+
     [RelayCommand]
     private void ConfirmRecoveryKey()
     {
@@ -879,6 +950,12 @@ public partial class MainViewModel : ViewModelBase
         RecoveryKeyText = string.Empty;
         IsRecoveryKeyConfirmed = false;
         RevokeDangerGraceSession();
+        if (_pendingOobeKeystoreEnable)
+        {
+            Dispatcher.UIThread.Post(() => _ = EnableKeystoreFromOobeAsync(scheduleStartupCamera: true));
+            return;
+        }
+
         ScheduleStartupCameraIfNeeded();
     }
 
@@ -954,6 +1031,9 @@ public partial class MainViewModel : ViewModelBase
                 var vault = await Task.Run(
                     () => Vault.Create(VaultPath, passwordSnapshot.AsReadOnlySpan(), 0, config));
                 _vault = vault;
+                _pendingOobeKeystoreEnable =
+                    _oobeWasShown && IsOobeKeystoreRequested && IsKeystoreHeaderAvailable;
+                _oobeWasShown = false;
 
                 // A newly created container has fresh random wrap slots; old
                 // Keystore / convenience-unlock material must not linger.
@@ -1877,6 +1957,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         _disposed = true;
+        _pendingOobeKeystoreEnable = false;
         if (IsDangerModeEnabled)
         {
             VaultHeaderSession.Clear();

@@ -31,10 +31,11 @@
 | Android APK | ✅ GitHub Actions 构建 |
 | 单容器文件（随机预填充） | ✅ |
 | base 数量 / 每 base slot 数 / slot 容量可自定义（界面默认随机：8–20 个 base、每 base 16 个 slot、slot 2 MiB–10 MiB） | ✅ 已有 Vault 时参数区默认折叠；超出随机范围时创建确认框警告指纹/信息泄露风险；提示创建后暂不支持新增 Base，建议先把 Base 数量设大；v4 加密头封装 + 加密 WAL/BaseHeader + mtime 混淆（bit 0 默认开启） |
-| 硬件绑定 Vault 头 | ✅ 可选 Android Keystore 生物识别/锁屏严格绑定（默认关闭，需进设置主动开启）；15 分钟进程内免认证；失败回退恢复密钥 |
+| 硬件绑定 Vault 头 | ✅ 可选 Android Keystore 生物识别/锁屏严格绑定（设置中默认关闭，需主动开启；OOBE 默认勾选“推荐启用”，首次创建 Vault 并确认恢复密钥后自动弹出系统认证并开启，取消/失败回退恢复密钥）；15 分钟进程内免认证；失败回退恢复密钥 |
+| 无障碍防护 | ✅ 默认屏蔽无障碍服务读取/操作应用界面（`View.importantForAccessibility=noHideDescendants`，覆盖主界面、Base 页面、拍摄界面及相机确认/溢出对话框）；OOBE 始终保持无障碍可访问，便于在 OOBE 中取消屏蔽；也可在设置中关闭（关闭后恢复无障碍访问）。best-effort：系统 IME、系统权限/安装器/导出界面、Toast 等系统窗口以及 Root/特权工具不在屏蔽范围内（见已知限制 19） |
 | 外部恢复密钥 | ✅ 创建时显示一次 256 位恢复密钥，仅用于恢复头密钥；不保存明文 |
 | 便捷自动解锁（自担风险） | ✅ 默认关闭、需进设置并勾选风险确认主动开启；不启用 Keystore 且不想输入恢复密钥时用应用私有本地密钥自动解包头密钥；明确提示安全妥协与后果自担 |
-| OOBE 与息屏维护 | ✅ 必须勾选隐私政策才能进入；息屏自动封面流量、息屏反转 mtime 混淆位均在 OOBE 询问并默认启用 |
+| OOBE 与息屏维护 | ✅ 必须勾选隐私政策才能进入；息屏自动封面流量、息屏反转 mtime 混淆位均在 OOBE 询问并默认启用；OOBE 还默认勾选推荐启用 Android Keystore（可用设备上）并默认开启无障碍屏蔽（OOBE 本身可被无障碍访问） |
 | 创建前空间确认 | ✅ 弹窗提示预计占用空间 |
 | Argon2id 解锁 base 私钥 | ✅ |
 | ML-KEM-768 封装每个 slot 的 AES 密钥 | ✅ 托管 BouncyCastle 2.7.0 |
@@ -396,6 +397,12 @@ Android 端使用 CameraX 的 `ImageCapture` 采集 JPEG、`Recorder`/`VideoCapt
     获得头部访问权。它不替代 Base 密码；卸载/清除数据丢失本地密钥时只能用外部恢复密钥兜底；
     Danger Mode 的缓存吊销也无法阻止便捷自动解锁（这是用户勾选确认后自担的风险）。该模式与
     Keystore 互斥：启用 Keystore 会自动清除便捷模式，开启便捷模式前必须关闭 Keystore。
+19. **无障碍屏蔽是 Android 标准机制上的 best-effort 防护，不是强制隔离。** 开启时应用通过
+    `View.importantForAccessibility = NoHideDescendants` 让 TalkBack 等无障碍服务忽略应用窗口
+    及其子节点；OOBE 始终允许无障碍访问，便于依赖屏幕阅读器的用户取消屏蔽。开启屏蔽后设置页
+    对无障碍服务同样不可读，只能由视力正常的用户点击关闭，或在 OOBE 中取消。系统输入法、系统
+    权限/安装器/文档导出界面、Toast 通知、以及拥有 Root/特权或屏幕录制能力的工具不属于应用可
+    控制范围，可能仍可观察到部分界面或输入；应用内敏感输入建议同时启用安全键盘。
 
 ---
 
@@ -405,6 +412,7 @@ Android 端使用 CameraX 的 `ImageCapture` 采集 JPEG、`Recorder`/`VideoCapt
 - [x] Android 相机采集：CameraX → 内存 → 立即加密 → 擦除
 - [x] base 数量 / 每 base slot 数 / slot 容量可自定义（v4 加密清单）
 - [x] v4 随机外观头封装：恢复密钥 + 可选 Android Keystore 生物识别/锁屏绑定，加密清单/WAL/BaseHeader
+- [x] OOBE 推荐 Keystore 首次创建后自动启用 + 默认屏蔽无障碍服务访问应用界面（OOBE 保持可访问，可在 OOBE/设置关闭）
 - [x] 逻辑 Slot 与物理 Slot 分离：每 Base 加密排列映射；UI、分片索引、相机确认/溢出选择和 Core API 全部使用逻辑编号（当前为静态排列，动态重定位待日志结构布局）
 - [ ] KeySlot 重构（8 个彼此独立的密钥槽解出同一个 master key）与槽级隐写（无保留区）
 - [x] 视频采集与多 slot 分片（CameraX Recorder 无声 MP4；临时缓存文件，见已知限制 3）
@@ -509,10 +517,11 @@ installable Android Debug APKs with GitHub Actions.
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |
 | Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 2 MiB–10 MiB per slot) | ✅ Layout inputs are collapsed by default once a vault exists; creation confirmation warns about fingerprinting/leak risk when parameters are outside the randomized range; UI notes that adding bases later is unsupported and recommends choosing a larger base count now; v4 encrypted header envelope + encrypted WAL/BaseHeader + mtime obfuscation (bit 0 enabled by default) |
-| Hardware-bound vault header | ✅ Optional Android Keystore biometric/lockscreen strict binding (off by default; must be enabled in Settings); 15-minute in-process auth grace; falls back to recovery key |
+| Hardware-bound vault header | ✅ Optional Android Keystore biometric/lockscreen strict binding (off by default in Settings; OOBE has a checked-by-default recommended option that prompts for authentication and enables it after the first vault is created and its recovery key is confirmed; cancel/failure falls back to the recovery key); 15-minute in-process auth grace; falls back to recovery key |
+| Accessibility hardening | ✅ App UI is hidden from accessibility services by default (`View.importantForAccessibility=noHideDescendants`, covering the main UI, Base screens, camera screen and camera confirmation/overflow dialogs); OOBE always remains accessible so blocking can be turned off there; it can also be disabled in Settings (restoring accessibility access). Best-effort: system IME, system permission/installer/export surfaces, Toasts and root/privileged tools are outside the app's control (see limitation 19) |
 | External recovery key | ✅ 256-bit recovery key shown once at creation; restores only the header key; never stored in plaintext |
 | Convenient auto-unlock (own risk) | ✅ Off by default; user must enable it in Settings and confirm a risk checkbox; uses an app-private local key to auto-open the header when Keystore is disabled and the user does not want to enter the recovery key; explicitly warns of the security trade-off and user responsibility |
-| OOBE & screen-off maintenance | ✅ Privacy policy checkbox required before continuing; automatic cover traffic and screen-off mtime-bit flip are both asked in OOBE and enabled by default |
+| OOBE & screen-off maintenance | ✅ Privacy policy checkbox required before continuing; automatic cover traffic and screen-off mtime-bit flip are both asked in OOBE and enabled by default; OOBE also recommends Android Keystore (checked by default where available) and enables accessibility blocking by default (while OOBE itself stays accessible) |
 | New-vault confirmation | ✅ Shows estimated disk usage before creation |
 | Argon2id unlocks the base private key | ✅ |
 | ML-KEM-768 encapsulates each slot's AES key | ✅ Managed BouncyCastle 2.7.0 |
@@ -987,6 +996,16 @@ of recent-apps thumbnails.
     convenience auto-unlock (a risk the user explicitly accepts in the confirmation dialog).
     The mode is mutually exclusive with Keystore: enabling Keystore clears convenience mode,
     and enabling convenience mode requires Keystore to be disabled.
+19. **Accessibility blocking is best-effort hardening on standard Android APIs, not a hard
+    isolation boundary.** When enabled, the app sets
+    `View.importantForAccessibility = NoHideDescendants` so TalkBack and similar services ignore
+    the app's windows and descendants; OOBE always remains accessible so a screen-reader user can
+    turn blocking off there. While blocking is on, Settings is also hidden from accessibility
+    services and can only be toggled visually by a sighted user; screen-reader users must disable
+    blocking in OOBE. The system IME, system permission/installer/document-export surfaces, Toast
+    notifications, and root/privileged or screen-capture tools are outside the app's control and
+    may still observe some UI or input; enabling the in-app secure keyboard is recommended for
+    sensitive input.
 
 ---
 
@@ -996,6 +1015,7 @@ of recent-apps thumbnails.
 - [x] Android camera capture: CameraX → memory → immediate encryption → wipe
 - [x] Configurable base count / slots per base / slot capacity (v4 encrypted manifest)
 - [x] v4 random-looking header envelope: recovery key + optional Android Keystore biometric/lockscreen binding; encrypted manifest/WAL/BaseHeader
+- [x] OOBE-recommended Keystore auto-enable after first vault creation + accessibility-service UI blocking by default (OOBE stays accessible; toggle in OOBE/Settings)
 - [x] Logical vs physical slot separation: encrypted per-base permutation mapping; UI, shard index, camera confirmation/overflow picker and Core APIs all use logical IDs (currently a static permutation; dynamic relocation awaits log-structured layout)
 - [ ] KeySlot redesign (8 independent key slots all unlock the same master key) and slot-level steganography (no reserved area)
 - [x] Video capture and multi-slot sharding (CameraX Recorder silent MP4; temporary cache file, see limitation 3)

@@ -276,6 +276,30 @@ public sealed class Localization : INotifyPropertyChanged
         "默认启用。软件运行期间（包括后台）检测到息屏时，会通过 WAL 翻转 Vault 清单中的 mtime 混淆位，并重新随机化文件修改时间，以掩盖真实写入时间。",
         "Enabled by default. While the app is running (including in the background), screen-off flips the mtime obfuscation bit in the vault manifest via the WAL and re-randomizes the file modification time to mask real write times.");
 
+    public string AccessibilityBlockLabel => Pick(
+        "屏蔽无障碍服务读取应用界面（推荐，默认开启）",
+        "Block accessibility services from reading the app UI (recommended, on by default)");
+
+    public string AccessibilityBlockOobeHint => Pick(
+        "默认开启。OOBE 本身始终允许无障碍服务访问，方便你在此取消勾选；离开 OOBE 后，除非你已在 OOBE 或设置中关闭此选项，否则 TalkBack 等无障碍服务将无法读取或操作应用界面。依赖屏幕阅读器的用户请在这里取消勾选。",
+        "Enabled by default. OOBE itself always remains accessible so you can turn this off here; after leaving OOBE, TalkBack and other accessibility services will not be able to read or operate the app UI unless you disable this option in OOBE or Settings. If you rely on a screen reader, uncheck it here.");
+
+    public string AccessibilityBlockSettingsHint => Pick(
+        "默认开启。开启时，主界面、Base 页面、拍摄界面和确认对话框会对无障碍服务隐藏；OOBE 本身仍可访问。关闭后无障碍服务可重新读取应用界面。屏幕阅读器用户如果无法读取当前界面，需要在 OOBE 中取消勾选，或由视力正常的使用者在设置中关闭。",
+        "Enabled by default. When on, the main UI, Base screens, camera screen and confirmation dialogs are hidden from accessibility services; OOBE itself stays accessible. Turning it off lets accessibility services read the app UI again. Screen-reader users who cannot read this screen must uncheck it in OOBE, or have a sighted user turn it off here.");
+
+    public string OobeKeystoreLabel => Pick(
+        "推荐：创建 Vault 后启用 Android Keystore 生物识别/锁屏严格绑定",
+        "Recommended: enable Android Keystore biometric/lockscreen binding after creating the vault");
+
+    public string OobeKeystoreHint => Pick(
+        "Android 10+ 且已设置锁屏时可用，默认勾选。创建 Vault 并确认恢复密钥后，会弹出系统认证提示，把随机 Vault 头密钥包装进不可导出的设备 Keystore 密钥；取消或失败时仍可用恢复密钥解锁，之后可在设置中重新开启。",
+        "Available on Android 10+ with a secure lockscreen; checked by default. After the vault is created and you confirm the recovery key, a system authentication prompt appears to wrap the random vault header key with a non-exportable device Keystore key. If you cancel or it fails, you can still unlock with the recovery key and turn it on later in Settings.");
+
+    public string KeystoreOobeAutoPromptStatus => Pick(
+        "正在按 OOBE 建议启用 Android Keystore 头保护，请完成生物识别/锁屏认证…",
+        "Enabling Android Keystore header protection as recommended in OOBE; complete biometric/lockscreen authentication…");
+
     public string OobeStartButton => Pick("开始使用", "Get started");
 
     // About.
@@ -322,8 +346,8 @@ public sealed class Localization : INotifyPropertyChanged
         "Use Android Keystore biometric/lockscreen unlock for the vault header");
 
     public string KeystoreHeaderHint => Pick(
-        "默认关闭，必须由你在设置中主动开启。开启后会生成不可导出的设备 Keystore 密钥（要求生物识别或锁屏认证），用它包装随机 Vault 头密钥；严格绑定本机。认证取消、失败或密钥失效时，会回退到恢复密钥输入。关闭设置会删除 Keystore 密钥，之后新进程启动需要输入恢复密钥。注意：这是可用性折中，不是应用内每次操作都重新认证——认证后同一进程 15 分钟内会复用内存中的头密钥缓存；Android 10 使用 30 秒有效期 Keystore 密钥并在认证后立即使用，Android 11+ 才使用按次 CryptoObject 绑定。Keystore 包装槽写入不是 WAL 事务，写入中异常断电可能损坏包装槽并需要恢复密钥。当前为单 Vault 设计，固定使用一个 Keystore 别名。",
-        "Disabled by default; you must turn this on yourself in Settings. When enabled, a non-exportable device Keystore key (requiring biometric or lockscreen authentication) wraps the random vault header key; this is strictly bound to this device. If authentication is cancelled/fails or the key is invalidated, the app falls back to recovery-key entry. Turning this off deletes the Keystore key, and new process launches then require the recovery key. Note: this is an availability trade-off, not per-operation app authentication — after successful auth the in-memory header-key cache is reused for 15 minutes in the same process. Android 10 uses a 30-second auth-validity Keystore key used immediately after auth, while Android 11+ uses per-use CryptoObject binding. Writing the Keystore wrap slot is not a WAL transaction; a power loss during that write may corrupt the slot and require the recovery key. The current design is single-vault with one fixed Keystore alias.");
+        "默认关闭，可由你在设置中主动开启；若在 OOBE 保留“推荐启用”勾选，则会在首次创建 Vault 并确认恢复密钥后自动弹出认证并开启。开启后会生成不可导出的设备 Keystore 密钥（要求生物识别或锁屏认证），用它包装随机 Vault 头密钥；严格绑定本机。认证取消、失败或密钥失效时，会回退到恢复密钥输入。关闭设置会删除 Keystore 密钥，之后新进程启动需要输入恢复密钥。注意：这是可用性折中，不是应用内每次操作都重新认证——认证后同一进程 15 分钟内会复用内存中的头密钥缓存；Android 10 使用 30 秒有效期 Keystore 密钥并在认证后立即使用，Android 11+ 才使用按次 CryptoObject 绑定。Keystore 包装槽写入不是 WAL 事务，写入中异常断电可能损坏包装槽并需要恢复密钥。当前为单 Vault 设计，固定使用一个 Keystore 别名。",
+        "Disabled by default and can be turned on manually in Settings; if you keep the recommended OOBE option checked, it is enabled automatically with an authentication prompt after the first vault is created and its recovery key is confirmed. When enabled, a non-exportable device Keystore key (requiring biometric or lockscreen authentication) wraps the random vault header key; this is strictly bound to this device. If authentication is cancelled/fails or the key is invalidated, the app falls back to recovery-key entry. Turning this off deletes the Keystore key, and new process launches then require the recovery key. Note: this is an availability trade-off, not per-operation app authentication — after successful auth the in-memory header-key cache is reused for 15 minutes in the same process. Android 10 uses a 30-second auth-validity Keystore key used immediately after auth, while Android 11+ uses per-use CryptoObject binding. Writing the Keystore wrap slot is not a WAL transaction; a power loss during that write may corrupt the slot and require the recovery key. The current design is single-vault with one fixed Keystore alias.");
 
     public string KeystoreEnableButton => Pick("开启 Keystore 解锁", "Enable Keystore unlock");
 
@@ -350,6 +374,10 @@ public sealed class Localization : INotifyPropertyChanged
     public string KeystoreToggleFailed(string message) => Pick(
         $"切换 Keystore 解锁失败：{message}",
         $"Failed to change Keystore unlock: {message}");
+
+    public string KeystoreToggleCancelled => Pick(
+        "已取消 Keystore 认证，未开启 Keystore 解锁；仍可使用恢复密钥解锁。",
+        "Keystore authentication was cancelled; Keystore unlock was not enabled. You can still unlock with the recovery key.");
 
     public string KeystoreAuthPromptStatus => Pick(
         "正在验证生物识别或锁屏…",
