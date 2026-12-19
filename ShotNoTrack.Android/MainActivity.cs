@@ -84,31 +84,7 @@ public class MainActivity : AvaloniaMainActivity
             return;
         }
 
-        // Revoke the 15-minute header-key grace cache immediately on exit.
-        global::ShotNoTrack.Core.VaultHeaderSession.Clear();
-        global::Android.Util.Log.Info(LogTag, "Danger mode: screen off, exiting app");
-        try
-        {
-            FinishAffinity();
-        }
-        catch
-        {
-            // Keep going: terminating the process must not depend on task teardown.
-        }
-
-        try
-        {
-            FinishAndRemoveTask();
-        }
-        catch
-        {
-            // Keep going: terminating the process must not depend on task teardown.
-        }
-
-        var handler = new Handler(Looper.MainLooper!);
-        handler.PostDelayed(
-            () => global::Android.OS.Process.KillProcess(global::Android.OS.Process.MyPid()),
-            200);
+        AndroidDangerStress.TriggerExit(this);
     }
 
     protected override void OnDestroy()

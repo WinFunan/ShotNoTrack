@@ -196,6 +196,12 @@ HeaderEnvelope (512 B, random-looking)
   in-memory HK, so current use is unaffected, but subsequent Activity recreation/relaunch
   requires fresh authentication (if convenience auto-unlock is enabled, the local key still
   auto-opens the header, which is one of the risks the user accepted in that mode).
+- **Danger Mode exit and recent-tasks entry**: on screen-off, strong shake, or release of the
+  slot hold switch, the app marks all of its app tasks with `SetExcludeFromRecents(true)`,
+  calls `FinishAndRemoveTask()` + `FinishAffinity()`, and briefly delays process termination so
+  task removal can settle. This is best-effort: some OEM launchers/recents implementations cache
+  old cards until a refresh or reboot and the app cannot clear another process's UI cache;
+  `FLAG_SECURE` still keeps sensitive content out of recents thumbnails.
 - **Danger enhanced sub-option** (off by default, shown only while Danger Mode is enabled;
   preference persists but only takes effect in Danger Mode):
   - The local accelerometer detects strong shaking (about 18 m/s² deviation from gravity

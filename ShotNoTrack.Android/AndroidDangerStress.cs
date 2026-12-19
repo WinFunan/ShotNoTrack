@@ -19,8 +19,25 @@ internal static class AndroidDangerStress
     /// </summary>
     public static void TriggerExit(Activity activity)
     {
+        if (activity.IsFinishing || activity.IsDestroyed)
+        {
+            return;
+        }
+
         VaultHeaderSession.Clear();
         global::Android.Util.Log.Info(LogTag, "Danger mode stress exit");
+        ExcludeAppTasksFromRecents(activity);
+        try
+        {
+            // FinishAndRemoveTask finishes the whole task and asks the system to
+            // remove its recents entry; FinishAffinity is kept as a fallback.
+            activity.FinishAndRemoveTask();
+        }
+        catch
+        {
+            // Keep going: terminating the process must not depend on task teardown.
+        }
+
         try
         {
             activity.FinishAffinity();
@@ -30,19 +47,49 @@ internal static class AndroidDangerStress
             // Keep going: terminating the process must not depend on task teardown.
         }
 
-        try
-        {
-            activity.FinishAndRemoveTask();
-        }
-        catch
-        {
-            // Keep going: terminating the process must not depend on task teardown.
-        }
-
+        // ExcludeFromRecents is the best-effort mitigation for launchers that
+        // cache the overview card. Give the system a short moment to settle the
+        // task removal before killing the process, while the auth cache is
+        // already cleared synchronously above.
         var handler = new Handler(Looper.MainLooper!);
         handler.PostDelayed(
             () => Process.KillProcess(Process.MyPid()),
-            200);
+            500);
+    }
+
+    private static void ExcludeAppTasksFromRecents(Activity activity)
+    {
+        try
+        {
+            activity.Intent?.AddFlags(ActivityFlags.ExcludeFromRecents);
+        }
+        catch
+        {
+            // Best-effort; AppTask.SetExcludeFromRecents below is the main path.
+        }
+
+        try
+        {
+            if (activity.GetSystemService(Context.ActivityService) is ActivityManager manager &&
+                manager.AppTasks is { } tasks)
+            {
+                foreach (var task in tasks)
+                {
+                    try
+                    {
+                        task.SetExcludeFromRecents(true);
+                    }
+                    catch
+                    {
+                        // Keep going through all tasks; one OEM task wrapper may fail.
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Recents mitigation is best-effort and must never block stress exit.
+        }
     }
 }
 

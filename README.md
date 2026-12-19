@@ -175,6 +175,11 @@ HeaderEnvelope (512 B，全部看似随机)
   退出时尽可能高频地清空 15 分钟头密钥认证会话缓存；当前已打开的 Vault 实例继续使用内存中的
   HK，因此不影响当前正常使用，但之后的 Activity 重建/重启需要重新认证（若开启便捷自动解锁，
   仍由本地密钥自动解包，这是便捷模式自担的风险之一）。
+- **Danger Mode 退出与多任务记录**：息屏、强烈晃动或松开 Slot 使能区触发退出时，会先对所有应用
+  任务调用 `SetExcludeFromRecents(true)` 标记，再调用 `FinishAndRemoveTask()` + `FinishAffinity()`
+  移除任务，短暂延迟后再终止进程，以降低多任务视图残留记录的概率。这是 best-effort：部分 OEM
+  桌面/最近任务实现会缓存旧卡片直到刷新或重启，应用无法强制清除其他进程的 UI 缓存；`FLAG_SECURE`
+  仍会避免最近任务缩略图显示敏感内容。
 - **Danger 增强子选项**（默认关闭，仅在危险模式开启时显示；偏好持久化但只在危险模式生效）：
   - 本地加速度计检测强烈晃动（约超过重力偏差 18 m/s²，1.5 秒冷却；数据不存储/不上传），
     触发后等同息屏执行应激退出（清空认证缓存、清空界面并终止进程）；
@@ -652,6 +657,12 @@ HeaderEnvelope (512 B, random-looking)
   in-memory HK, so current use is unaffected, but subsequent Activity recreation/relaunch
   requires fresh authentication (if convenience auto-unlock is enabled, the local key still
   auto-opens the header, which is one of the risks the user accepted in that mode).
+- **Danger Mode exit and recent-tasks entry**: on screen-off, strong shake, or release of the
+  slot hold switch, the app marks all of its app tasks with `SetExcludeFromRecents(true)`,
+  calls `FinishAndRemoveTask()` + `FinishAffinity()`, and briefly delays process termination so
+  task removal can settle. This is best-effort: some OEM launchers/recents implementations cache
+  old cards until a refresh or reboot and the app cannot clear another process's UI cache;
+  `FLAG_SECURE` still keeps sensitive content out of recents thumbnails.
 - **Danger enhanced sub-option** (off by default, shown only while Danger Mode is enabled;
   preference persists but only takes effect in Danger Mode):
   - The local accelerometer detects strong shaking (about 18 m/s² deviation from gravity
