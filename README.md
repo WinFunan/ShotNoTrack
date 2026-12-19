@@ -405,6 +405,7 @@ Android 端使用 CameraX 的 `ImageCapture` 采集 JPEG、`Recorder`/`VideoCapt
 - [x] Android 相机采集：CameraX → 内存 → 立即加密 → 擦除
 - [x] base 数量 / 每 base slot 数 / slot 容量可自定义（v4 加密清单）
 - [x] v4 随机外观头封装：恢复密钥 + 可选 Android Keystore 生物识别/锁屏绑定，加密清单/WAL/BaseHeader
+- [x] 逻辑 Slot 与物理 Slot 分离：每 Base 加密排列映射；UI、分片索引、相机确认/溢出选择和 Core API 全部使用逻辑编号（当前为静态排列，动态重定位待日志结构布局）
 - [ ] KeySlot 重构（8 个彼此独立的密钥槽解出同一个 master key）与槽级隐写（无保留区）
 - [x] 视频采集与多 slot 分片（CameraX Recorder 无声 MP4；临时缓存文件，见已知限制 3）
 - [x] 图片/视频分片到多个 slot，加密索引（超过单 Slot 容量自动从所选 Slot 起连续分片；索引最后提交；Base 页面按索引重组读取/导出）
@@ -995,6 +996,7 @@ of recent-apps thumbnails.
 - [x] Android camera capture: CameraX → memory → immediate encryption → wipe
 - [x] Configurable base count / slots per base / slot capacity (v4 encrypted manifest)
 - [x] v4 random-looking header envelope: recovery key + optional Android Keystore biometric/lockscreen binding; encrypted manifest/WAL/BaseHeader
+- [x] Logical vs physical slot separation: encrypted per-base permutation mapping; UI, shard index, camera confirmation/overflow picker and Core APIs all use logical IDs (currently a static permutation; dynamic relocation awaits log-structured layout)
 - [ ] KeySlot redesign (8 independent key slots all unlock the same master key) and slot-level steganography (no reserved area)
 - [x] Video capture and multi-slot sharding (CameraX Recorder silent MP4; temporary cache file, see limitation 3)
 - [x] Shard photos/videos across multiple slots with an encrypted index (automatic consecutive shards when larger than one slot; index committed last; Base screen reassembles by index for read/export)

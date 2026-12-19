@@ -515,6 +515,7 @@ of recent-apps thumbnails.
 - [x] Android camera capture: CameraX → memory → immediate encryption → wipe
 - [x] Configurable base count / slots per base / slot capacity (v4 encrypted manifest)
 - [x] v4 random-looking header envelope: recovery key + optional Android Keystore biometric/lockscreen binding; encrypted manifest/WAL/BaseHeader
+- [x] Logical vs physical slot separation: encrypted per-base permutation mapping; UI, shard index, camera confirmation/overflow picker and Core APIs all use logical IDs (currently a static permutation; dynamic relocation awaits log-structured layout)
 - [ ] KeySlot redesign (8 independent key slots all unlock the same master key) and slot-level steganography (no reserved area)
 - [x] Video capture and multi-slot sharding (CameraX Recorder silent MP4; temporary cache file, see limitation 3)
 - [x] Shard photos/videos across multiple slots with an encrypted index (automatic consecutive shards when larger than one slot; index committed last; Base screen reassembles by index for read/export)

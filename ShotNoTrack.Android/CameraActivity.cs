@@ -676,30 +676,8 @@ public class CameraActivity : AppCompatActivity
         builder.Show();
     }
 
-    private void WriteCameraDiagnostic(string message)
-    {
-        try
-        {
-            var directory = CacheDir?.AbsolutePath;
-            if (string.IsNullOrEmpty(directory))
-            {
-                return;
-            }
-
-            File.AppendAllText(
-                System.IO.Path.Combine(directory, "camera_diag.txt"),
-                $"{DateTime.Now:HH:mm:ss.fff} {message}\n");
-        }
-        catch
-        {
-            // Diagnostics are best-effort only.
-        }
-    }
-
     private void StartRecording(int baseIndex, int startSlot, int maxSlots)
     {
-        WriteCameraDiagnostic(
-            $"StartRecording enter: capturing={_capturing}, finalizing={_finalizing}, recording={_recordingInProgress}, videoCapture={_videoCapture is not null}, recorder={_recorder is not null}, mode={_videoMode}");
         if (_capturing || _finalizing || _recordingInProgress)
         {
             return;
@@ -707,7 +685,6 @@ public class CameraActivity : AppCompatActivity
 
         if (_videoCapture is null || _recorder is null)
         {
-            WriteCameraDiagnostic("StartRecording skipped: video use cases not ready");
             global::Android.Util.Log.Error(
                 "ShotNoTrack",
                 $"StartRecording skipped: videoCapture={_videoCapture is not null}, recorder={_recorder is not null}, mode={_videoMode}");
@@ -767,13 +744,10 @@ public class CameraActivity : AppCompatActivity
             }
 
             UpdateModeUi();
-            WriteCameraDiagnostic(
-                $"Preparing recording: path={path}, hardLimit={hardLimit}, budget={maxVideoBytes}, overflowPicker={_overflowPickerEnabled}");
             var pending = _recorder.PrepareRecording(this, outputOptions);
             _recording = pending.Start(
                 ContextCompat.GetMainExecutor(this),
                 new RecordingEventConsumer(OnVideoRecordEvent));
-            WriteCameraDiagnostic($"Recording.Start returned: recording={_recording is not null}");
             if (_recording is null)
             {
                 throw new InvalidOperationException("Recorder did not start.");
@@ -781,7 +755,6 @@ public class CameraActivity : AppCompatActivity
         }
         catch (Exception ex)
         {
-            WriteCameraDiagnostic("StartRecording failed: " + ex);
             global::Android.Util.Log.Error(
                 "ShotNoTrack",
                 "StartRecording failed: " + ex);
@@ -831,7 +804,6 @@ public class CameraActivity : AppCompatActivity
         }
 
         var className = value.Class?.Name ?? string.Empty;
-        WriteCameraDiagnostic("VideoRecordEvent: " + className);
         global::Android.Util.Log.Info("ShotNoTrack", "VideoRecordEvent: " + className);
         if (className.EndsWith("VideoRecordEvent$Start", StringComparison.Ordinal))
         {
@@ -865,7 +837,6 @@ public class CameraActivity : AppCompatActivity
 
     private void HandleVideoFinalize(int error, string? message)
     {
-        WriteCameraDiagnostic($"Finalize error={error} message={message}");
         global::Android.Util.Log.Info(
             "ShotNoTrack",
             $"VideoRecordEvent Finalize error={error} message={message}");
