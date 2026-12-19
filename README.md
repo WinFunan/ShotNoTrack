@@ -358,7 +358,8 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG。
 - [ ] 完整 cover traffic（假 Slot 写入/日志结构布局）、备份与索引排除
 - [ ] 屏幕遮罩、后台切换清屏、禁截图（已加 `FLAG_SECURE`）
 - [ ] 安全内存：pinned buffer、`ZeroMemory`、避免 `string` 保存密码
-- [ ] 集成测试与模糊测试
+- [x] 核心集成测试与确定性模糊测试（CI：多 Base 生命周期、随机/截断/变异容器、畸形清单/恢复码/Slot 头）
+- [ ] Android 仪器测试（Keystore/BiometricPrompt、Activity/UI 与多点触控按住使能）
 
 #### 悬浮窗拍摄（前台服务）
 
@@ -861,7 +862,8 @@ of recent-apps thumbnails.
 - [ ] Full cover traffic (fake slot writes / log-structured layout), backup and index exclusion
 - [ ] Screen mask, clear screen on backgrounding, block screenshots (`FLAG_SECURE` already added)
 - [ ] Secure memory: pinned buffers, `ZeroMemory`, avoid storing passwords in `string`
-- [ ] Integration tests and fuzzing
+- [x] Core integration tests and deterministic fuzzing (CI: multi-base lifecycle, random/truncated/mutated containers, malformed manifest/recovery code/slot header)
+- [ ] Android instrumentation tests (Keystore/BiometricPrompt, Activity/UI, and multi-touch hold-to-enable)
 
 #### Floating-window capture (foreground service)
 

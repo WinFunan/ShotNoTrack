@@ -159,6 +159,11 @@ public sealed class Vault : IDisposable
         var stream = new FileStream(fullPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         try
         {
+            if (stream.Length < VaultLayout.HeaderEnvelopeSize)
+            {
+                throw new InvalidDataException("Vault header is missing or truncated.");
+            }
+
             var envelope = new byte[VaultLayout.HeaderEnvelopeSize];
             stream.Position = 0;
             stream.ReadExactly(envelope);

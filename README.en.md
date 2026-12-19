@@ -437,7 +437,8 @@ of recent-apps thumbnails.
 - [ ] Full cover traffic (fake slot writes / log-structured layout), backup and index exclusion
 - [ ] Screen mask, clear screen on backgrounding, block screenshots (`FLAG_SECURE` already added)
 - [ ] Secure memory: pinned buffers, `ZeroMemory`, avoid storing passwords in `string`
-- [ ] Integration tests and fuzzing
+- [x] Core integration tests and deterministic fuzzing (CI: multi-base lifecycle, random/truncated/mutated containers, malformed manifest/recovery code/slot header)
+- [ ] Android instrumentation tests (Keystore/BiometricPrompt, Activity/UI, and multi-touch hold-to-enable)
 
 ### Floating-window capture (foreground service)
 
