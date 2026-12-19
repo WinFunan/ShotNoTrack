@@ -300,6 +300,24 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG。
     Base 激活、恢复及封面流量后会把 mtime 随机设为过去 2–365 天内的某个时间；
     但这是 best-effort（部分文件系统可能拒绝通过句柄改时间），且无法隐藏 ctime/atime、
     文件系统日志、快照或块级变化，也不能保证 mtime 一定早于实际时间线。
+13. **托管内存中的密钥副本不能完全清零。** 字节缓冲副本会尽量使用
+    `CryptographicOperations.ZeroMemory` 清零；但恢复密钥需要以 C# `string` 显示一次，
+    托管字符串不可变、无法可靠清零，可能在 GC 前残留在内存或转储中。`Vault.TakeRecoveryCode()`
+    会一次性取出并清空 Vault 的引用，UI 在用户确认保存后清空恢复密钥输入/显示；这只能缩短
+    生命周期，不能承诺抗内存取证。
+14. **15 分钟缓存与 Android 10 认证窗口不是逐操作认证。** 同一进程内认证成功后 15 分钟内
+    会复用内存中的头密钥缓存；Android 10 使用 30 秒有效期 Keystore 密钥并在认证后立即使用，
+    不同于 Android 11+ 的按次 CryptoObject 绑定。这是可用性折中：已解锁进程或时间窗口内
+    被控制的设备不提供“每一次应用内操作都重新认证”的保证。
+15. **Keystore 包装槽更新不是 WAL 事务。** 启用/关闭 Keystore 时直接覆写 60 字节
+    Keystore wrap slot 并 `Flush(true)`；若写入途中异常断电导致撕裂，Keystore 解包会失败并
+    回退到恢复密钥（恢复密钥包装槽不受该操作影响）。若同时丢失恢复密钥，Vault 头将无法恢复。
+16. **当前是固定单 Vault 设计。** 使用单个 `vault.snt` 和固定 Keystore alias
+    `shotnotrack_vault_header_v4`；未来支持多 Vault 时必须按 Vault 派生独立 alias 和删除/检测
+    逻辑，否则共享密钥会被错误删除或无法判断归属。
+17. **Android Keystore 平台胶水仍缺少仪器测试。** StrongBox 回退、Android 10/11+ 分支、
+    认证取消/失败、密钥失效删除、Back 拦截恢复密钥对话框等目前依赖编译检查和人工设备验证；
+    后续应补充 Android instrumentation tests / 平台服务软件 double。
 
 ---
 
@@ -739,6 +757,32 @@ of recent-apps thumbnails.
     random time 2–365 days in the past. This is best-effort (some filesystems may reject
     handle-based timestamps) and cannot hide ctime/atime, filesystem journals, snapshots,
     or block-level changes.
+13. **Managed-memory key copies cannot be fully zeroed.** Byte buffer copies are wiped
+    with `CryptographicOperations.ZeroMemory` wherever possible; however the recovery key
+    must be shown once as a C# `string`, and managed strings are immutable and cannot be
+    reliably zeroed, so they may remain in memory or dumps until GC. `Vault.TakeRecoveryCode()`
+    returns the code once and clears the vault's reference, and the UI clears the displayed
+    recovery key after confirmation; this shortens exposure but is not memory-forensic safe.
+14. **The 15-minute cache and the Android 10 auth window are not per-operation auth.**
+    After authentication, the in-memory header-key cache is reused for 15 minutes in the
+    same process. Android 10 uses a 30-second auth-validity Keystore key used immediately
+    after authentication, unlike Android 11+ per-use CryptoObject binding. This is an
+    availability trade-off; a compromised unlocked process or device within the window
+    does not get per-operation re-authentication.
+15. **Keystore wrap-slot updates are not WAL transactions.** Enabling/disabling Keystore
+    directly overwrites the 60-byte Keystore wrap slot and calls `Flush(true)`. A torn
+    write after power loss can make Keystore unwrap fail and fall back to the recovery key
+    (the recovery wrap is untouched by this operation). If the recovery key is also lost,
+    the vault header cannot be recovered.
+16. **The current design is single-vault.** It uses one `vault.snt` and one fixed
+    Keystore alias `shotnotrack_vault_header_v4`. Supporting multiple vaults later requires
+    deriving independent aliases per vault and matching delete/detection logic; otherwise
+    a shared key can be deleted incorrectly or cannot be attributed to a vault.
+17. **Android Keystore platform glue lacks instrumentation tests.** StrongBox fallback,
+    Android 10/11+ branches, authentication cancel/failure, invalidated-key deletion, and
+    blocking Back on the recovery-key dialog currently rely on compile checks and manual
+    device verification; Android instrumentation tests or software doubles for the
+    platform service should be added.
 
 ---
 

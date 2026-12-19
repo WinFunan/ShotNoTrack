@@ -507,22 +507,27 @@ public partial class MainViewModel : ViewModelBase
                 return;
             }
 
-            Status = L.KeystoreAuthPromptStatus;
-            var headerKey = await protector.UnwrapHeaderKeyAsync(blob);
-            if (headerKey is null)
-            {
-                DisableKeystorePreferenceIfKeyMissing();
-                Status = L.KeystoreAuthCancelledFallback;
-                return;
-            }
-
+            byte[]? headerKey = null;
             try
             {
+                Status = L.KeystoreAuthPromptStatus;
+                headerKey = await protector.UnwrapHeaderKeyAsync(blob);
+                if (headerKey is null)
+                {
+                    DisableKeystorePreferenceIfKeyMissing();
+                    Status = L.KeystoreAuthCancelledFallback;
+                    return;
+                }
+
                 OpenVaultWithHeaderKey(headerKey, storeSession: true);
             }
             finally
             {
-                CryptographicOperations.ZeroMemory(headerKey);
+                CryptographicOperations.ZeroMemory(blob);
+                if (headerKey is not null)
+                {
+                    CryptographicOperations.ZeroMemory(headerKey);
+                }
             }
         }
         catch (Exception ex)
@@ -693,7 +698,7 @@ public partial class MainViewModel : ViewModelBase
                 ApplyVaultConfig(vault.Config);
                 IsOobeVisible = false;
                 IsVaultLocked = false;
-                RecoveryKeyText = vault.RecoveryCode;
+                RecoveryKeyText = vault.TakeRecoveryCode();
                 IsRecoveryKeyConfirmed = false;
                 IsRecoveryKeyDialogVisible = true;
                 RefreshKeystoreProperties();

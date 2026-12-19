@@ -20,8 +20,9 @@ public sealed class VaultTests : IDisposable
         VaultConfig? config = null)
     {
         var vault = Vault.Create(_path, password, activatedBaseIndex, config);
-        _recoveryCode = vault.RecoveryCode;
+        _recoveryCode = vault.TakeRecoveryCode();
         Assert.False(string.IsNullOrWhiteSpace(_recoveryCode));
+        Assert.Equal(string.Empty, vault.TakeRecoveryCode());
         return vault;
     }
 

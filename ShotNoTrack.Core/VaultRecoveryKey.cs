@@ -32,16 +32,17 @@ public static class VaultRecoveryKey
             throw new ArgumentException("Recovery key must be 32 bytes.", nameof(key));
         }
 
-        var hex = Convert.ToHexString(key);
-        var builder = new StringBuilder(hex.Length + hex.Length / 4);
-        for (var i = 0; i < hex.Length; i += 4)
+        const string HexAlphabet = "0123456789ABCDEF";
+        var builder = new StringBuilder(KeySize * 2 + (KeySize * 2 / 4) - 1);
+        for (var i = 0; i < key.Length; i++)
         {
-            if (i > 0)
+            if (i > 0 && i % 2 == 0)
             {
                 builder.Append('-');
             }
 
-            builder.Append(hex, i, 4);
+            builder.Append(HexAlphabet[key[i] >> 4]);
+            builder.Append(HexAlphabet[key[i] & 0x0F]);
         }
 
         return builder.ToString();
@@ -64,7 +65,7 @@ public static class VaultRecoveryKey
                 continue;
             }
 
-            if (length >= cleaned.Length || !Uri.IsHexDigit(c))
+            if (length >= cleaned.Length || !TryParseHexNibble(c, out _))
             {
                 return false;
             }
@@ -77,7 +78,43 @@ public static class VaultRecoveryKey
             return false;
         }
 
-        key = Convert.FromHexString(new string(cleaned));
+        var parsed = new byte[KeySize];
+        for (var i = 0; i < parsed.Length; i++)
+        {
+            if (!TryParseHexNibble(cleaned[i * 2], out var high) ||
+                !TryParseHexNibble(cleaned[i * 2 + 1], out var low))
+            {
+                return false;
+            }
+
+            parsed[i] = (byte)((high << 4) | low);
+        }
+
+        key = parsed;
         return true;
+    }
+
+    private static bool TryParseHexNibble(char c, out int value)
+    {
+        if (c is >= '0' and <= '9')
+        {
+            value = c - '0';
+            return true;
+        }
+
+        if (c is >= 'A' and <= 'F')
+        {
+            value = c - 'A' + 10;
+            return true;
+        }
+
+        if (c is >= 'a' and <= 'f')
+        {
+            value = c - 'a' + 10;
+            return true;
+        }
+
+        value = 0;
+        return false;
     }
 }

@@ -356,6 +356,32 @@ of recent-apps thumbnails.
     random time 2–365 days in the past. This is best-effort (some filesystems may reject
     handle-based timestamps) and cannot hide ctime/atime, filesystem journals, snapshots,
     or block-level changes.
+13. **Managed-memory key copies cannot be fully zeroed.** Byte buffer copies are wiped
+    with `CryptographicOperations.ZeroMemory` wherever possible; however the recovery key
+    must be shown once as a C# `string`, and managed strings are immutable and cannot be
+    reliably zeroed, so they may remain in memory or dumps until GC. `Vault.TakeRecoveryCode()`
+    returns the code once and clears the vault's reference, and the UI clears the displayed
+    recovery key after confirmation; this shortens exposure but is not memory-forensic safe.
+14. **The 15-minute cache and the Android 10 auth window are not per-operation auth.**
+    After authentication, the in-memory header-key cache is reused for 15 minutes in the
+    same process. Android 10 uses a 30-second auth-validity Keystore key used immediately
+    after authentication, unlike Android 11+ per-use CryptoObject binding. This is an
+    availability trade-off; a compromised unlocked process or device within the window
+    does not get per-operation re-authentication.
+15. **Keystore wrap-slot updates are not WAL transactions.** Enabling/disabling Keystore
+    directly overwrites the 60-byte Keystore wrap slot and calls `Flush(true)`. A torn
+    write after power loss can make Keystore unwrap fail and fall back to the recovery key
+    (the recovery wrap is untouched by this operation). If the recovery key is also lost,
+    the vault header cannot be recovered.
+16. **The current design is single-vault.** It uses one `vault.snt` and one fixed
+    Keystore alias `shotnotrack_vault_header_v4`. Supporting multiple vaults later requires
+    deriving independent aliases per vault and matching delete/detection logic; otherwise
+    a shared key can be deleted incorrectly or cannot be attributed to a vault.
+17. **Android Keystore platform glue lacks instrumentation tests.** StrongBox fallback,
+    Android 10/11+ branches, authentication cancel/failure, invalidated-key deletion, and
+    blocking Back on the recovery-key dialog currently rely on compile checks and manual
+    device verification; Android instrumentation tests or software doubles for the
+    platform service should be added.
 
 ---
 
