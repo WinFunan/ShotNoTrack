@@ -23,9 +23,9 @@ public static class VaultLayout
     public const int MinSlotsPerBase = 1;
     public const int MaxSlotsPerBase = 128;
     public const int MinSlotBodySize = 16 * 1024;
-    public const int MaxSlotBodySize = 8 * 1024 * 1024;
-    // Big enough for the UI's randomized defaults (up to 20 bases x 16 slots x 4 MiB).
-    public const long MaxTotalSize = 2L * 1024 * 1024 * 1024;
+    public const int MaxSlotBodySize = 10 * 1024 * 1024;
+    // Big enough for the UI's randomized defaults (up to 20 bases x 16 slots x 10 MiB).
+    public const long MaxTotalSize = 4L * 1024 * 1024 * 1024;
 
     // v4 encrypted manifest payload (64 bytes) stored inside the fixed outer
     // header envelope. No plaintext magic, version, layout fields, or flags are

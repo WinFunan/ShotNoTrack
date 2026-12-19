@@ -15,8 +15,8 @@ public partial class MainViewModel : ViewModelBase
 {
     private const int MinStartupBaseCount = 8;
     private const int MaxStartupBaseCount = 20;
-    private const int MinStartupSlotSizeKib = 512;
-    private const int MaxStartupSlotSizeKib = 4096;
+    private const int MinStartupSlotSizeKib = 2 * 1024;
+    private const int MaxStartupSlotSizeKib = 10 * 1024;
     private const int MaxPasswordChars = 1024;
     private const int MaxRecoveryCodeChars = 512;
 

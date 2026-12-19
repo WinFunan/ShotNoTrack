@@ -27,7 +27,7 @@ installable Android Debug APKs with GitHub Actions.
 | Crash-safe transactions (WAL) | ✅ Fixed write-ahead journal; slot writes / base activation survive power loss; vault creation uses temp file + atomic rename |
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |
-| Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v4 encrypted header envelope + encrypted WAL/BaseHeader + mtime obfuscation (bit 0 enabled by default) |
+| Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 2 MiB–10 MiB per slot) | ✅ v4 encrypted header envelope + encrypted WAL/BaseHeader + mtime obfuscation (bit 0 enabled by default) |
 | Hardware-bound vault header | ✅ Optional Android Keystore biometric/lockscreen strict binding (off by default; must be enabled in Settings); 15-minute in-process auth grace; falls back to recovery key |
 | External recovery key | ✅ 256-bit recovery key shown once at creation; restores only the header key; never stored in plaintext |
 | Convenient auto-unlock (own risk) | ✅ Off by default; user must enable it in Settings and confirm a risk checkbox; uses an app-private local key to auto-open the header when Keystore is disabled and the user does not want to enter the recovery key; explicitly warns of the security trade-off and user responsibility |
@@ -210,9 +210,9 @@ HeaderEnvelope (512 B, random-looking)
 - The manifest, WAL metadata, and every BaseHeader are encrypted with HK (or HKDF-derived
   subkeys); without HK, the base count, slot counts, slot capacity, base public keys, and
   transaction targets are unreadable.
-- Total container size is capped at 2 GiB. The UI lets you configure base count, slots per
+- Total container size is capped at 4 GiB. The UI lets you configure base count, slots per
   base, and slot capacity; an unlocked existing vault uses its own encrypted manifest.
-  For a new vault the UI randomizes defaults (8–20 bases and 512 KiB–4 MiB per slot) and
+  For a new vault the UI randomizes defaults (8–20 bases and 2 MiB–10 MiB per slot) and
   shows a confirmation dialog with estimated disk usage before creating it.
 - **v4 is incompatible with all old development vaults (v1/v2/v3); delete and recreate
   them.** File size, write timing, and before/after block changes remain side channels that

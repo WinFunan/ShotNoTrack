@@ -30,7 +30,7 @@
 | 崩溃安全事务（WAL） | ✅ 固定预写日志区；Slot 写入 / Base 激活断电可恢复；Vault 创建使用临时文件 + 原子重命名 |
 | Android APK | ✅ GitHub Actions 构建 |
 | 单容器文件（随机预填充） | ✅ |
-| base 数量 / 每 base slot 数 / slot 容量可自定义（界面默认随机：8–20 个 base、每 base 16 个 slot、slot 512 KiB–4 MiB） | ✅ v4 加密头封装 + 加密 WAL/BaseHeader + mtime 混淆（bit 0 默认开启） |
+| base 数量 / 每 base slot 数 / slot 容量可自定义（界面默认随机：8–20 个 base、每 base 16 个 slot、slot 2 MiB–10 MiB） | ✅ v4 加密头封装 + 加密 WAL/BaseHeader + mtime 混淆（bit 0 默认开启） |
 | 硬件绑定 Vault 头 | ✅ 可选 Android Keystore 生物识别/锁屏严格绑定（默认关闭，需进设置主动开启）；15 分钟进程内免认证；失败回退恢复密钥 |
 | 外部恢复密钥 | ✅ 创建时显示一次 256 位恢复密钥，仅用于恢复头密钥；不保存明文 |
 | 便捷自动解锁（自担风险） | ✅ 默认关闭、需进设置并勾选风险确认主动开启；不启用 Keystore 且不想输入恢复密钥时用应用私有本地密钥自动解包头密钥；明确提示安全妥协与后果自担 |
@@ -184,9 +184,9 @@ HeaderEnvelope (512 B，全部看似随机)
     “锁定并返回”会先释放已解密 Slot 内存，不会误触发退出。
 - 清单、WAL 元数据和每个 BaseHeader 都用 HK（或其 HKDF 派生子密钥）加密；没有 HK 时无法读取
   base 数量、slot 数、slot 容量、Base 公钥或事务目标。
-- 总容器大小上限为 2 GiB。界面里可设置 base 数量、每 base 的 slot 数以及 slot 容量；
+- 总容器大小上限为 4 GiB。界面里可设置 base 数量、每 base 的 slot 数以及 slot 容量；
   已有 vault 解锁头部后以自身加密清单为准。新建 vault 时界面会随机化默认值（8–20 个 base、
-  每个 slot 容量 512 KiB–4 MiB），并在创建前弹窗提示预计占用空间。
+  每个 slot 容量 2 MiB–10 MiB），并在创建前弹窗提示预计占用空间。
 - **v4 不兼容任何旧开发版 vault（v1/v2/v3 均无法打开），旧文件需删除后重建。** 文件大小、
   写入时机和块级前后变化仍属于无法仅靠加密隐藏的侧信道。
 
@@ -476,7 +476,7 @@ installable Android Debug APKs with GitHub Actions.
 | Crash-safe transactions (WAL) | ✅ Fixed write-ahead journal; slot writes / base activation survive power loss; vault creation uses temp file + atomic rename |
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |
-| Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v4 encrypted header envelope + encrypted WAL/BaseHeader + mtime obfuscation (bit 0 enabled by default) |
+| Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 2 MiB–10 MiB per slot) | ✅ v4 encrypted header envelope + encrypted WAL/BaseHeader + mtime obfuscation (bit 0 enabled by default) |
 | Hardware-bound vault header | ✅ Optional Android Keystore biometric/lockscreen strict binding (off by default; must be enabled in Settings); 15-minute in-process auth grace; falls back to recovery key |
 | External recovery key | ✅ 256-bit recovery key shown once at creation; restores only the header key; never stored in plaintext |
 | Convenient auto-unlock (own risk) | ✅ Off by default; user must enable it in Settings and confirm a risk checkbox; uses an app-private local key to auto-open the header when Keystore is disabled and the user does not want to enter the recovery key; explicitly warns of the security trade-off and user responsibility |
@@ -659,9 +659,9 @@ HeaderEnvelope (512 B, random-looking)
 - The manifest, WAL metadata, and every BaseHeader are encrypted with HK (or HKDF-derived
   subkeys); without HK, the base count, slot counts, slot capacity, base public keys, and
   transaction targets are unreadable.
-- Total container size is capped at 2 GiB. The UI lets you configure base count, slots per
+- Total container size is capped at 4 GiB. The UI lets you configure base count, slots per
   base, and slot capacity; an unlocked existing vault uses its own encrypted manifest.
-  For a new vault the UI randomizes defaults (8–20 bases and 512 KiB–4 MiB per slot) and
+  For a new vault the UI randomizes defaults (8–20 bases and 2 MiB–10 MiB per slot) and
   shows a confirmation dialog with estimated disk usage before creating it.
 - **v4 is incompatible with all old development vaults (v1/v2/v3); delete and recreate
   them.** File size, write timing, and before/after block changes remain side channels that

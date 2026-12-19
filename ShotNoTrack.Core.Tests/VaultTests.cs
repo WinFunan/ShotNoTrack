@@ -251,6 +251,7 @@ public sealed class VaultTests : IDisposable
     [InlineData(0, 16, 512 * 1024)]
     [InlineData(8, 0, 512 * 1024)]
     [InlineData(8, 16, 8 * 1024)]
+    [InlineData(1, 1, 10 * 1024 * 1024 + 1)]
     [InlineData(32, 128, 8 * 1024 * 1024)]
     public void InvalidLayout_IsRejected(int baseCount, int slotsPerBase, int slotBodySize)
     {
@@ -265,7 +266,7 @@ public sealed class VaultTests : IDisposable
         var config = new VaultConfig(
             BaseCount: 20,
             SlotsPerBase: VaultLayout.DefaultSlotsPerBase,
-            SlotBodySize: 4 * 1024 * 1024);
+            SlotBodySize: 10 * 1024 * 1024);
         config.Validate();
         Assert.True(config.TotalSize <= VaultLayout.MaxTotalSize);
     }

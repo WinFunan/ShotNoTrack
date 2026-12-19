@@ -79,8 +79,9 @@ public class CameraActivity : AppCompatActivity
         var intent = Intent;
         var baseCount = Math.Clamp(intent?.GetIntExtra(ExtraBaseCount, 1) ?? 1, 1, 32);
         var slotsPerBase = Math.Clamp(intent?.GetIntExtra(ExtraSlotsPerBase, 1) ?? 1, 1, 128);
+        const int fallbackSlotBodySize = 2 * 1024 * 1024;
         var slotBodySize = Math.Clamp(
-            intent?.GetIntExtra(ExtraSlotBodySize, 512 * 1024) ?? 512 * 1024,
+            intent?.GetIntExtra(ExtraSlotBodySize, fallbackSlotBodySize) ?? fallbackSlotBodySize,
             VaultLayout.MinSlotBodySize,
             VaultLayout.MaxSlotBodySize);
         var initialBase = Math.Clamp(intent?.GetIntExtra(ExtraBaseIndex, 0) ?? 0, 0, baseCount - 1);
