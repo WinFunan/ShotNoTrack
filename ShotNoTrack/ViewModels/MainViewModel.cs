@@ -126,6 +126,10 @@ public partial class MainViewModel : ViewModelBase
     partial void OnIsDangerModeEnabledChanged(bool value)
     {
         DangerModeState.IsEnabled = value;
+        if (value)
+        {
+            VaultHeaderSession.Clear();
+        }
     }
 
     [ObservableProperty]
@@ -150,6 +154,15 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     private bool _isKeystoreHeaderEnabled;
+
+    [ObservableProperty]
+    private bool _isLocalAutoUnlockEnabled;
+
+    [ObservableProperty]
+    private bool _isLocalAutoUnlockConfirmVisible;
+
+    [ObservableProperty]
+    private bool _isLocalAutoUnlockWarningAccepted;
 
     [ObservableProperty]
     private bool _isAboutVisible;
@@ -188,6 +201,12 @@ public partial class MainViewModel : ViewModelBase
     public string KeystoreStatusText =>
         IsKeystoreHeaderEnabled ? L.KeystoreStatusEnabled : L.KeystoreStatusDisabled;
 
+    public string LocalAutoUnlockToggleButtonText =>
+        IsLocalAutoUnlockEnabled ? L.LocalAutoUnlockDisableButton : L.LocalAutoUnlockEnableButton;
+
+    public string LocalAutoUnlockStatusText =>
+        IsLocalAutoUnlockEnabled ? L.LocalAutoUnlockStatusEnabled : L.LocalAutoUnlockStatusDisabled;
+
     public MainViewModel()
     {
         // Danger Mode is intentionally ephemeral: every fresh app start begins with it off.
@@ -215,6 +234,7 @@ public partial class MainViewModel : ViewModelBase
         IsOobeVisible = !string.IsNullOrEmpty(VaultPath) && !vaultExists;
         IsVaultLocked = vaultExists;
         IsKeystoreHeaderEnabled = AppPreferences.KeystoreHeaderEnabled;
+        IsLocalAutoUnlockEnabled = AppPreferences.LocalAutoUnlockEnabled;
 
         // New-vault defaults fluctuate so the layout does not look like a fixed fingerprint.
         var defaultBaseCount = RandomNumberGenerator.GetInt32(MinStartupBaseCount, MaxStartupBaseCount + 1);
@@ -258,18 +278,72 @@ public partial class MainViewModel : ViewModelBase
         }
 
         RefreshKeystoreProperties();
-        if (AppPreferences.KeystoreHeaderEnabled &&
-            PlatformServices.HeaderKeyProtector is { IsAvailable: true, HasKeystoreKey: true })
+        RefreshLocalAutoUnlockProperties();
+        if (AppPreferences.KeystoreHeaderEnabled)
         {
-            // No structured marker is present at the start of a v4 vault;
-            // detection of the matching Keystore entry triggers authentication
-            // before the app UI is entered.
-            await TryKeystoreUnlockAsync();
+            if (PlatformServices.HeaderKeyProtector is { IsAvailable: true, HasKeystoreKey: true })
+            {
+                // No structured marker is present at the start of a v4 vault;
+                // detection of the matching Keystore entry triggers authentication
+                // before the app UI is entered.
+                await TryKeystoreUnlockAsync();
+                return;
+            }
+
+            DisableKeystorePreferenceIfKeyMissing();
+        }
+
+        if (AppPreferences.LocalAutoUnlockEnabled)
+        {
+            TryOpenWithLocalAutoUnlock();
             return;
         }
 
-        DisableKeystorePreferenceIfKeyMissing();
         Status = L.RecoveryUnlockPrompt;
+    }
+
+    private bool TryOpenWithLocalAutoUnlock()
+    {
+        if (!AppPreferences.LocalAutoUnlockEnabled ||
+            AppPreferences.KeystoreHeaderEnabled ||
+            string.IsNullOrEmpty(VaultPath))
+        {
+            return false;
+        }
+
+        var localKey = LocalAutoUnlockStore.TryReadKey();
+        if (localKey is null)
+        {
+            AppPreferences.LocalAutoUnlockEnabled = false;
+            IsLocalAutoUnlockEnabled = false;
+            RefreshLocalAutoUnlockProperties();
+            Status = L.RecoveryUnlockPrompt;
+            return false;
+        }
+
+        try
+        {
+            if (!Vault.TryUnwrapAutoUnlockHeaderKey(VaultPath, localKey, out var headerKey))
+            {
+                Status = L.LocalAutoUnlockFailedFallback;
+                return false;
+            }
+
+            try
+            {
+                // Convenience auto-unlock does not populate the 15-minute auth
+                // cache; the local key is the auto-unlock credential.
+                return OpenVaultWithHeaderKey(headerKey, storeSession: false);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(headerKey);
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(localKey);
+        }
     }
 
     private void DisableKeystorePreferenceIfKeyMissing()
@@ -295,7 +369,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         _headerKey = vault.GetHeaderKeyCopy();
-        if (storeSession)
+        if (storeSession && !IsDangerModeEnabled)
         {
             VaultHeaderSession.Store(VaultPath, _headerKey);
         }
@@ -360,6 +434,24 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanRetryKeystoreUnlock));
         OnPropertyChanged(nameof(KeystoreToggleButtonText));
         OnPropertyChanged(nameof(KeystoreStatusText));
+    }
+
+    private void RefreshLocalAutoUnlockProperties()
+    {
+        OnPropertyChanged(nameof(LocalAutoUnlockToggleButtonText));
+        OnPropertyChanged(nameof(LocalAutoUnlockStatusText));
+    }
+
+    /// <summary>
+    /// Danger Mode revokes the 15-minute header-key grace session as often as
+    /// possible without disturbing the currently open Vault instance.
+    /// </summary>
+    private void RevokeDangerGraceSession()
+    {
+        if (IsDangerModeEnabled)
+        {
+            VaultHeaderSession.Clear();
+        }
     }
 
     private async Task TryStartupCaptureAsync()
@@ -475,6 +567,7 @@ public partial class MainViewModel : ViewModelBase
         {
             IsBusy = false;
             RefreshKeystoreProperties();
+            RevokeDangerGraceSession();
         }
     }
 
@@ -538,6 +631,7 @@ public partial class MainViewModel : ViewModelBase
         {
             IsBusy = false;
             RefreshKeystoreProperties();
+            RevokeDangerGraceSession();
         }
     }
 
@@ -591,6 +685,18 @@ public partial class MainViewModel : ViewModelBase
                 _vault.SetKeystoreWrap(wrapped);
                 AppPreferences.KeystoreHeaderEnabled = true;
                 IsKeystoreHeaderEnabled = true;
+                if (IsLocalAutoUnlockEnabled)
+                {
+                    try
+                    {
+                        DisableLocalAutoUnlockCore(clearSession: false);
+                    }
+                    catch
+                    {
+                        // Best-effort cleanup: Keystore protection is already active.
+                    }
+                }
+
                 Status = L.KeystoreEnabled;
             }
             else
@@ -611,6 +717,129 @@ public partial class MainViewModel : ViewModelBase
         {
             IsBusy = false;
             RefreshKeystoreProperties();
+            RefreshLocalAutoUnlockProperties();
+            RevokeDangerGraceSession();
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleLocalAutoUnlock()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        if (IsLocalAutoUnlockEnabled)
+        {
+            try
+            {
+                DisableLocalAutoUnlockCore(clearSession: true);
+                Status = L.LocalAutoUnlockDisabledStatus;
+            }
+            catch (Exception ex)
+            {
+                Status = L.LocalAutoUnlockToggleFailed(ex.Message);
+            }
+
+            RevokeDangerGraceSession();
+            return;
+        }
+
+        if (_vault is null)
+        {
+            Status = L.UnlockVaultFirst;
+            return;
+        }
+
+        if (IsKeystoreHeaderEnabled || AppPreferences.KeystoreHeaderEnabled)
+        {
+            Status = L.LocalAutoUnlockEnableNeedsKeystoreOff;
+            return;
+        }
+
+        IsLocalAutoUnlockWarningAccepted = false;
+        IsLocalAutoUnlockConfirmVisible = true;
+    }
+
+    [RelayCommand]
+    private void CancelLocalAutoUnlockEnable()
+    {
+        IsLocalAutoUnlockConfirmVisible = false;
+        IsLocalAutoUnlockWarningAccepted = false;
+    }
+
+    [RelayCommand]
+    private void ConfirmLocalAutoUnlockEnable()
+    {
+        if (!IsLocalAutoUnlockWarningAccepted || _vault is null)
+        {
+            return;
+        }
+
+        IsLocalAutoUnlockConfirmVisible = false;
+        if (IsKeystoreHeaderEnabled || AppPreferences.KeystoreHeaderEnabled)
+        {
+            IsLocalAutoUnlockWarningAccepted = false;
+            Status = L.LocalAutoUnlockEnableNeedsKeystoreOff;
+            return;
+        }
+
+        byte[]? localKey = null;
+        try
+        {
+            PlatformServices.HeaderKeyProtector?.DeleteKeystoreKey();
+            localKey = LocalAutoUnlockStore.CreateAndSaveKey();
+            _vault.SetAutoUnlockWrap(localKey);
+            AppPreferences.LocalAutoUnlockEnabled = true;
+            IsLocalAutoUnlockEnabled = true;
+            VaultHeaderSession.Clear();
+            Status = L.LocalAutoUnlockEnabledStatus;
+        }
+        catch (Exception ex)
+        {
+            LocalAutoUnlockStore.DeleteKey();
+            try
+            {
+                _vault.ClearAutoUnlockWrap();
+            }
+            catch
+            {
+                // Best-effort cleanup after a failed enable.
+            }
+
+            Status = L.LocalAutoUnlockToggleFailed(ex.Message);
+        }
+        finally
+        {
+            if (localKey is not null)
+            {
+                CryptographicOperations.ZeroMemory(localKey);
+            }
+
+            IsLocalAutoUnlockWarningAccepted = false;
+            RefreshLocalAutoUnlockProperties();
+            RevokeDangerGraceSession();
+        }
+    }
+
+    private void DisableLocalAutoUnlockCore(bool clearSession)
+    {
+        try
+        {
+            LocalAutoUnlockStore.DeleteKey();
+            _vault?.ClearAutoUnlockWrap();
+        }
+        finally
+        {
+            AppPreferences.LocalAutoUnlockEnabled = false;
+            IsLocalAutoUnlockEnabled = false;
+            if (clearSession)
+            {
+                VaultHeaderSession.Clear();
+            }
+
+            RefreshLocalAutoUnlockProperties();
         }
     }
 
@@ -625,6 +854,7 @@ public partial class MainViewModel : ViewModelBase
         IsRecoveryKeyDialogVisible = false;
         RecoveryKeyText = string.Empty;
         IsRecoveryKeyConfirmed = false;
+        RevokeDangerGraceSession();
         ScheduleStartupCameraIfNeeded();
     }
 
@@ -694,7 +924,15 @@ public partial class MainViewModel : ViewModelBase
                 }
 
                 _headerKey = vault.GetHeaderKeyCopy();
-                VaultHeaderSession.Store(VaultPath, _headerKey);
+                if (IsDangerModeEnabled)
+                {
+                    VaultHeaderSession.Clear();
+                }
+                else
+                {
+                    VaultHeaderSession.Store(VaultPath, _headerKey);
+                }
+
                 ApplyVaultConfig(vault.Config);
                 IsOobeVisible = false;
                 IsVaultLocked = false;
@@ -719,6 +957,7 @@ public partial class MainViewModel : ViewModelBase
         finally
         {
             IsBusy = false;
+            RevokeDangerGraceSession();
         }
     }
 
@@ -764,6 +1003,7 @@ public partial class MainViewModel : ViewModelBase
         finally
         {
             IsBusy = false;
+            RevokeDangerGraceSession();
         }
     }
 
@@ -840,6 +1080,7 @@ public partial class MainViewModel : ViewModelBase
         finally
         {
             IsBusy = false;
+            RevokeDangerGraceSession();
         }
     }
 
@@ -933,6 +1174,7 @@ public partial class MainViewModel : ViewModelBase
             }
 
             IsBusy = false;
+            RevokeDangerGraceSession();
         }
     }
 
@@ -950,6 +1192,7 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void ShowAbout()
     {
+        RevokeDangerGraceSession();
         IsSecureKeyboardVisible = false;
         IsAboutVisible = true;
     }
@@ -960,8 +1203,10 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void ShowSettings()
     {
+        RevokeDangerGraceSession();
         IsSecureKeyboardVisible = false;
         RefreshKeystoreProperties();
+        RefreshLocalAutoUnlockProperties();
         IsSettingsVisible = true;
     }
 
@@ -1203,6 +1448,7 @@ public partial class MainViewModel : ViewModelBase
     /// </summary>
     private void ClearSensitiveUi()
     {
+        RevokeDangerGraceSession();
         ResetUiFields();
     }
 
@@ -1212,6 +1458,7 @@ public partial class MainViewModel : ViewModelBase
     /// </summary>
     private void ResetUiFields()
     {
+        RevokeDangerGraceSession();
         IsSecureKeyboardVisible = false;
         Password = string.Empty;
         SlotIndexText = string.Empty;
@@ -1225,6 +1472,8 @@ public partial class MainViewModel : ViewModelBase
         IsSettingsVisible = false;
         IsCreateConfirmVisible = false;
         IsExternalLinkConfirmVisible = false;
+        IsLocalAutoUnlockConfirmVisible = false;
+        IsLocalAutoUnlockWarningAccepted = false;
         _pendingCreateConfig = null;
         _pendingExternalUrl = null;
     }
@@ -1252,6 +1501,7 @@ public partial class MainViewModel : ViewModelBase
             {
                 var vault = Vault.OpenWithHeaderKey(VaultPath, _headerKey);
                 ApplyUnlockedVault(vault, storeSession: false, allowStartupCapture: false);
+                RevokeDangerGraceSession();
                 return;
             }
             catch (Exception ex)
@@ -1272,6 +1522,7 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
+        RevokeDangerGraceSession();
         try
         {
             await _gate.WaitAsync();
@@ -1312,6 +1563,10 @@ public partial class MainViewModel : ViewModelBase
         {
             // Screen-off maintenance is best-effort and must never crash the app.
         }
+        finally
+        {
+            RevokeDangerGraceSession();
+        }
     }
 
     private void OnLocalizationChanged(object? sender, PropertyChangedEventArgs e)
@@ -1321,6 +1576,8 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(PasswordStrengthText));
         OnPropertyChanged(nameof(KeystoreToggleButtonText));
         OnPropertyChanged(nameof(KeystoreStatusText));
+        OnPropertyChanged(nameof(LocalAutoUnlockToggleButtonText));
+        OnPropertyChanged(nameof(LocalAutoUnlockStatusText));
         RebuildSecureKeyboard();
     }
 
@@ -1332,6 +1589,11 @@ public partial class MainViewModel : ViewModelBase
         }
 
         _disposed = true;
+        if (IsDangerModeEnabled)
+        {
+            VaultHeaderSession.Clear();
+        }
+
         DangerModeState.IsEnabled = false;
         Localization.Current.PropertyChanged -= OnLocalizationChanged;
         BaseOperationsEvents.Closed -= OnBaseOperationsClosed;

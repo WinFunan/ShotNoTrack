@@ -18,8 +18,10 @@ public sealed class Vault : IDisposable
 {
     private static readonly byte[] SlotMagic = "SNTSLOT1"u8.ToArray();
     private static readonly byte[] RecoveryKdfInfo = "ShotNoTrack/recovery-key/v4"u8.ToArray();
+    private static readonly byte[] AutoUnlockKdfInfo = "ShotNoTrack/auto-unlock-key/v4"u8.ToArray();
     private static readonly byte[] HeaderAad = "ShotNoTrack/header/v4"u8.ToArray();
     private static readonly byte[] RecoveryAad = "ShotNoTrack/recovery-wrap/v4"u8.ToArray();
+    private static readonly byte[] AutoUnlockAad = "ShotNoTrack/auto-unlock-wrap/v4"u8.ToArray();
     private static readonly byte[] JournalKeyInfo = "ShotNoTrack/journal/v4"u8.ToArray();
     private static readonly byte[] JournalAad = "ShotNoTrack/journal-meta/v4"u8.ToArray();
     private static readonly byte[] BaseHeaderKeyInfo = "ShotNoTrack/base-header/v4"u8.ToArray();
@@ -278,6 +280,114 @@ public sealed class Vault : IDisposable
     }
 
     /// <summary>
+    /// Opt-in convenience wrapping of the header key with a random app-private
+    /// local key. This deliberately trades recovery-key/Keystore protection for
+    /// convenience: anyone who can read the app's private key file and the
+    /// vault can unwrap the header. The recovery-key wrap remains valid.
+    /// </summary>
+    public void SetAutoUnlockWrap(ReadOnlySpan<byte> localKey)
+    {
+        ThrowIfDisposed();
+        if (localKey.Length != VaultLayout.HeaderKeySize)
+        {
+            throw new ArgumentException("Local auto-unlock key must be 32 bytes.", nameof(localKey));
+        }
+
+        var salt = RandomNumberGenerator.GetBytes(VaultLayout.RecoverySaltSize);
+        var kek = DeriveKek(localKey, salt, AutoUnlockKdfInfo);
+        var record = new byte[VaultLayout.EnvelopeAutoUnlockWrapSize];
+        try
+        {
+            salt.CopyTo(record.AsSpan(0, VaultLayout.RecoverySaltSize));
+            var nonce = record.AsSpan(
+                VaultLayout.RecoverySaltSize,
+                VaultLayout.AesNonceSize);
+            RandomNumberGenerator.Fill(nonce);
+            VaultCrypto.Encrypt(
+                kek,
+                nonce,
+                _headerKey,
+                record.AsSpan(VaultLayout.RecoverySaltSize + VaultLayout.AesNonceSize, VaultLayout.HeaderKeySize),
+                record.AsSpan(
+                    VaultLayout.RecoverySaltSize + VaultLayout.AesNonceSize + VaultLayout.HeaderKeySize,
+                    VaultLayout.AesTagSize),
+                AutoUnlockAad);
+            WriteAt(record, VaultLayout.EnvelopeAutoUnlockSaltOffset);
+            _stream.Flush(true);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(kek);
+            CryptographicOperations.ZeroMemory(record);
+        }
+    }
+
+    public void ClearAutoUnlockWrap()
+    {
+        ThrowIfDisposed();
+        var random = new byte[VaultLayout.EnvelopeAutoUnlockWrapSize];
+        RandomNumberGenerator.Fill(random);
+        WriteAt(random, VaultLayout.EnvelopeAutoUnlockSaltOffset);
+        _stream.Flush(true);
+    }
+
+    public static bool TryUnwrapAutoUnlockHeaderKey(
+        string path,
+        ReadOnlySpan<byte> localKey,
+        out byte[] headerKey)
+    {
+        headerKey = Array.Empty<byte>();
+        if (localKey.Length != VaultLayout.HeaderKeySize)
+        {
+            return false;
+        }
+
+        try
+        {
+            var fullPath = System.IO.Path.GetFullPath(path);
+            var envelope = new byte[VaultLayout.HeaderEnvelopeSize];
+            using (var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                if (stream.Length < VaultLayout.HeaderEnvelopeSize)
+                {
+                    return false;
+                }
+
+                stream.Position = 0;
+                stream.ReadExactly(envelope);
+            }
+
+            var salt = envelope.AsSpan(VaultLayout.EnvelopeAutoUnlockSaltOffset, VaultLayout.RecoverySaltSize);
+            var nonce = envelope.AsSpan(VaultLayout.EnvelopeAutoUnlockNonceOffset, VaultLayout.AesNonceSize);
+            var ciphertext = envelope.AsSpan(
+                VaultLayout.EnvelopeAutoUnlockCiphertextOffset,
+                VaultLayout.HeaderKeySize);
+            var tag = envelope.AsSpan(VaultLayout.EnvelopeAutoUnlockTagOffset, VaultLayout.AesTagSize);
+            var kek = DeriveKek(localKey, salt, AutoUnlockKdfInfo);
+            try
+            {
+                var unwrapped = VaultCrypto.Decrypt(kek, nonce, ciphertext, tag, AutoUnlockAad);
+                if (unwrapped.Length != VaultLayout.HeaderKeySize)
+                {
+                    CryptographicOperations.ZeroMemory(unwrapped);
+                    return false;
+                }
+
+                headerKey = unwrapped;
+                return true;
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(kek);
+            }
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Activation is a re-key operation. The old private key is discarded and
     /// every slot in the base is overwritten with random bytes. Any content
     /// written to this base before activation becomes unrecoverable.
@@ -523,22 +633,30 @@ public sealed class Vault : IDisposable
     }
 
     private static byte[] DeriveRecoveryKek(ReadOnlySpan<byte> recoveryKey, ReadOnlySpan<byte> salt)
+        => DeriveKek(recoveryKey, salt, RecoveryKdfInfo);
+
+    private static byte[] DeriveKek(
+        ReadOnlySpan<byte> secret,
+        ReadOnlySpan<byte> salt,
+        ReadOnlySpan<byte> info)
     {
-        var recoveryBytes = recoveryKey.ToArray();
+        var secretBytes = secret.ToArray();
         var saltBytes = salt.ToArray();
+        var infoBytes = info.ToArray();
         try
         {
             return HKDF.DeriveKey(
                 HashAlgorithmName.SHA256,
-                recoveryBytes,
+                secretBytes,
                 VaultLayout.AesKeySize,
                 saltBytes,
-                RecoveryKdfInfo);
+                infoBytes);
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(recoveryBytes);
+            CryptographicOperations.ZeroMemory(secretBytes);
             CryptographicOperations.ZeroMemory(saltBytes);
+            CryptographicOperations.ZeroMemory(infoBytes);
         }
     }
 

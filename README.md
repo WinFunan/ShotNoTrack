@@ -22,7 +22,7 @@
 | Avalonia 12 | ✅ |
 | 界面语言 | ✅ 简体中文 / English（跟随系统，可在“设置”中切换） |
 | 启动时进入的界面 | ✅ 可在“设置”中选择主界面或拍摄界面；下次启动生效 |
-| 危险模式 | ✅ 仅本次运行（不持久化）；拍摄结束清空敏感界面并锁定已解锁会话；息屏直接退出应用 |
+| 危险模式 | ✅ 仅本次运行（不持久化）；拍摄结束清空敏感界面并锁定已解锁会话；尽可能高频吊销 15 分钟认证会话缓存（不影响当前打开界面）；息屏直接退出应用 |
 | 安全键盘与密码强度 | ✅ 可选应用内安全键盘（不唤起系统输入法）；密码框带轻量强度指示 |
 | 解密后操作子页面 | ✅ 解锁 Base 后进入独立子 Activity；主界面在跳转前重置，返回后重新锁定并刷新 Vault 状态 |
 | 解密内容查看/导出 | ✅ 照片 Slot 提供应用内预览和全屏查看；导出需二次确认；Android 10+ 通过 MediaStore 导出到 Pictures/ShotNoTrack（文本/其他导出到 Download/ShotNoTrack） |
@@ -32,6 +32,7 @@
 | base 数量 / 每 base slot 数 / slot 容量可自定义（界面默认随机：8–20 个 base、每 base 16 个 slot、slot 512 KiB–4 MiB） | ✅ v4 加密头封装 + 加密 WAL/BaseHeader + mtime 混淆（bit 0 默认开启） |
 | 硬件绑定 Vault 头 | ✅ 可选 Android Keystore 生物识别/锁屏严格绑定（默认关闭，需进设置主动开启）；15 分钟进程内免认证；失败回退恢复密钥 |
 | 外部恢复密钥 | ✅ 创建时显示一次 256 位恢复密钥，仅用于恢复头密钥；不保存明文 |
+| 便捷自动解锁（自担风险） | ✅ 默认关闭、需进设置并勾选风险确认主动开启；不启用 Keystore 且不想输入恢复密钥时用应用私有本地密钥自动解包头密钥；明确提示安全妥协与后果自担 |
 | OOBE 与息屏维护 | ✅ 必须勾选隐私政策才能进入；息屏自动封面流量、息屏反转 mtime 混淆位均在 OOBE 询问并默认启用 |
 | 创建前空间确认 | ✅ 弹窗提示预计占用空间 |
 | Argon2id 解锁 base 私钥 | ✅ |
@@ -149,6 +150,7 @@ HeaderEnvelope (512 B，全部看似随机)
   ├─ Recovery wrap (76 B)：salt + nonce + AES-256-GCM(HK) + tag
   ├─ Keystore wrap slot (60 B)：Android Keystore 包装的 HK，或未启用时的随机字节
   ├─ Encrypted manifest (12 + 64 + 16 B)：用 HK 加密的 v4 清单（magic/version/baseCount/slotsPerBase/slotBodySize/flags）
+  ├─ 可选 Auto-unlock wrap (76 B，原随机填充区)：应用私有本地密钥包装的 HK；未开启便捷模式时为随机字节
   └─ 其余为随机填充
 ```
 
@@ -161,9 +163,17 @@ HeaderEnvelope (512 B，全部看似随机)
   用于包装当前 HK 并把 60 字节包装结果写入 Keystore wrap slot。Android 11+ 使用按次认证密钥
   （允许生物识别或锁屏凭据）；Android 10 使用 30 秒有效期密钥配合 BiometricPrompt。
   进程内认证成功后 15 分钟内免重复认证（仅内存缓存，进程重启即失效）。
+- **便捷自动解锁** 也是默认关闭、必须在设置中主动开启的选项，用于“不启用 Keystore，也不想每次
+  输入恢复密钥”的场景：应用在私有目录保存一把随机本地密钥，并用它包装 HK 写入 Auto-unlock wrap。
+  启用前必须确认明确的风险弹窗（便捷性妥协、后果自担）；能读取应用私有数据的人可绕过恢复密钥。
+  启用 Keystore 会自动关闭并清除便捷模式；卸载/清数据丢失本地密钥后仍可用外部恢复密钥兜底。
 - 启动时文件开头没有结构化标识：如果 Vault 文件存在且探测到匹配的 Keystore 条目，应用会在
-  进入主界面前先弹出认证；取消、失败或条目失效时回退到恢复密钥输入。未开启 Keystore 时直接
-  使用恢复密钥解锁头部。
+  进入主界面前先弹出认证；取消、失败或条目失效时回退。未开启 Keystore 时，若开启了便捷自动
+  解锁则自动解包头部，否则使用恢复密钥解锁头部。
+- **Danger Mode** 下，应用会在开启危险模式、切后台/暂停、进入子页面、清空敏感 UI、操作完成与
+  退出时尽可能高频地清空 15 分钟头密钥认证会话缓存；当前已打开的 Vault 实例继续使用内存中的
+  HK，因此不影响当前正常使用，但之后的 Activity 重建/重启需要重新认证（若开启便捷自动解锁，
+  仍由本地密钥自动解包，这是便捷模式自担的风险之一）。
 - 清单、WAL 元数据和每个 BaseHeader 都用 HK（或其 HKDF 派生子密钥）加密；没有 HK 时无法读取
   base 数量、slot 数、slot 容量、Base 公钥或事务目标。
 - 总容器大小上限为 2 GiB。界面里可设置 base 数量、每 base 的 slot 数以及 slot 容量；
@@ -318,6 +328,11 @@ Android 端使用 CameraX 的 `ImageCapture` 直接采集到内存中的 JPEG。
 17. **Android Keystore 平台胶水仍缺少仪器测试。** StrongBox 回退、Android 10/11+ 分支、
     认证取消/失败、密钥失效删除、Back 拦截恢复密钥对话框等目前依赖编译检查和人工设备验证；
     后续应补充 Android instrumentation tests / 平台服务软件 double。
+18. **便捷自动解锁是明确的安全妥协。** 开启后应用私有目录的 `auto_unlock.key` 与 Vault 中的
+    Auto-unlock wrap 可以绕过恢复密钥解锁头密钥；任何能读取应用私有数据或控制设备的对手等同
+    获得头部访问权。它不替代 Base 密码；卸载/清除数据丢失本地密钥时只能用外部恢复密钥兜底；
+    Danger Mode 的缓存吊销也无法阻止便捷自动解锁（这是用户勾选确认后自担的风险）。该模式与
+    Keystore 互斥：启用 Keystore 会自动清除便捷模式，开启便捷模式前必须关闭 Keystore。
 
 ---
 
@@ -420,7 +435,7 @@ installable Android Debug APKs with GitHub Actions.
 | Avalonia 12 | ✅ |
 | UI languages | ✅ Simplified Chinese / English (follows system; switchable in Settings) |
 | Screen shown on launch | ✅ Configurable in Settings: main screen or camera; takes effect on next launch |
-| Danger mode | ✅ Session-only (not persisted); clears sensitive UI and locks the unlocked session after capture; exits the app on screen-off |
+| Danger mode | ✅ Session-only (not persisted); clears sensitive UI and locks the unlocked session after capture; revokes the 15-minute auth-session cache as frequently as possible without affecting the current open screen; exits the app on screen-off |
 | Secure keyboard & password strength | ✅ Optional in-app secure keyboard (no system IME); lightweight password strength indicator |
 | Post-unlock operations screen | ✅ Unlocking opens a child Activity; the main Activity resets before navigation and reloads a locked vault state on return |
 | Decrypted viewing/export | ✅ Photo slots show an in-app preview and full-screen viewer; export requires a second confirmation; Android 10+ saves to Pictures/ShotNoTrack via MediaStore (text/other to Download/ShotNoTrack) |
@@ -430,6 +445,7 @@ installable Android Debug APKs with GitHub Actions.
 | Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v4 encrypted header envelope + encrypted WAL/BaseHeader + mtime obfuscation (bit 0 enabled by default) |
 | Hardware-bound vault header | ✅ Optional Android Keystore biometric/lockscreen strict binding (off by default; must be enabled in Settings); 15-minute in-process auth grace; falls back to recovery key |
 | External recovery key | ✅ 256-bit recovery key shown once at creation; restores only the header key; never stored in plaintext |
+| Convenient auto-unlock (own risk) | ✅ Off by default; user must enable it in Settings and confirm a risk checkbox; uses an app-private local key to auto-open the header when Keystore is disabled and the user does not want to enter the recovery key; explicitly warns of the security trade-off and user responsibility |
 | OOBE & screen-off maintenance | ✅ Privacy policy checkbox required before continuing; automatic cover traffic and screen-off mtime-bit flip are both asked in OOBE and enabled by default |
 | New-vault confirmation | ✅ Shows estimated disk usage before creation |
 | Argon2id unlocks the base private key | ✅ |
@@ -558,6 +574,7 @@ HeaderEnvelope (512 B, random-looking)
   ├─ Recovery wrap (76 B): salt + nonce + AES-256-GCM(HK) + tag
   ├─ Keystore wrap slot (60 B): HK wrapped by Android Keystore, or random bytes when disabled
   ├─ Encrypted manifest (12 + 64 + 16 B): v4 manifest encrypted with HK (magic/version/baseCount/slotsPerBase/slotBodySize/flags)
+  ├─ Optional Auto-unlock wrap (76 B, in former random padding): HK wrapped by an app-private local key; random bytes unless convenience mode is enabled
   └─ random padding
 ```
 
@@ -575,10 +592,25 @@ HeaderEnvelope (512 B, random-looking)
   uses a 30-second auth-validity key with BiometricPrompt. After successful auth, the app
   skips re-authentication for 15 minutes within the same process (in-memory cache only;
   process restart clears it).
+- **Convenient auto-unlock** is another opt-in, off-by-default setting for users who do not
+  want Keystore and do not want to enter the recovery key on every launch: the app stores a
+  random local key in its private directory and wraps HK with it in the Auto-unlock wrap. It
+  requires an explicit risk-confirmation dialog (convenience trade-off, consequences borne by
+  the user); anyone who can read the app's private data can bypass the recovery-key
+  protection. Enabling Keystore automatically disables and clears convenience mode; if app
+  data is cleared/uninstalled and the local key is lost, the external recovery key remains
+  the fallback.
 - On launch there is no structured marker at the start of the file: if a vault file exists
   and a matching Keystore entry is detected, the app prompts for authentication before
-  entering the main UI. Cancellation, failure, or an invalidated key falls back to
-  recovery-key entry. With Keystore disabled, the recovery key unlocks the header directly.
+  entering the main UI. Cancellation, failure, or an invalidated key falls back. With
+  Keystore disabled, convenience auto-unlock (if enabled) opens the header automatically;
+  otherwise the recovery key unlocks the header directly.
+- **Danger Mode** revokes the 15-minute header-key auth-session cache as frequently as
+  possible (on enabling, background/pause, entering child screens, clearing sensitive UI,
+  operation completion, and exit). The currently open Vault instance keeps using its
+  in-memory HK, so current use is unaffected, but subsequent Activity recreation/relaunch
+  requires fresh authentication (if convenience auto-unlock is enabled, the local key still
+  auto-opens the header, which is one of the risks the user accepted in that mode).
 - The manifest, WAL metadata, and every BaseHeader are encrypted with HK (or HKDF-derived
   subkeys); without HK, the base count, slot counts, slot capacity, base public keys, and
   transaction targets are unreadable.
@@ -783,6 +815,15 @@ of recent-apps thumbnails.
     blocking Back on the recovery-key dialog currently rely on compile checks and manual
     device verification; Android instrumentation tests or software doubles for the
     platform service should be added.
+18. **Convenient auto-unlock is an explicit security trade-off.** When enabled, the
+    `auto_unlock.key` file in the app's private directory plus the vault's Auto-unlock wrap
+    can bypass the recovery key to unlock the header key; any adversary who can read app
+    private data or control the device effectively gains header access. It does not replace
+    base passwords; if app data is cleared/uninstalled and the local key is lost, only the
+    external recovery key can restore the header. Danger Mode's cache revocation cannot stop
+    convenience auto-unlock (a risk the user explicitly accepts in the confirmation dialog).
+    The mode is mutually exclusive with Keystore: enabling Keystore clears convenience mode,
+    and enabling convenience mode requires Keystore to be disabled.
 
 ---
 

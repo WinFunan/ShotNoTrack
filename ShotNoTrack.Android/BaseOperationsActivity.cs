@@ -60,6 +60,16 @@ public class BaseOperationsActivity : AvaloniaMainActivity
         Finish();
     }
 
+    protected override void OnPause()
+    {
+        if (DangerModeState.IsEnabled)
+        {
+            global::ShotNoTrack.Core.VaultHeaderSession.Clear();
+        }
+
+        base.OnPause();
+    }
+
     protected override void OnDestroy()
     {
         base.OnDestroy();

@@ -54,6 +54,12 @@ public static class VaultLayout
     public const int EnvelopeHeaderNonceOffset = 136;
     public const int EnvelopeHeaderCiphertextOffset = 148;
     public const int EnvelopeHeaderTagOffset = 212;
+    // Optional convenience auto-unlock wrap (opt-in, app-private local key).
+    public const int EnvelopeAutoUnlockSaltOffset = 228;
+    public const int EnvelopeAutoUnlockNonceOffset = 244;
+    public const int EnvelopeAutoUnlockCiphertextOffset = 256;
+    public const int EnvelopeAutoUnlockTagOffset = 288;
+    public const int EnvelopeAutoUnlockWrapSize = 16 + 12 + 32 + 16;
 
     // Fixed write-ahead journal immediately after the header envelope. The
     // journal metadata is encrypted with the header key; idle journal bytes are

@@ -79,6 +79,8 @@ public class MainActivity : AvaloniaMainActivity
             return;
         }
 
+        // Revoke the 15-minute header-key grace cache immediately on exit.
+        global::ShotNoTrack.Core.VaultHeaderSession.Clear();
         global::Android.Util.Log.Info(LogTag, "Danger mode: screen off, exiting app");
         try
         {
@@ -193,6 +195,13 @@ public class MainActivity : AvaloniaMainActivity
 
     protected override void OnPause()
     {
+        if (DangerModeState.IsEnabled)
+        {
+            // Highest-frequency safe revocation: the current Activity keeps its
+            // open Vault instance, but any later VM/Activity restore needs re-auth.
+            global::ShotNoTrack.Core.VaultHeaderSession.Clear();
+        }
+
         _headerKeyProtector?.SetActivityResumed(false);
         base.OnPause();
     }

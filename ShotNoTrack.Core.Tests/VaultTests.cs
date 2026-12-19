@@ -171,6 +171,48 @@ public sealed class VaultTests : IDisposable
     }
 
     [Fact]
+    public void AutoUnlockWrap_RoundTripsAndRejectsWrongKey()
+    {
+        var localKey = RandomNumberGenerator.GetBytes(VaultLayout.HeaderKeySize);
+        using (var vault = CreateVault("pw", activatedBaseIndex: 0))
+        {
+            vault.SetAutoUnlockWrap(localKey);
+            vault.SaveSlot(0, 1, Encoding.UTF8.GetBytes("keep"), SlotMediaType.Text);
+        }
+
+        Assert.True(Vault.TryUnwrapAutoUnlockHeaderKey(_path, localKey, out var headerKey));
+        try
+        {
+            using (var vault = Vault.OpenWithHeaderKey(_path, headerKey))
+            using (var session = vault.UnlockBase(0, "pw"))
+            {
+                Assert.Equal("keep", Encoding.UTF8.GetString(session.ReadSlot(1)));
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(headerKey);
+        }
+
+        // The recovery wrap remains an independent fallback while convenience mode is enabled.
+        using (var vault = OpenVault())
+        {
+            vault.SaveSlot(0, 2, Encoding.UTF8.GetBytes("recovery still works"), SlotMediaType.Text);
+        }
+
+        var wrongKey = new byte[VaultLayout.HeaderKeySize];
+        RandomNumberGenerator.Fill(wrongKey);
+        Assert.False(Vault.TryUnwrapAutoUnlockHeaderKey(_path, wrongKey, out _));
+
+        using (var vault = OpenVault())
+        {
+            vault.ClearAutoUnlockWrap();
+        }
+
+        Assert.False(Vault.TryUnwrapAutoUnlockHeaderKey(_path, localKey, out _));
+    }
+
+    [Fact]
     public void HeaderEnvelope_HasNoPlaintextManifestMagic_AndKeystoreSlotRoundTrips()
     {
         var wrap = new byte[VaultLayout.EnvelopeKeystoreWrapSize];

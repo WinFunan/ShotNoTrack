@@ -20,12 +20,34 @@ public static class AppPreferences
     private const string CoverTrafficFileName = "cover_traffic.txt";
     private const string FlipMtimeFileName = "mtime_flip.txt";
     private const string KeystoreHeaderFileName = "keystore_header.txt";
+    private const string LocalAutoUnlockFileName = "local_auto_unlock.txt";
 
     private static StartupScreenKind? _startupScreen;
     private static bool? _secureKeyboardEnabled;
     private static bool? _coverTrafficOnScreenOff;
     private static bool? _flipMtimeOnScreenOff;
     private static bool? _keystoreHeaderEnabled;
+    private static bool? _localAutoUnlockEnabled;
+
+    /// <summary>
+    /// Opt-in convenience mode: when Keystore unlock is disabled, opening the
+    /// vault header still requires the recovery key unless the user explicitly
+    /// accepts this weaker local-key auto-unlock trade-off.
+    /// </summary>
+    public static bool LocalAutoUnlockEnabled
+    {
+        get => _localAutoUnlockEnabled ??= TryLoadBool(LocalAutoUnlockFileName) ?? false;
+        set
+        {
+            if (_localAutoUnlockEnabled == value)
+            {
+                return;
+            }
+
+            _localAutoUnlockEnabled = value;
+            TrySaveBool(LocalAutoUnlockFileName, value);
+        }
+    }
 
     /// <summary>
     /// Opt-in strict-device binding of the vault header key to Android

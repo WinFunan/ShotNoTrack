@@ -19,7 +19,7 @@ installable Android Debug APKs with GitHub Actions.
 | Avalonia 12 | ✅ |
 | UI languages | ✅ Simplified Chinese / English (follows system; switchable in Settings) |
 | Screen shown on launch | ✅ Configurable in Settings: main screen or camera; takes effect on next launch |
-| Danger mode | ✅ Session-only (not persisted); clears sensitive UI and locks the unlocked session after capture; exits the app on screen-off |
+| Danger mode | ✅ Session-only (not persisted); clears sensitive UI and locks the unlocked session after capture; revokes the 15-minute auth-session cache as frequently as possible without affecting the current open screen; exits the app on screen-off |
 | Secure keyboard & password strength | ✅ Optional in-app secure keyboard (no system IME); lightweight password strength indicator |
 | Post-unlock operations screen | ✅ Unlocking opens a child Activity; the main Activity resets before navigation and reloads a locked vault state on return |
 | Decrypted viewing/export | ✅ Photo slots show an in-app preview and full-screen viewer; export requires a second confirmation; Android 10+ saves to Pictures/ShotNoTrack via MediaStore (text/other to Download/ShotNoTrack) |
@@ -29,6 +29,7 @@ installable Android Debug APKs with GitHub Actions.
 | Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 512 KiB–4 MiB per slot) | ✅ v4 encrypted header envelope + encrypted WAL/BaseHeader + mtime obfuscation (bit 0 enabled by default) |
 | Hardware-bound vault header | ✅ Optional Android Keystore biometric/lockscreen strict binding (off by default; must be enabled in Settings); 15-minute in-process auth grace; falls back to recovery key |
 | External recovery key | ✅ 256-bit recovery key shown once at creation; restores only the header key; never stored in plaintext |
+| Convenient auto-unlock (own risk) | ✅ Off by default; user must enable it in Settings and confirm a risk checkbox; uses an app-private local key to auto-open the header when Keystore is disabled and the user does not want to enter the recovery key; explicitly warns of the security trade-off and user responsibility |
 | OOBE & screen-off maintenance | ✅ Privacy policy checkbox required before continuing; automatic cover traffic and screen-off mtime-bit flip are both asked in OOBE and enabled by default |
 | New-vault confirmation | ✅ Shows estimated disk usage before creation |
 | Argon2id unlocks the base private key | ✅ |
@@ -157,6 +158,7 @@ HeaderEnvelope (512 B, random-looking)
   ├─ Recovery wrap (76 B): salt + nonce + AES-256-GCM(HK) + tag
   ├─ Keystore wrap slot (60 B): HK wrapped by Android Keystore, or random bytes when disabled
   ├─ Encrypted manifest (12 + 64 + 16 B): v4 manifest encrypted with HK (magic/version/baseCount/slotsPerBase/slotBodySize/flags)
+  ├─ Optional Auto-unlock wrap (76 B, in former random padding): HK wrapped by an app-private local key; random bytes unless convenience mode is enabled
   └─ random padding
 ```
 
@@ -174,10 +176,25 @@ HeaderEnvelope (512 B, random-looking)
   uses a 30-second auth-validity key with BiometricPrompt. After successful auth, the app
   skips re-authentication for 15 minutes within the same process (in-memory cache only;
   process restart clears it).
+- **Convenient auto-unlock** is another opt-in, off-by-default setting for users who do not
+  want Keystore and do not want to enter the recovery key on every launch: the app stores a
+  random local key in its private directory and wraps HK with it in the Auto-unlock wrap. It
+  requires an explicit risk-confirmation dialog (convenience trade-off, consequences borne by
+  the user); anyone who can read the app's private data can bypass the recovery-key
+  protection. Enabling Keystore automatically disables and clears convenience mode; if app
+  data is cleared/uninstalled and the local key is lost, the external recovery key remains
+  the fallback.
 - On launch there is no structured marker at the start of the file: if a vault file exists
   and a matching Keystore entry is detected, the app prompts for authentication before
-  entering the main UI. Cancellation, failure, or an invalidated key falls back to
-  recovery-key entry. With Keystore disabled, the recovery key unlocks the header directly.
+  entering the main UI. Cancellation, failure, or an invalidated key falls back. With
+  Keystore disabled, convenience auto-unlock (if enabled) opens the header automatically;
+  otherwise the recovery key unlocks the header directly.
+- **Danger Mode** revokes the 15-minute header-key auth-session cache as frequently as
+  possible (on enabling, background/pause, entering child screens, clearing sensitive UI,
+  operation completion, and exit). The currently open Vault instance keeps using its
+  in-memory HK, so current use is unaffected, but subsequent Activity recreation/relaunch
+  requires fresh authentication (if convenience auto-unlock is enabled, the local key still
+  auto-opens the header, which is one of the risks the user accepted in that mode).
 - The manifest, WAL metadata, and every BaseHeader are encrypted with HK (or HKDF-derived
   subkeys); without HK, the base count, slot counts, slot capacity, base public keys, and
   transaction targets are unreadable.
@@ -382,6 +399,15 @@ of recent-apps thumbnails.
     blocking Back on the recovery-key dialog currently rely on compile checks and manual
     device verification; Android instrumentation tests or software doubles for the
     platform service should be added.
+18. **Convenient auto-unlock is an explicit security trade-off.** When enabled, the
+    `auto_unlock.key` file in the app's private directory plus the vault's Auto-unlock wrap
+    can bypass the recovery key to unlock the header key; any adversary who can read app
+    private data or control the device effectively gains header access. It does not replace
+    base passwords; if app data is cleared/uninstalled and the local key is lost, only the
+    external recovery key can restore the header. Danger Mode's cache revocation cannot stop
+    convenience auto-unlock (a risk the user explicitly accepts in the confirmation dialog).
+    The mode is mutually exclusive with Keystore: enabling Keystore clears convenience mode,
+    and enabling convenience mode requires Keystore to be disabled.
 
 ---
 

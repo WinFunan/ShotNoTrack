@@ -108,8 +108,8 @@ public sealed class Localization : INotifyPropertyChanged
         "Danger mode (this session only)");
 
     public string DangerModeHint => Pick(
-        "开启后：拍摄完成会自动清空密码、所有输入框、选中的 Base、状态、列表与已解密内容，并锁定已解锁会话；检测到息屏将直接退出应用。不会持久化保存。",
-        "When enabled: after a capture, the password, all input fields, the selected base, status, lists and decrypted content are cleared and the unlocked session is locked; turning the screen off exits the app immediately. Not persisted.");
+        "开启后：拍摄完成会自动清空密码、所有输入框、选中的 Base、状态、列表与已解密内容，并锁定已解锁会话；同时会在开启、切到后台/暂停、离开页面、清空界面、拍摄/操作完成与退出时尽可能高频地吊销 15 分钟头密钥认证会话缓存（当前已打开界面仍可正常使用）；检测到息屏将直接退出应用。不会持久化保存。",
+        "When enabled: after a capture, the password, all input fields, the selected base, status, lists and decrypted content are cleared and the unlocked session is locked; the 15-minute header-key auth-session cache is also revoked as frequently as possible (on enabling, background/pause, leaving the screen, clearing the UI, completing captures/operations, and exit) without disrupting the currently open screen; turning the screen off exits the app immediately. Not persisted.");
 
     public string CreateVaultButton => Pick("创建 Vault", "Create vault");
 
@@ -344,6 +344,78 @@ public sealed class Localization : INotifyPropertyChanged
         $"Keystore unlock failed. Enter the recovery key: {message}");
 
     public string KeystoreUnlockButton => Pick("使用 Keystore 解锁", "Use Keystore unlock");
+
+    public string LocalAutoUnlockLabel => Pick(
+        "便捷自动解锁（不启用 Keystore，也不需要输入恢复密钥）",
+        "Convenient auto-unlock (no Keystore, no recovery-key prompt)");
+
+    public string LocalAutoUnlockHint => Pick(
+        "默认关闭。若你不想启用 Keystore，又不想每次新进程启动都输入恢复密钥，可以主动开启此便捷模式：应用会在私有目录保存一把随机本地密钥，并用它包装 Vault 头密钥，之后启动会自动打开 Vault 头。注意：这是为了便捷而做的安全妥协，后果自担——任何能读取应用私有数据的人（Root、备份/取证提取、同沙箱恶意软件等）都可以绕过恢复密钥解锁 Vault 头；卸载或清除数据后本地密钥会丢失，需要恢复密钥兜底。启用此模式需要先关闭 Keystore 解锁；开启 Keystore 也会自动关闭并清除此模式。恢复密钥仍建议妥善保存（Base 仍需各自密码）。",
+        "Off by default. If you do not want Keystore unlock and do not want to enter the recovery key on every new process launch, you can explicitly enable this convenience mode: the app stores a random local key in its private directory and uses it to wrap the vault header key, so future launches open the vault header automatically. Warning: this is a convenience trade-off with consequences you bear yourself — anyone who can read the app's private data (root, backup/forensic extraction, malware in the same sandbox, etc.) can bypass the recovery key to unlock the vault header; uninstalling or clearing app data loses the local key, requiring the recovery key as fallback. Enabling this mode requires Keystore unlock to be disabled; enabling Keystore automatically disables and clears this mode. Keeping the recovery key safe is still recommended (bases still require their own passwords).");
+
+    public string LocalAutoUnlockEnableButton => Pick(
+        "开启便捷自动解锁",
+        "Enable convenient auto-unlock");
+
+    public string LocalAutoUnlockDisableButton => Pick(
+        "关闭便捷自动解锁",
+        "Disable convenient auto-unlock");
+
+    public string LocalAutoUnlockStatusEnabled => Pick(
+        "当前状态：已开启（不启用 Keystore 时自动打开 Vault 头；自担风险）",
+        "Current status: enabled (auto-opens vault header when Keystore is disabled; use at your own risk)");
+
+    public string LocalAutoUnlockStatusDisabled => Pick(
+        "当前状态：已关闭（不启用 Keystore 时新进程启动需要恢复密钥）",
+        "Current status: disabled (new process launches require the recovery key when Keystore is disabled)");
+
+    public string LocalAutoUnlockEnableNeedsKeystoreOff => Pick(
+        "请先关闭 Keystore 解锁，再开启便捷自动解锁。",
+        "Disable Keystore unlock before enabling convenient auto-unlock.");
+
+    public string LocalAutoUnlockEnabledStatus => Pick(
+        "已开启便捷自动解锁；下次启动将在不启用 Keystore 的情况下自动打开 Vault 头（安全妥协，后果自担）。",
+        "Convenient auto-unlock enabled. Future launches will auto-open the vault header without Keystore (security trade-off; use at your own risk).");
+
+    public string LocalAutoUnlockDisabledStatus => Pick(
+        "已关闭便捷自动解锁并清除本地密钥；之后不启用 Keystore 时新进程启动需要恢复密钥。",
+        "Convenient auto-unlock disabled and the local key was cleared. Future new process launches without Keystore will require the recovery key.");
+
+    public string LocalAutoUnlockToggleFailed(string message) => Pick(
+        $"切换便捷自动解锁失败：{message}",
+        $"Failed to change convenient auto-unlock: {message}");
+
+    public string LocalAutoUnlockFailedFallback => Pick(
+        "便捷自动解锁失败（本地密钥缺失或不匹配），请输入恢复密钥。",
+        "Convenient auto-unlock failed (local key missing or mismatched). Enter the recovery key.");
+
+    public string LocalAutoUnlockConfirmTitle => Pick(
+        "开启便捷自动解锁？",
+        "Enable convenient auto-unlock?");
+
+    public string LocalAutoUnlockConfirmWarning => Pick(
+        "这是为了便捷而做的安全妥协，后果自担：\n\n" +
+        "• 应用会把一把随机本地密钥保存在自己的私有目录，并用它包装 Vault 头密钥；\n" +
+        "• 之后启动时无需 Keystore 认证，也无需输入恢复密钥，即可自动恢复 Vault 头；\n" +
+        "• 任何能读取应用私有数据的人（Root、备份或取证提取、同沙箱恶意软件等）都可以绕过恢复密钥保护；\n" +
+        "• 卸载应用或清除数据会丢失本地密钥，此时只能使用你保存的外部恢复密钥；\n" +
+        "• 恢复密钥仍然只恢复 Vault 头，Base 密码仍用于保护各 Base 私钥。\n\n" +
+        "如果你不能接受这些风险，请取消并改用 Keystore 解锁或继续使用恢复密钥。",
+        "This is a convenience trade-off with consequences you bear yourself:\n\n" +
+        "• The app stores a random local key in its private directory and uses it to wrap the vault header key;\n" +
+        "• Future launches will auto-restore the vault header without Keystore authentication or entering the recovery key;\n" +
+        "• Anyone who can read the app's private data (root, backup/forensic extraction, malware in the same sandbox, etc.) can bypass recovery-key protection;\n" +
+        "• Uninstalling the app or clearing app data loses the local key; only your externally saved recovery key can then restore the header;\n" +
+        "• The recovery key still only restores the vault header; base passwords still protect each base's private key.\n\n" +
+        "If you cannot accept these risks, cancel and use Keystore unlock or keep using the recovery key.");
+
+    public string LocalAutoUnlockConfirmCheckbox => Pick(
+        "我了解这是便捷性妥协，后果由我自行承担",
+        "I understand this is a convenience trade-off and accept the consequences myself");
+
+    public string LocalAutoUnlockConfirmButton => Pick(
+        "确认开启（自担风险）",
+        "Enable anyway (at my own risk)");
 
     public string RecoveryUnlockTitle => Pick("解锁 Vault 头", "Unlock vault header");
 
