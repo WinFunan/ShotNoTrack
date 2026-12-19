@@ -610,7 +610,7 @@ public class CameraActivity : AppCompatActivity
 
         layout.AddView(input);
 
-        var builder = new AlertDialog.Builder(this)
+        var builder = new global::Android.App.AlertDialog.Builder(this)
             .SetTitle(localization.CameraVideoConfirmTitle)
             .SetView(layout)
             .SetNegativeButton(localization.CancelButton, (_, _) => { })
