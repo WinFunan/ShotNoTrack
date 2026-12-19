@@ -83,6 +83,10 @@ ShotNoTrack.Core.Tests/    xUnit 测试
 # 核心测试
 dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj
 
+# 确定性模糊测试压力运行（可选倍率 1-100，CI 默认 1）
+$env:SHOTNOTRACK_FUZZ_SCALE='20'
+dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj --filter "FullyQualifiedName~Fuzz"
+
 # Android APK
 dotnet workload install android
 dotnet build ShotNoTrack.Android/ShotNoTrack.Android.csproj -c Debug -f net10.0-android -p:EmbedAssembliesIntoApk=true
@@ -460,7 +464,7 @@ Android 端使用 CameraX 的 `ImageCapture` 采集 JPEG、`Recorder`/`VideoCapt
 - [ ] 完整 cover traffic（假 Slot 写入/日志结构布局）、备份与索引排除
 - [ ] 屏幕遮罩、后台切换清屏、禁截图（已加 `FLAG_SECURE`）
 - [x] 安全内存：pinned buffer、`ZeroMemory`、避免 `string` 保存密码（Core/UI/ViewModel/安全键盘；系统 IME/TextBox 与库内部副本的限制见已知限制 13）
-- [x] 核心集成测试与确定性模糊测试（CI：多 Base 生命周期、随机/截断/变异容器、畸形清单/恢复码/Slot 头）
+- [x] 核心集成测试与确定性模糊测试（CI：多 Base 生命周期、随机/截断/变异容器、畸形清单/恢复码/Slot 头、分片索引与 JPEG 清洗器；支持 `SHOTNOTRACK_FUZZ_SCALE` 倍率压力运行）
 - [ ] Android 仪器测试（Keystore/BiometricPrompt、Activity/UI 与多点触控按住使能）
 
 #### 悬浮窗拍摄（前台服务）
@@ -608,6 +612,10 @@ and the Android SDK.
 ```powershell
 # Core tests
 dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj
+
+# Deterministic fuzz stress run (optional scale 1-100; CI uses 1)
+$env:SHOTNOTRACK_FUZZ_SCALE='20'
+dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj --filter "FullyQualifiedName~Fuzz"
 
 # Android APK
 dotnet workload install android
@@ -1119,7 +1127,7 @@ of recent-apps thumbnails.
 - [ ] Full cover traffic (fake slot writes / log-structured layout), backup and index exclusion
 - [ ] Screen mask, clear screen on backgrounding, block screenshots (`FLAG_SECURE` already added)
 - [x] Secure memory: pinned buffers, `ZeroMemory`, avoid storing passwords in `string` (Core/UI/ViewModel/secure keyboard; system IME/TextBox and library-copy limits noted in limitation 13)
-- [x] Core integration tests and deterministic fuzzing (CI: multi-base lifecycle, random/truncated/mutated containers, malformed manifest/recovery code/slot header)
+- [x] Core integration tests and deterministic fuzzing (CI: multi-base lifecycle, random/truncated/mutated containers, malformed manifest/recovery code/slot header, sharded media index and JPEG sanitizer; supports `SHOTNOTRACK_FUZZ_SCALE` stress multiplier)
 - [ ] Android instrumentation tests (Keystore/BiometricPrompt, Activity/UI, and multi-touch hold-to-enable)
 
 #### Floating-window capture (foreground service)

@@ -82,6 +82,10 @@ and the Android SDK.
 # Core tests
 dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj
 
+# Deterministic fuzz stress run (optional scale 1-100; CI uses 1)
+$env:SHOTNOTRACK_FUZZ_SCALE='20'
+dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj --filter "FullyQualifiedName~Fuzz"
+
 # Android APK
 dotnet workload install android
 dotnet build ShotNoTrack.Android/ShotNoTrack.Android.csproj -c Debug -f net10.0-android -p:EmbedAssembliesIntoApk=true
@@ -592,7 +596,7 @@ of recent-apps thumbnails.
 - [ ] Full cover traffic (fake slot writes / log-structured layout), backup and index exclusion
 - [ ] Screen mask, clear screen on backgrounding, block screenshots (`FLAG_SECURE` already added)
 - [x] Secure memory: pinned buffers, `ZeroMemory`, avoid storing passwords in `string` (Core/UI/ViewModel/secure keyboard; system IME/TextBox and library-copy limits noted in limitation 13)
-- [x] Core integration tests and deterministic fuzzing (CI: multi-base lifecycle, random/truncated/mutated containers, malformed manifest/recovery code/slot header)
+- [x] Core integration tests and deterministic fuzzing (CI: multi-base lifecycle, random/truncated/mutated containers, malformed manifest/recovery code/slot header, sharded media index and JPEG sanitizer; supports `SHOTNOTRACK_FUZZ_SCALE` stress multiplier)
 - [ ] Android instrumentation tests (Keystore/BiometricPrompt, Activity/UI, and multi-touch hold-to-enable)
 
 ### Floating-window capture (foreground service)
