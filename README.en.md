@@ -25,7 +25,7 @@ installable Android Debug APKs with GitHub Actions.
 | Post-unlock operations screen | ✅ Unlocking opens a child Activity; the main Activity resets before navigation and reloads a locked vault state on return |
 | Decrypted viewing/export | ✅ Photo slots (including reassembled sharded photos) show an in-app preview and full-screen viewer; in-app video playback is not implemented yet; export requires a second confirmation; Android 10+ saves to Pictures/ShotNoTrack via MediaStore (videos to Movies/ShotNoTrack, text/other to Download/ShotNoTrack); JPEG photos are sanitized again before export |
 | Crash-safe transactions (WAL) | ✅ Fixed write-ahead journal; slot writes / base activation survive power loss; vault creation uses temp file + atomic rename |
-| Android APK | ✅ Built with GitHub Actions |
+| Android APK | ✅ Built with GitHub Actions, with GitHub Artifact Attestation build provenance |
 | Single container file (randomly prefilled) | ✅ |
 | Configurable base count / slots per base / slot capacity (UI defaults are randomized: 8–20 bases, 16 slots/base, 2 MiB–10 MiB per slot) | ✅ Layout inputs are collapsed by default once a vault exists; creation confirmation warns about fingerprinting/leak risk when parameters are outside the randomized range; UI notes that adding bases later is unsupported and recommends choosing a larger base count now; v4 encrypted header envelope + encrypted WAL/BaseHeader + mtime obfuscation (bit 0 enabled by default) |
 | Hardware-bound vault header | ✅ Optional Android Keystore biometric/lockscreen strict binding (off by default in Settings; OOBE has a checked-by-default recommended option that prompts for authentication and enables it after the first vault is created and its recovery key is confirmed; cancel/failure falls back to the recovery key); 15-minute in-process auth grace; falls back to recovery key |
@@ -97,6 +97,31 @@ The APK is written to `ShotNoTrack.Android/bin/Debug/net10.0-android/`.
 
 Pushing to `main` or manually triggering the workflow makes the APK available in
 the `ShotNoTrack-android-debug` CI artifact.
+
+### Build provenance (GitHub Artifact Attestation)
+
+The workflow generates **GitHub Artifact Attestations** (SLSA build provenance) for
+Debug APKs on pushes to `main` and manual non-release runs, and for signed Release
+APKs on manual release runs. `pull_request` runs (including fork PRs) are not
+attested, so they cannot fail for lacking OIDC/attestation write access. Attestations
+are signed with short-lived Sigstore certificates and bind the APK digest to this
+repository, workflow, commit, and run; signing secrets are never part of them.
+
+Verification requires the GitHub CLI (this repository is public and uses the
+public-good Sigstore instance):
+
+```bash
+# APK extracted from the debug artifact zip
+gh attestation verify com.shotnotrack.app-Signed.apk -R WinFunan/ShotNoTrack
+
+# Or the signed APK downloaded from a Release
+gh attestation verify ShotNoTrack-<tag>-signed.apk -R WinFunan/ShotNoTrack
+```
+
+> Attestation proves origin and build chain, not the Android signing identity; still
+> compare the APK SHA-256 and signing certificate SHA-256 before installing. Artifact
+> Attestations are not available for private repositories on Free/Pro/Team plans
+> (Enterprise Cloud is required).
 
 ### Manually building a signed release APK
 

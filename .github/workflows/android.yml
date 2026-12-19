@@ -20,9 +20,13 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # Needed for creating the draft GitHub Release in manual release builds.
+    # contents: write is needed for creating the draft GitHub Release in manual
+    # release builds; id-token + attestations enable GitHub Artifact Attestations
+    # (SLSA build provenance) for APKs on main pushes and manual runs.
     permissions:
       contents: write
+      id-token: write
+      attestations: write
 
     steps:
       - name: Checkout
@@ -97,6 +101,14 @@ jobs:
           -p:AndroidPackageFormat=apk
           -p:EmbedAssembliesIntoApk=true
 
+      - name: Attest debug APK provenance
+        # Pull requests (especially from forks) do not get OIDC/attestation
+        # write access; attest only trusted main pushes and manual runs.
+        if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.release != true)
+        uses: actions/attest@v4
+        with:
+          subject-path: 'ShotNoTrack.Android/bin/Debug/net10.0-android/*.apk'
+
       - name: Build signed release APK
         if: github.event_name == 'workflow_dispatch' && inputs.release == true
         env:
@@ -129,6 +141,12 @@ jobs:
             exit 1
           fi
           "$APKSIGNER" verify --print-certs "$APK" | tee "$RUNNER_TEMP/shotnotrack-apksigner.txt"
+
+      - name: Attest signed release APK provenance
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true
+        uses: actions/attest@v4
+        with:
+          subject-path: 'ShotNoTrack.Android/bin/Release/net10.0-android/*-Signed.apk'
 
       - name: Upload debug APK
         if: github.event_name != 'workflow_dispatch' || inputs.release != true
@@ -204,6 +222,7 @@ jobs:
           - 签名 APK：\`${ASSET_NAME}\`
           - APK SHA-256：\`${APK_SHA256}\`
           - 签名证书 SHA-256：\`${CERT_SHA256}\`
+          - 构建来源证明：下载 APK 后运行 \`gh attestation verify <APK 路径> -R ${GITHUB_REPOSITORY}\` 校验 GitHub Artifact Attestation（SLSA build provenance）
           - 文档：[README](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/README.md) · [隐私政策](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/PRIVACY.md) · [许可说明](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/LICENSING.md)
 
           > 当前版本是尚未完成安全审计的 Android 原型，请勿用于存储一旦泄露会造成不可接受损失的数据。安装前请核对 APK SHA-256 与签名指纹。
@@ -216,6 +235,7 @@ jobs:
           - Signed APK: \`${ASSET_NAME}\`
           - APK SHA-256: \`${APK_SHA256}\`
           - Signing certificate SHA-256: \`${CERT_SHA256}\`
+          - Build provenance: after downloading the APK run \`gh attestation verify <apk-path> -R ${GITHUB_REPOSITORY}\` to verify the GitHub Artifact Attestation (SLSA build provenance)
           - Docs: [README](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/README.en.md) · [Privacy policy](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/PRIVACY.en.md) · [Licensing](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/LICENSING.md)
 
           > This release is an Android prototype that has not been security-audited. Do not use it to store data whose disclosure would cause unacceptable harm. Verify the APK SHA-256 and signing fingerprint before installing.
