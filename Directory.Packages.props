@@ -23,6 +23,7 @@
         <PackageVersion Include="Xamarin.AndroidX.Camera.Camera2" Version="1.6.2" />
         <PackageVersion Include="Xamarin.AndroidX.Camera.Core" Version="1.6.2" />
         <PackageVersion Include="Xamarin.AndroidX.Camera.Lifecycle" Version="1.6.2" />
+        <PackageVersion Include="Xamarin.AndroidX.Camera.Video" Version="1.6.2" />
         <PackageVersion Include="Xamarin.AndroidX.Camera.View" Version="1.6.2" />
 
         <!-- Keep AndroidX Lifecycle aligned: CameraX 1.6.2 pulls 2.11.0.1,

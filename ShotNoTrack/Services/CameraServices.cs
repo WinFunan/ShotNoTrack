@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1
 namespace ShotNoTrack.Services;
 
+public enum CameraCaptureMode
+{
+    Photo,
+    Video,
+}
+
 public sealed record CameraCaptureOptions(
     int BaseCount,
     int SlotsPerBase,
+    int SlotBodySize,
     int InitialBaseIndex,
-    int InitialSlotIndex);
+    int InitialSlotIndex,
+    CameraCaptureMode InitialMode);
 
 public sealed record CameraCaptureResult(
-    byte[] Jpeg,
+    byte[] Data,
+    CameraCaptureMode Mode,
     int BaseIndex,
     int SlotIndex);
 
@@ -17,9 +26,10 @@ public interface ICameraCaptureLauncher
     bool IsSupported { get; }
 
     /// <summary>
-    /// Opens the platform camera and returns the captured JPEG bytes in memory
-    /// together with the base/slot target selected inside the camera screen.
-    /// The caller is responsible for encrypting and zeroing the buffer.
+    /// Opens the platform camera and returns the captured JPEG/MP4 bytes in
+    /// memory together with the base/slot target selected inside the camera
+    /// screen. The caller is responsible for encrypting/sharding and zeroing
+    /// the buffer.
     /// </summary>
     Task<CameraCaptureResult?> CaptureAsync(CameraCaptureOptions options);
 }

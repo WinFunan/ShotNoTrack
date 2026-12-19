@@ -34,8 +34,12 @@ public sealed class AndroidCameraCaptureLauncher : ICameraCaptureLauncher
             var intent = new Intent(_activity, typeof(CameraActivity));
             intent.PutExtra(CameraActivity.ExtraBaseCount, options.BaseCount);
             intent.PutExtra(CameraActivity.ExtraSlotsPerBase, options.SlotsPerBase);
+            intent.PutExtra(CameraActivity.ExtraSlotBodySize, options.SlotBodySize);
             intent.PutExtra(CameraActivity.ExtraBaseIndex, options.InitialBaseIndex);
             intent.PutExtra(CameraActivity.ExtraSlotIndex, options.InitialSlotIndex);
+            intent.PutExtra(
+                CameraActivity.ExtraInitialVideoMode,
+                options.InitialMode == CameraCaptureMode.Video);
             _activity.StartActivityForResult(intent, RequestCode);
             return _pending.Task;
         }
@@ -58,36 +62,38 @@ public sealed class AndroidCameraCaptureLauncher : ICameraCaptureLauncher
 
         if (pending is null)
         {
-            ClearPendingBridge();
+            CameraCaptureBridge.Clear();
             return;
         }
 
         if (resultCode == Result.Ok)
         {
-            var bytes = CameraCaptureBridge.PendingJpeg;
+            var bytes = CameraCaptureBridge.PendingData;
+            var mode = CameraCaptureBridge.PendingMode;
             var baseIndex = CameraCaptureBridge.PendingBaseIndex;
             var slotIndex = CameraCaptureBridge.PendingSlotIndex;
-            ClearPendingBridge();
+            CameraCaptureBridge.PendingData = null;
+            CameraCaptureBridge.PendingMode = CameraCaptureMode.Photo;
+            CameraCaptureBridge.PendingBaseIndex = 0;
+            CameraCaptureBridge.PendingSlotIndex = 0;
 
             if (bytes is null || bytes.Length == 0)
             {
+                if (bytes is not null)
+                {
+                    System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);
+                }
+
                 pending.TrySetResult(null);
                 return;
             }
 
-            pending.TrySetResult(new CameraCaptureResult(bytes, baseIndex, slotIndex));
+            pending.TrySetResult(new CameraCaptureResult(bytes, mode, baseIndex, slotIndex));
         }
         else
         {
-            ClearPendingBridge();
+            CameraCaptureBridge.Clear();
             pending.TrySetResult(null);
         }
-    }
-
-    private static void ClearPendingBridge()
-    {
-        CameraCaptureBridge.PendingJpeg = null;
-        CameraCaptureBridge.PendingBaseIndex = 0;
-        CameraCaptureBridge.PendingSlotIndex = 0;
     }
 }

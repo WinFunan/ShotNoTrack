@@ -101,6 +101,85 @@ public sealed class VaultSession : IDisposable
         }
     }
 
+    /// <summary>
+    /// Reads an encrypted media index from <paramref name="indexSlotIndex"/>,
+    /// then reads and reassembles all referenced shard slots. The returned data
+    /// buffer is the caller's responsibility to zero after use.
+    /// </summary>
+    public ShardedMediaReadResult ReadShardedMedia(int indexSlotIndex)
+    {
+        ThrowIfDisposed();
+        if (indexSlotIndex < 0 || indexSlotIndex >= _slotCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(indexSlotIndex));
+        }
+
+        var indexResult = ReadSlotWithInfo(indexSlotIndex);
+        var indexBytes = indexResult.Data;
+        try
+        {
+            if (indexResult.Info.Type != SlotMediaType.Index)
+            {
+                throw new InvalidDataException("Slot is not a sharded-media index.");
+            }
+
+            var index = ShardedMediaFormat.Parse(indexBytes, _slotCount, _slotSize, indexSlotIndex);
+            var totalLength = index.TotalLength;
+            if (totalLength <= 0 || totalLength > int.MaxValue)
+            {
+                throw new InvalidDataException("Sharded media is too large to read into memory.");
+            }
+
+            var data = new byte[(int)totalLength];
+            try
+            {
+                var offset = 0;
+                for (var i = 0; i < index.ShardSlots.Length; i++)
+                {
+                    var expectedLength = (int)Math.Min(_slotSize, totalLength - offset);
+                    var shard = ReadSlotWithInfo(index.ShardSlots[i]);
+                    try
+                    {
+                        if (shard.Info.Type != SlotMediaType.Shard ||
+                            shard.Data.Length != expectedLength)
+                        {
+                            throw new InvalidDataException(
+                                $"Shard slot {index.ShardSlots[i]} does not match the media index.");
+                        }
+
+                        shard.Data.AsSpan().CopyTo(data.AsSpan(offset, expectedLength));
+                        offset += expectedLength;
+                    }
+                    finally
+                    {
+                        CryptographicOperations.ZeroMemory(shard.Data);
+                    }
+                }
+
+                if (offset != totalLength)
+                {
+                    throw new InvalidDataException("Sharded media length mismatch.");
+                }
+
+                return new ShardedMediaReadResult(
+                    indexSlotIndex,
+                    index.MediaType,
+                    totalLength,
+                    index.ShardSlots,
+                    data);
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(data);
+                throw;
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(indexBytes);
+        }
+    }
+
     private bool TryReadMeta(ReadOnlySpan<byte> slotHeader, out SlotMeta meta, out byte[] slotKey)
     {
         meta = default;

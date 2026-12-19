@@ -4,14 +4,18 @@ using Android.Content;
 using Android.Content.PM;
 using Android.Graphics;
 using Android.OS;
+using Android.Runtime;
 using Android.Views;
 using Android.Widget;
 using AndroidX.AppCompat.App;
 using AndroidX.Camera.Core;
 using AndroidX.Camera.Lifecycle;
+using AndroidX.Camera.Video;
 using AndroidX.Camera.View;
 using AndroidX.Core.App;
 using AndroidX.Core.Content;
+using AndroidX.Core.Util;
+using ShotNoTrack.Core;
 using ShotNoTrack.Services;
 
 namespace ShotNoTrack.Android;
@@ -25,20 +29,42 @@ public class CameraActivity : AppCompatActivity
 {
     public const string ExtraBaseCount = "shotnotrack.camera.base_count";
     public const string ExtraSlotsPerBase = "shotnotrack.camera.slots_per_base";
+    public const string ExtraSlotBodySize = "shotnotrack.camera.slot_body_size";
     public const string ExtraBaseIndex = "shotnotrack.camera.base_index";
     public const string ExtraSlotIndex = "shotnotrack.camera.slot_index";
+    public const string ExtraInitialVideoMode = "shotnotrack.camera.initial_video_mode";
 
     private const int CameraPermissionRequest = 1001;
+    private const long MaxVideoBytesCap = 256L * 1024 * 1024;
+    private const long MaxVideoDurationMillis = 10 * 60 * 1000;
 
     private FrameLayout? _root;
     private PreviewView? _previewView;
     private Spinner? _baseSpinner;
     private Spinner? _slotSpinner;
+    private Button? _focusButton;
+    private Button? _modeButton;
+    private Button? _captureButton;
+    private TextView? _statusText;
     private ImageCapture? _imageCapture;
+    private VideoCapture? _videoCapture;
+    private Recorder? _recorder;
+    private Preview? _preview;
+    private CameraSelector? _cameraSelector;
     private ProcessCameraProvider? _cameraProvider;
     private ICameraControl? _cameraControl;
     private TextView? _focusIndicator;
+    private Recording? _recording;
+    private Handler? _recordingTimerHandler;
+    private string? _tempVideoPath;
+    private bool _videoMode;
     private bool _capturing;
+    private bool _recordingInProgress;
+    private bool _stoppingRecording;
+    private bool _finalizing;
+    private bool _destroyed;
+    private long _recordingStartedAtMs;
+    private long _maxVideoBytes = MaxVideoBytesCap;
     private int _pendingBaseIndex;
     private int _pendingSlotIndex;
 
@@ -53,8 +79,16 @@ public class CameraActivity : AppCompatActivity
         var intent = Intent;
         var baseCount = Math.Clamp(intent?.GetIntExtra(ExtraBaseCount, 1) ?? 1, 1, 32);
         var slotsPerBase = Math.Clamp(intent?.GetIntExtra(ExtraSlotsPerBase, 1) ?? 1, 1, 128);
+        var slotBodySize = Math.Clamp(
+            intent?.GetIntExtra(ExtraSlotBodySize, 512 * 1024) ?? 512 * 1024,
+            VaultLayout.MinSlotBodySize,
+            VaultLayout.MaxSlotBodySize);
         var initialBase = Math.Clamp(intent?.GetIntExtra(ExtraBaseIndex, 0) ?? 0, 0, baseCount - 1);
         var initialSlot = Math.Clamp(intent?.GetIntExtra(ExtraSlotIndex, 0) ?? 0, 0, slotsPerBase - 1);
+        _videoMode = intent?.GetBooleanExtra(ExtraInitialVideoMode, false) ?? false;
+        _maxVideoBytes = Math.Min(
+            MaxVideoBytesCap,
+            Math.Max(1L, (long)slotBodySize * slotsPerBase));
 
         var root = new FrameLayout(this);
         _root = root;
@@ -106,27 +140,64 @@ public class CameraActivity : AppCompatActivity
         topParams.TopMargin = Dp(12);
         root.AddView(topPanel, topParams);
 
-        var bottomPanel = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var bottomPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
         bottomPanel.SetGravity(GravityFlags.Center);
+        _statusText = new TextView(this)
+        {
+            Text = string.Empty,
+            Gravity = GravityFlags.Center,
+        };
+        _statusText.SetTextColor(Color.ParseColor("#FFFF6B6B"));
+        _statusText.TextSize = 13;
+        _statusText.SetPadding(0, 0, 0, Dp(6));
+        _statusText.Visibility = ViewStates.Gone;
+        bottomPanel.AddView(
+            _statusText,
+            new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent,
+                ViewGroup.LayoutParams.WrapContent));
 
-        var focusButton = new Button(this) { Text = Localization.Current.CameraFocusButton };
-        focusButton.Click += (_, _) => FocusAtCenter();
-        var focusParams = new LinearLayout.LayoutParams(Dp(112), Dp(56));
-        focusParams.RightMargin = Dp(12);
-        bottomPanel.AddView(focusButton, focusParams);
+        var buttonRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        buttonRow.SetGravity(GravityFlags.Center);
 
-        var captureButton = new Button(this) { Text = Localization.Current.CameraCaptureButton };
-        captureButton.Click += (_, _) => Capture();
-        bottomPanel.AddView(captureButton, new LinearLayout.LayoutParams(Dp(180), Dp(56)));
+        _focusButton = new Button(this) { Text = Localization.Current.CameraFocusButton };
+        _focusButton.Click += (_, _) => FocusAtCenter();
+        var focusParams = new LinearLayout.LayoutParams(0, Dp(56), 1f);
+        focusParams.LeftMargin = Dp(4);
+        focusParams.RightMargin = Dp(4);
+        buttonRow.AddView(_focusButton, focusParams);
+
+        _modeButton = new Button(this);
+        _modeButton.Click += (_, _) => ToggleMode();
+        var modeParams = new LinearLayout.LayoutParams(0, Dp(56), 1f);
+        modeParams.LeftMargin = Dp(4);
+        modeParams.RightMargin = Dp(4);
+        buttonRow.AddView(_modeButton, modeParams);
+
+        _captureButton = new Button(this);
+        _captureButton.Click += (_, _) => OnCaptureButtonClick();
+        var captureParams = new LinearLayout.LayoutParams(0, Dp(56), 1.15f);
+        captureParams.LeftMargin = Dp(4);
+        captureParams.RightMargin = Dp(4);
+        buttonRow.AddView(_captureButton, captureParams);
+
+        bottomPanel.AddView(
+            buttonRow,
+            new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent,
+                ViewGroup.LayoutParams.WrapContent));
 
         var bottomParams = new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WrapContent,
+            ViewGroup.LayoutParams.MatchParent,
             ViewGroup.LayoutParams.WrapContent,
             GravityFlags.Bottom | GravityFlags.CenterHorizontal);
-        bottomParams.BottomMargin = Dp(48);
+        bottomParams.LeftMargin = Dp(8);
+        bottomParams.RightMargin = Dp(8);
+        bottomParams.BottomMargin = Dp(40);
         root.AddView(bottomPanel, bottomParams);
 
         SetContentView(root);
+        UpdateModeUi();
 
         if (ContextCompat.CheckSelfPermission(this, global::Android.Manifest.Permission.Camera) != Permission.Granted)
         {
@@ -201,24 +272,15 @@ public class CameraActivity : AppCompatActivity
             var cameraProvider = (ProcessCameraProvider?)ProcessCameraProvider.GetInstance(this).Get()
                 ?? throw new InvalidOperationException("Camera provider is unavailable.");
             _cameraProvider = cameraProvider;
-            cameraProvider.UnbindAll();
-
-            var preview = new Preview.Builder().Build();
-            var imageCapture = new ImageCapture.Builder()
-                .SetCaptureMode(ImageCapture.CaptureModeMinimizeLatency)
-                .SetTargetResolution(new global::Android.Util.Size(1280, 720))
-                .SetJpegQuality(80)
-                .Build();
-            _imageCapture = imageCapture;
-
-            var selector = CameraSelector.DefaultBackCamera
+            _cameraSelector = CameraSelector.DefaultBackCamera
                 ?? throw new InvalidOperationException("No back camera is available.");
             var previewView = _previewView
                 ?? throw new InvalidOperationException("Preview view is unavailable.");
 
-            var camera = cameraProvider.BindToLifecycle(this, selector, preview, imageCapture);
-            _cameraControl = camera?.CameraControl;
-            preview.SurfaceProvider = previewView.SurfaceProvider;
+            _preview = new Preview.Builder().Build();
+            _preview.SurfaceProvider = previewView.SurfaceProvider;
+            BindUseCases();
+            UpdateModeUi();
         }
         catch (Exception ex)
         {
@@ -226,6 +288,133 @@ public class CameraActivity : AppCompatActivity
             SetResult(Result.Canceled);
             Finish();
         }
+    }
+
+    private void BindUseCases()
+    {
+        var cameraProvider = _cameraProvider;
+        var selector = _cameraSelector;
+        var preview = _preview;
+        if (cameraProvider is null || selector is null || preview is null)
+        {
+            return;
+        }
+
+        cameraProvider.UnbindAll();
+        _imageCapture = null;
+        _videoCapture = null;
+        _recorder = null;
+        _cameraControl = null;
+
+        if (_videoMode)
+        {
+            var recorder = new Recorder.Builder().Build();
+            var videoCapture = VideoCapture.WithOutput(recorder);
+            _recorder = recorder;
+            _videoCapture = videoCapture;
+            var camera = cameraProvider.BindToLifecycle(this, selector, preview, videoCapture);
+            _cameraControl = camera?.CameraControl;
+        }
+        else
+        {
+            var imageCapture = new ImageCapture.Builder()
+                .SetCaptureMode(ImageCapture.CaptureModeMinimizeLatency)
+                .SetTargetResolution(new global::Android.Util.Size(1280, 720))
+                .SetJpegQuality(80)
+                .Build();
+            _imageCapture = imageCapture;
+            var camera = cameraProvider.BindToLifecycle(this, selector, preview, imageCapture);
+            _cameraControl = camera?.CameraControl;
+        }
+    }
+
+    private void UpdateModeUi()
+    {
+        var localization = Localization.Current;
+        var mode = _videoMode ? CameraCaptureMode.Video : CameraCaptureMode.Photo;
+        if (_modeButton is not null)
+        {
+            _modeButton.Text = localization.CameraModeButton(mode);
+            _modeButton.Enabled = !_capturing && !_finalizing;
+        }
+
+        if (_captureButton is not null)
+        {
+            _captureButton.Text = _videoMode
+                ? (_recordingInProgress ? localization.CameraStopButton : localization.CameraRecordButton)
+                : localization.CameraCaptureButton;
+            _captureButton.Enabled = !_finalizing &&
+                (!_capturing || (_recordingInProgress && !_stoppingRecording));
+        }
+
+        if (_focusButton is not null)
+        {
+            _focusButton.Enabled = !_capturing && !_finalizing;
+        }
+
+        if (_baseSpinner is not null)
+        {
+            _baseSpinner.Enabled = !_capturing && !_finalizing;
+        }
+
+        if (_slotSpinner is not null)
+        {
+            _slotSpinner.Enabled = !_capturing && !_finalizing;
+        }
+
+        if (!_recordingInProgress && !_finalizing && _statusText is not null)
+        {
+            _statusText.Visibility = ViewStates.Gone;
+        }
+    }
+
+    private void ToggleMode()
+    {
+        if (_capturing || _finalizing || _recordingInProgress)
+        {
+            return;
+        }
+
+        _videoMode = !_videoMode;
+        try
+        {
+            BindUseCases();
+            UpdateModeUi();
+        }
+        catch (Exception ex)
+        {
+            _videoMode = !_videoMode;
+            try
+            {
+                BindUseCases();
+            }
+            catch
+            {
+                // The original mode's bind error is handled by StartCamera or a later retry.
+            }
+
+            UpdateModeUi();
+            Toast.MakeText(this, Localization.Current.CameraStartFailed(ex.Message), ToastLength.Long)?.Show();
+        }
+    }
+
+    private void OnCaptureButtonClick()
+    {
+        if (_videoMode)
+        {
+            if (_recordingInProgress)
+            {
+                StopRecording();
+            }
+            else
+            {
+                StartRecording();
+            }
+
+            return;
+        }
+
+        CapturePhoto();
     }
 
     private void OnPreviewTouch(object? sender, View.TouchEventArgs e)
@@ -316,7 +505,7 @@ public class CameraActivity : AppCompatActivity
             800);
     }
 
-    private void Capture()
+    private void CapturePhoto()
     {
         var imageCapture = _imageCapture;
         if (_capturing || imageCapture is null)
@@ -327,33 +516,382 @@ public class CameraActivity : AppCompatActivity
         _capturing = true;
         _pendingBaseIndex = _baseSpinner?.SelectedItemPosition ?? 0;
         _pendingSlotIndex = _slotSpinner?.SelectedItemPosition ?? 0;
+        UpdateModeUi();
         try
         {
             imageCapture.TakePicture(
                 ContextCompat.GetMainExecutor(this),
-                new CaptureCallback(OnCaptured, OnCaptureError));
+                new CaptureCallback(OnPhotoCaptured, OnPhotoCaptureError));
         }
         catch (Exception ex)
         {
-            _capturing = false;
-            OnCaptureError(ex);
+            OnPhotoCaptureError(ex);
         }
     }
 
-    private void OnCaptured(byte[] jpeg)
+    private void OnPhotoCaptured(byte[] jpeg)
     {
+        if (_destroyed)
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(jpeg);
+            return;
+        }
+
         _capturing = false;
-        CameraCaptureBridge.PendingJpeg = jpeg;
+        CameraCaptureBridge.Clear();
+        CameraCaptureBridge.PendingData = jpeg;
+        CameraCaptureBridge.PendingMode = CameraCaptureMode.Photo;
         CameraCaptureBridge.PendingBaseIndex = _pendingBaseIndex;
         CameraCaptureBridge.PendingSlotIndex = _pendingSlotIndex;
         SetResult(Result.Ok);
         Finish();
     }
 
-    private void OnCaptureError(Exception ex)
+    private void OnPhotoCaptureError(Exception ex)
     {
         _capturing = false;
+        UpdateModeUi();
         Toast.MakeText(this, Localization.Current.CaptureFailed(ex.Message), ToastLength.Long)?.Show();
+    }
+
+    private void StartRecording()
+    {
+        if (_capturing || _finalizing || _recordingInProgress ||
+            _videoCapture is null || _recorder is null)
+        {
+            return;
+        }
+
+        string? path = null;
+        try
+        {
+            var directory = CacheDir?.AbsolutePath ?? FilesDir?.AbsolutePath
+                ?? throw new InvalidOperationException("Temporary directory is unavailable.");
+            Directory.CreateDirectory(directory);
+            path = System.IO.Path.Combine(directory, $"snt-rec-{Guid.NewGuid():N}.mp4");
+            var optionsBuilder = new FileOutputOptions.Builder(new Java.IO.File(path));
+            optionsBuilder.SetDurationLimitMillis(MaxVideoDurationMillis);
+            optionsBuilder.SetFileSizeLimitReturnJavaLangObject(_maxVideoBytes);
+            var outputOptions = optionsBuilder.Build();
+
+            _pendingBaseIndex = _baseSpinner?.SelectedItemPosition ?? 0;
+            _pendingSlotIndex = _slotSpinner?.SelectedItemPosition ?? 0;
+            _tempVideoPath = path;
+            _recordingInProgress = true;
+            _stoppingRecording = false;
+            _capturing = true;
+            _recordingStartedAtMs = SystemClock.ElapsedRealtime();
+            if (_statusText is not null)
+            {
+                _statusText.Text = Localization.Current.CameraPreparingRecording;
+                _statusText.Visibility = ViewStates.Visible;
+            }
+
+            UpdateModeUi();
+            var pending = _recorder.PrepareRecording(this, outputOptions);
+            _recording = pending.Start(
+                ContextCompat.GetMainExecutor(this),
+                new RecordingEventConsumer(OnVideoRecordEvent));
+            if (_recording is null)
+            {
+                throw new InvalidOperationException("Recorder did not start.");
+            }
+        }
+        catch (Exception ex)
+        {
+            _recording = null;
+            _recordingInProgress = false;
+            _stoppingRecording = false;
+            _capturing = false;
+            _tempVideoPath = null;
+            if (!string.IsNullOrEmpty(path))
+            {
+                var cleanupPath = path;
+                Task.Run(() => OverwriteAndDeleteFile(cleanupPath));
+            }
+
+            UpdateModeUi();
+            Toast.MakeText(this, Localization.Current.CaptureFailed(ex.Message), ToastLength.Long)?.Show();
+        }
+    }
+
+    private void StopRecording()
+    {
+        if (!_recordingInProgress || _stoppingRecording)
+        {
+            return;
+        }
+
+        _stoppingRecording = true;
+        UpdateModeUi();
+        try
+        {
+            _recording?.Stop();
+        }
+        catch (Exception ex)
+        {
+            CancelVideoRecording(ex.Message);
+        }
+    }
+
+    private void OnVideoRecordEvent(Java.Lang.Object? value)
+    {
+        if (_destroyed || value is null)
+        {
+            return;
+        }
+
+        var className = value.Class?.Name ?? string.Empty;
+        if (className.EndsWith("VideoRecordEvent$Start", StringComparison.Ordinal))
+        {
+            _recordingStartedAtMs = SystemClock.ElapsedRealtime();
+            StartRecordingTimer();
+            UpdateModeUi();
+            return;
+        }
+
+        if (className.EndsWith("VideoRecordEvent$Finalize", StringComparison.Ordinal))
+        {
+            VideoRecordEvent.Finalize? finalize = null;
+            try
+            {
+                finalize = value.JavaCast<VideoRecordEvent.Finalize>();
+            }
+            catch
+            {
+                // Handled below as a finalize error.
+            }
+
+            if (finalize is null)
+            {
+                CancelVideoRecording("Video finalize event is unavailable.");
+                return;
+            }
+
+            HandleVideoFinalize(finalize.Error, finalize.Cause?.Message);
+        }
+    }
+
+    private void HandleVideoFinalize(int error, string? message)
+    {
+        StopRecordingTimer();
+        var path = _tempVideoPath;
+        _tempVideoPath = null;
+        _recording = null;
+        _recordingInProgress = false;
+        _stoppingRecording = false;
+
+        var success = error == VideoRecordEvent.Finalize.ErrorNone &&
+            !string.IsNullOrEmpty(path) &&
+            File.Exists(path);
+        if (!success)
+        {
+            _capturing = false;
+            if (!string.IsNullOrEmpty(path))
+            {
+                var cleanupPath = path;
+                Task.Run(() => OverwriteAndDeleteFile(cleanupPath));
+            }
+
+            if (_statusText is not null)
+            {
+                _statusText.Visibility = ViewStates.Gone;
+            }
+
+            UpdateModeUi();
+            Toast.MakeText(
+                this,
+                Localization.Current.CameraVideoFinalizeError(error, message),
+                ToastLength.Long)?.Show();
+            return;
+        }
+
+        _finalizing = true;
+        UpdateModeUi();
+        if (_statusText is not null)
+        {
+            _statusText.Text = Localization.Current.CameraPreparingRecording;
+            _statusText.Visibility = ViewStates.Visible;
+        }
+
+        var baseIndex = _pendingBaseIndex;
+        var slotIndex = _pendingSlotIndex;
+        var maxVideoBytes = _maxVideoBytes;
+        var finalizePath = path!;
+        Task.Run(() => ReadZeroAndDeleteVideo(finalizePath, maxVideoBytes))
+            .ContinueWith(
+                task => RunOnUiThread(() => CompleteVideoHandoff(task, baseIndex, slotIndex)),
+                TaskScheduler.Default);
+    }
+
+    private static byte[] ReadZeroAndDeleteVideo(string path, long maxBytes)
+    {
+        try
+        {
+            var length = new FileInfo(path).Length;
+            if (length <= 0 || length > maxBytes || length > int.MaxValue)
+            {
+                throw new InvalidOperationException(
+                    "Video output is empty or exceeds the vault/slot capacity.");
+            }
+
+            return File.ReadAllBytes(path);
+        }
+        finally
+        {
+            OverwriteAndDeleteFile(path);
+        }
+    }
+
+    private void CompleteVideoHandoff(
+        Task<byte[]> task,
+        int baseIndex,
+        int slotIndex)
+    {
+        if (_destroyed || IsFinishing || IsDestroyed)
+        {
+            if (task.Status == TaskStatus.RanToCompletion)
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(task.Result);
+            }
+
+            _finalizing = false;
+            return;
+        }
+
+        if (task.Status != TaskStatus.RanToCompletion)
+        {
+            var message = task.Exception?.GetBaseException().Message ?? "Video output could not be read.";
+            ResetAfterVideoReadFailure(message);
+            return;
+        }
+
+        var bytes = task.Result;
+        if (bytes.Length == 0)
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);
+            ResetAfterVideoReadFailure("Video output is empty.");
+            return;
+        }
+
+        CameraCaptureBridge.Clear();
+        CameraCaptureBridge.PendingData = bytes;
+        CameraCaptureBridge.PendingMode = CameraCaptureMode.Video;
+        CameraCaptureBridge.PendingBaseIndex = baseIndex;
+        CameraCaptureBridge.PendingSlotIndex = slotIndex;
+        SetResult(Result.Ok);
+        Finish();
+    }
+
+    private void ResetAfterVideoReadFailure(string message)
+    {
+        _finalizing = false;
+        _capturing = false;
+        if (_statusText is not null)
+        {
+            _statusText.Visibility = ViewStates.Gone;
+        }
+
+        UpdateModeUi();
+        Toast.MakeText(this, Localization.Current.CaptureFailed(message), ToastLength.Long)?.Show();
+    }
+
+    private void CancelVideoRecording(string message)
+    {
+        StopRecordingTimer();
+        var path = _tempVideoPath;
+        _tempVideoPath = null;
+        _recording = null;
+        _recordingInProgress = false;
+        _stoppingRecording = false;
+        _capturing = false;
+        if (!string.IsNullOrEmpty(path))
+        {
+            var cleanupPath = path;
+            Task.Run(() => OverwriteAndDeleteFile(cleanupPath));
+        }
+
+        if (_statusText is not null)
+        {
+            _statusText.Visibility = ViewStates.Gone;
+        }
+
+        UpdateModeUi();
+        Toast.MakeText(this, Localization.Current.CaptureFailed(message), ToastLength.Long)?.Show();
+    }
+
+    private void StartRecordingTimer()
+    {
+        StopRecordingTimer();
+        var handler = new Handler(Looper.MainLooper!);
+        _recordingTimerHandler = handler;
+        UpdateRecordingTimer();
+    }
+
+    private void UpdateRecordingTimer()
+    {
+        if (!_recordingInProgress || _destroyed)
+        {
+            return;
+        }
+
+        var seconds = (int)((SystemClock.ElapsedRealtime() - _recordingStartedAtMs) / 1000);
+        if (_statusText is not null)
+        {
+            _statusText.Text = Localization.Current.CameraRecordingStatus(seconds);
+            _statusText.Visibility = ViewStates.Visible;
+        }
+
+        _recordingTimerHandler?.PostDelayed(new RunnableAction(UpdateRecordingTimer), 500);
+    }
+
+    private void StopRecordingTimer()
+    {
+        var handler = _recordingTimerHandler;
+        _recordingTimerHandler = null;
+        handler?.RemoveCallbacksAndMessages(null);
+    }
+
+    private static void OverwriteAndDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                var length = new FileInfo(path).Length;
+                using var stream = new FileStream(
+                    path,
+                    FileMode.Open,
+                    FileAccess.Write,
+                    FileShare.None);
+                var zeros = new byte[64 * 1024];
+                long remaining = length;
+                while (remaining > 0)
+                {
+                    var count = (int)Math.Min(zeros.Length, remaining);
+                    stream.Write(zeros, 0, count);
+                    remaining -= count;
+                }
+
+                stream.Flush(true);
+            }
+        }
+        catch
+        {
+            // Best-effort overwrite; deletion below still runs.
+        }
+
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch
+        {
+            // Best-effort cleanup of the temporary plaintext video file.
+        }
     }
 
     private int Dp(int value)
@@ -361,8 +899,50 @@ public class CameraActivity : AppCompatActivity
 
     protected override void OnDestroy()
     {
+        _destroyed = true;
+        StopRecordingTimer();
+        if (_recording is not null)
+        {
+            try
+            {
+                _recording.Stop();
+            }
+            catch
+            {
+                // Recording may already be finalizing.
+            }
+
+            try
+            {
+                _recording.Close();
+            }
+            catch
+            {
+                // Best-effort close.
+            }
+
+            _recording = null;
+        }
+
+        var tempPath = _tempVideoPath;
+        _tempVideoPath = null;
+        if (!string.IsNullOrEmpty(tempPath))
+        {
+            var cleanupPath = tempPath;
+            Task.Run(() => OverwriteAndDeleteFile(cleanupPath));
+        }
+
+        _recordingInProgress = false;
+        _stoppingRecording = false;
+        _capturing = false;
+
         _cameraProvider?.UnbindAll();
         _cameraProvider = null;
+        _cameraSelector = null;
+        _preview = null;
+        _imageCapture = null;
+        _videoCapture = null;
+        _recorder = null;
         _cameraControl = null;
         if (_previewView is not null)
         {
@@ -382,6 +962,18 @@ public class CameraActivity : AppCompatActivity
         }
 
         public void Run() => _action();
+    }
+
+    private sealed class RecordingEventConsumer : Java.Lang.Object, IConsumer
+    {
+        private readonly Action<Java.Lang.Object?> _onEvent;
+
+        public RecordingEventConsumer(Action<Java.Lang.Object?> onEvent)
+        {
+            _onEvent = onEvent;
+        }
+
+        public void Accept(Java.Lang.Object? value) => _onEvent(value);
     }
 
     private sealed class CaptureCallback : ImageCapture.OnImageCapturedCallback

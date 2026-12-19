@@ -118,6 +118,9 @@
                     <Button Content="{Binding L.CapturePhotoButton}"
                             Command="{Binding CapturePhotoCommand}"
                             Margin="0,0,8,8" />
+                    <Button Content="{Binding L.CaptureVideoButton}"
+                            Command="{Binding CaptureVideoCommand}"
+                            Margin="0,0,8,8" />
                     <Button Content="{Binding L.ActivateButton}"
                             Command="{Binding ActivateBaseCommand}"
                             Margin="0,0,8,8" />

@@ -8,9 +8,9 @@ namespace ShotNoTrack.Android;
 
 /// <summary>
 /// Exports decrypted slot content to a user-visible location. On Android 10+
-/// this uses MediaStore (Pictures/ShotNoTrack or Download/ShotNoTrack) without
-/// requiring legacy storage permissions; older versions fall back to the app's
-/// external files directory.
+/// this uses MediaStore (Pictures/ShotNoTrack, Movies/ShotNoTrack or
+/// Download/ShotNoTrack) without requiring legacy storage permissions; older
+/// versions fall back to the app's external files directory.
 /// </summary>
 public sealed class AndroidSlotExporter : ISlotExporter
 {
@@ -28,21 +28,27 @@ public sealed class AndroidSlotExporter : ISlotExporter
 
     private string ExportCore(byte[] data, SlotMediaType type, int slotIndex)
     {
-        var (extension, mimeType, isImage) = type switch
+        var (extension, mimeType, kind) = type switch
         {
-            SlotMediaType.Photo => (".jpg", "image/jpeg", true),
-            SlotMediaType.Text => (".txt", "text/plain", false),
-            _ => (".bin", "application/octet-stream", false),
+            SlotMediaType.Photo => (".jpg", "image/jpeg", ExportKind.Image),
+            SlotMediaType.Video => (".mp4", "video/mp4", ExportKind.Video),
+            SlotMediaType.Text => (".txt", "text/plain", ExportKind.Download),
+            _ => (".bin", "application/octet-stream", ExportKind.Download),
         };
 
         var fileName = $"ShotNoTrack_slot{slotIndex:00}_{DateTime.Now:yyyyMMdd_HHmmss_fff}{extension}";
 
         if (OperatingSystem.IsAndroidVersionAtLeast(29))
         {
-            return ExportViaMediaStore(data, fileName, mimeType, isImage);
+            return ExportViaMediaStore(data, fileName, mimeType, kind);
         }
 
-        var baseDir = _context.GetExternalFilesDir(isImage ? "Pictures" : "Download")?.AbsolutePath
+        var baseDir = _context.GetExternalFilesDir(kind switch
+            {
+                ExportKind.Image => "Pictures",
+                ExportKind.Video => "Movies",
+                _ => "Download",
+            })?.AbsolutePath
             ?? _context.FilesDir?.AbsolutePath
             ?? Path.GetTempPath();
         Directory.CreateDirectory(baseDir);
@@ -51,20 +57,32 @@ public sealed class AndroidSlotExporter : ISlotExporter
         return path;
     }
 
-    private string ExportViaMediaStore(byte[] data, string fileName, string mimeType, bool isImage)
+    private string ExportViaMediaStore(
+        byte[] data,
+        string fileName,
+        string mimeType,
+        ExportKind kind)
     {
         var resolver = _context.ContentResolver
             ?? throw new InvalidOperationException("Content resolver is unavailable.");
-        var relativeDirectory = isImage ? "Pictures/ShotNoTrack" : "Download/ShotNoTrack";
+        var relativeDirectory = kind switch
+        {
+            ExportKind.Image => "Pictures/ShotNoTrack",
+            ExportKind.Video => "Movies/ShotNoTrack",
+            _ => "Download/ShotNoTrack",
+        };
         var values = new ContentValues();
         values.Put(MediaStore.IMediaColumns.DisplayName, fileName);
         values.Put(MediaStore.IMediaColumns.MimeType, mimeType);
         values.Put(MediaStore.IMediaColumns.RelativePath, relativeDirectory);
         values.Put(MediaStore.IMediaColumns.IsPending, 1);
 
-        var collection = isImage
-            ? MediaStore.Images.Media.GetContentUri(MediaStore.VolumeExternalPrimary)
-            : MediaStore.Downloads.GetContentUri(MediaStore.VolumeExternalPrimary);
+        var collection = kind switch
+        {
+            ExportKind.Image => MediaStore.Images.Media.GetContentUri(MediaStore.VolumeExternalPrimary),
+            ExportKind.Video => MediaStore.Video.Media.GetContentUri(MediaStore.VolumeExternalPrimary),
+            _ => MediaStore.Downloads.GetContentUri(MediaStore.VolumeExternalPrimary),
+        };
         var uri = resolver.Insert(collection, values)
             ?? throw new IOException("Could not create a MediaStore entry.");
         try
@@ -94,5 +112,12 @@ public sealed class AndroidSlotExporter : ISlotExporter
 
             throw;
         }
+    }
+
+    private enum ExportKind
+    {
+        Image,
+        Video,
+        Download,
     }
 }

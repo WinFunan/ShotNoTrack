@@ -23,7 +23,7 @@ installable Android Debug APKs with GitHub Actions.
 | Danger enhanced sub-option | ✅ Optional: strong shaking triggers the same stress exit as screen-off; on the slot page, one finger must continuously hold a fixed bottom enable area outside the ScrollViewer (multi-touch; operate with another finger); releasing triggers stress exit |
 | Secure keyboard & password strength | ✅ Optional in-app secure keyboard (no system IME); lightweight password strength indicator |
 | Post-unlock operations screen | ✅ Unlocking opens a child Activity; the main Activity resets before navigation and reloads a locked vault state on return |
-| Decrypted viewing/export | ✅ Photo slots show an in-app preview and full-screen viewer; export requires a second confirmation; Android 10+ saves to Pictures/ShotNoTrack via MediaStore (text/other to Download/ShotNoTrack) |
+| Decrypted viewing/export | ✅ Photo slots (including reassembled sharded photos) show an in-app preview and full-screen viewer; in-app video playback is not implemented yet; export requires a second confirmation; Android 10+ saves to Pictures/ShotNoTrack via MediaStore (videos to Movies/ShotNoTrack, text/other to Download/ShotNoTrack) |
 | Crash-safe transactions (WAL) | ✅ Fixed write-ahead journal; slot writes / base activation survive power loss; vault creation uses temp file + atomic rename |
 | Android APK | ✅ Built with GitHub Actions |
 | Single container file (randomly prefilled) | ✅ |
@@ -39,8 +39,8 @@ installable Android Debug APKs with GitHub Actions.
 | Writing requires no password (writing to an unactivated base silently loses data) | ✅ |
 | Activation = regenerate keys and clear the base | ✅ |
 | Post-quantum KEM | ✅ ML-KEM-768 |
-| Camera capture | ✅ CameraX single JPEG; base/slot selectors and tap-to-focus in the camera screen |
-| Video | ⏳ To be implemented |
+| Camera capture | ✅ CameraX single JPEG + silent video (photo/video mode switch); base/slot selectors and tap-to-focus in the camera screen |
+| Video & slot sharding | ✅ Photos/videos larger than one slot are automatically sharded: the starting slot stores an encrypted index and the following consecutive slots store shards; the Base screen reassembles by index for reading/preview/export. Multi-slot writes are not one WAL transaction; video recording briefly uses an app-private temp file (see limitation 3) |
 | Full metadata resistance (ctime, block-level write patterns) | ⏳ Design phase |
 
 > Note: .NET 10's built-in `MLKem` is **not supported** on Android/iOS/macOS
@@ -63,9 +63,9 @@ ShotNoTrack.Core/          Core container, crypto, sessions
 ShotNoTrack/               Shared Avalonia UI
   Services/                Platform camera interfaces
 ShotNoTrack.Android/       Android host
-  CameraActivity.cs        CameraX capture into memory
+  CameraActivity.cs        CameraX photo/silent-video capture
   AndroidCameraCaptureLauncher.cs
-  CameraCaptureBridge.cs   In-process JPEG handoff
+  CameraCaptureBridge.cs   In-process photo/video byte handoff
 ShotNoTrack.Core.Tests/    xUnit tests
 .github/workflows/         Android CI
 ```
@@ -316,17 +316,26 @@ empty slots are not mistaken for used slots.
 
 ### Camera capture
 
-The Android side uses CameraX's `ImageCapture` to capture a JPEG directly into memory.
-The camera screen lets the user choose the target base and slot, and focus by tapping
-the preview or pressing the focus button:
+The Android side uses CameraX `ImageCapture` for JPEG and `Recorder`/`VideoCapture`
+for silent video. The camera screen can switch photo/video mode, choose the starting
+base/slot, and focus by tapping the preview or pressing the focus button:
 
-1. `CameraActivity` receives an `ImageProxy` through `ImageCapture.OnImageCapturedCallback`.
-2. The JPEG bytes are copied out of `PlaneProxy.Buffer`.
-3. The bytes and the selected base/slot are handed to the Avalonia activity through an
-   in-process static bridge (no temporary files are written).
-4. `MainViewModel` calls `Vault.SaveSlot` to encrypt and write the bytes to the selected
-   base/slot.
-5. After writing, `CryptographicOperations.ZeroMemory` clears the JPEG buffer.
+1. Photo: `CameraActivity` receives an `ImageProxy` through
+   `ImageCapture.OnImageCapturedCallback` and copies JPEG bytes out of
+   `PlaneProxy.Buffer`; an in-process static bridge hands the bytes and selected
+   base/slot to the Avalonia activity (no temporary files on the photo path).
+2. Video: `CameraActivity` records a silent MP4 into an app-private cache temporary
+   file, then reads it into memory on a background thread, best-effort overwrites and
+   deletes the temp file, and hands the bytes over through the same in-process bridge.
+   Recording limits are 10 minutes and `min(256 MiB, slotSize × slotsPerBase)`.
+3. `MainViewModel` calls `Vault.SaveSlot` if the media fits in one slot; otherwise it
+   calls `Vault.SaveShardedMedia`: consecutive slots after the chosen start slot store
+   shards (`SlotMediaType.Shard`), and the start slot receives an encrypted index
+   (`SlotMediaType.Index`) last. The index payload itself is protected by the slot's
+   AEAD encryption. If not enough consecutive slots remain, nothing is written.
+4. After writing, `CryptographicOperations.ZeroMemory` clears the JPEG/MP4 buffer.
+5. The Base screen hides shard rows; reading an index slot reassembles the full media
+   from the encrypted index for preview/export.
 
 The camera activity also sets `FLAG_SECURE`, keeping the preview and screenshots out
 of recent-apps thumbnails.
@@ -341,10 +350,19 @@ of recent-apps thumbnails.
    APFS/Btrfs/ZFS snapshots, NTFS USN, and flash FTL may retain old data.
 2. **Secure deletion on flash storage is not possible.** Overwriting a slot only
    logically deletes the old data; physical old blocks may remain.
-3. **The camera only supports single JPEGs.** Video, burst capture, thumbnail caches,
-   and clearing the screen on background/foreground transitions are still TODO. The
-   current capture path does "memory → encrypt → zero," but CameraX and the system
-   camera stack itself may leave temporary buffers/logs and needs further auditing.
+3. **The camera supports single JPEGs and silent video, with temporary-file and
+   multi-slot boundary caveats.** Photos use CameraX `ImageCapture` directly into
+   memory; videos use CameraX `Recorder` to write a temporary MP4 in the app-private
+   cache directory, then a background read into memory, best-effort zero-overwrite and
+   delete, sharded/encrypted vault write, and zeroing of the memory buffer. If the
+   process is forcefully killed, cleanup fails, or flash FTL/filesystem logs retain old
+   blocks, temporary plaintext video may remain. Video has no audio. In-app video
+   playback, burst capture, thumbnail caches, and clearing the screen on
+   background/foreground transitions are still TODO. Each shard/index slot write is
+   WAL-protected, but "index + shards" is not one transaction; power loss mid-way can
+   leave partial shards or overwrite an old index (the index is written last, so the
+   new media is not treated as complete before commit). CameraX and the system camera
+   stack may still leave temporary buffers/logs and need further auditing.
 4. **Cover traffic is still basic.** By default, screen-off randomly rewrites the
    random padding in slot headers and the journal area, and obfuscates mtime; it does
    not write fake slot records and cannot hide real slot-body changes in before/after
@@ -450,8 +468,8 @@ of recent-apps thumbnails.
 - [x] Configurable base count / slots per base / slot capacity (v4 encrypted manifest)
 - [x] v4 random-looking header envelope: recovery key + optional Android Keystore biometric/lockscreen binding; encrypted manifest/WAL/BaseHeader
 - [ ] KeySlot redesign (8 independent key slots all unlock the same master key) and slot-level steganography (no reserved area)
-- [ ] Video capture and multi-slot sharding
-- [ ] Shard photos/videos across multiple slots with an encrypted index
+- [x] Video capture and multi-slot sharding (CameraX Recorder silent MP4; temporary cache file, see limitation 3)
+- [x] Shard photos/videos across multiple slots with an encrypted index (automatic consecutive shards when larger than one slot; index committed last; Base screen reassembles by index for read/export)
 - [ ] Log-structured random placement inside the single container + encrypted index to reduce block-level localization
 - [x] Screen-off automatic cover traffic (padding/journal randomization) and automatic mtime obfuscation (enabled by default on new vaults)
 - [ ] Full cover traffic (fake slot writes / log-structured layout), backup and index exclusion

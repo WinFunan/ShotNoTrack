@@ -1094,7 +1094,12 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task CapturePhotoAsync()
+    private Task CapturePhotoAsync() => CaptureMediaAsync(CameraCaptureMode.Photo);
+
+    [RelayCommand]
+    private Task CaptureVideoAsync() => CaptureMediaAsync(CameraCaptureMode.Video);
+
+    private async Task CaptureMediaAsync(CameraCaptureMode requestedMode)
     {
         var vault = _vault;
         if (IsBusy || vault is null)
@@ -1118,20 +1123,22 @@ public partial class MainViewModel : ViewModelBase
         var options = new CameraCaptureOptions(
             vault.Config.BaseCount,
             vault.Config.SlotsPerBase,
+            vault.Config.SlotBodySize,
             initialBaseIndex,
-            initialSlotIndex);
+            initialSlotIndex,
+            requestedMode);
 
         IsBusy = true;
         var captureFlowStarted = false;
-        byte[]? photo = null;
+        byte[]? mediaBytes = null;
         try
         {
             captureFlowStarted = true;
             var result = await camera.CaptureAsync(options);
-            photo = result?.Jpeg;
-            if (result is null || photo is null || photo.Length == 0)
+            mediaBytes = result?.Data;
+            if (result is null || mediaBytes is null || mediaBytes.Length == 0)
             {
-                Status = L.PhotoCaptureCancelled;
+                Status = L.MediaCaptureCancelled;
                 return;
             }
 
@@ -1144,27 +1151,76 @@ public partial class MainViewModel : ViewModelBase
                 return;
             }
 
-            if (photo.Length > vault.Config.SlotBodySize)
-            {
-                Status = L.PhotoTooLarge(photo.Length, vault.Config.SlotBodySize);
-                return;
-            }
-
+            var mediaType = result.Mode == CameraCaptureMode.Video
+                ? SlotMediaType.Video
+                : SlotMediaType.Photo;
+            var config = vault.Config;
             var baseIndex = result.BaseIndex;
             var slotIndex = result.SlotIndex;
+            var fitsSingleSlot = mediaBytes.Length <= config.SlotBodySize;
+            if (!fitsSingleSlot)
+            {
+                var shardCountLong = ((long)mediaBytes.Length + config.SlotBodySize - 1) /
+                    config.SlotBodySize;
+                var requiredSlotsLong = 1 + shardCountLong;
+                var availableSlots = config.SlotsPerBase - slotIndex;
+                if (requiredSlotsLong > availableSlots)
+                {
+                    Status = L.MediaNeedsMoreSlots(
+                        (int)Math.Min(requiredSlotsLong, int.MaxValue),
+                        availableSlots,
+                        slotIndex);
+                    return;
+                }
+            }
+
             await _gate.WaitAsync();
             try
             {
-                var bytes = photo;
-                await Task.Run(() => vault.SaveSlot(baseIndex, slotIndex, bytes, SlotMediaType.Photo));
+                var bytes = mediaBytes;
+                ShardedMediaWriteResult? shardedResult = null;
+                if (fitsSingleSlot)
+                {
+                    await Task.Run(() => vault.SaveSlot(baseIndex, slotIndex, bytes, mediaType));
+                }
+                else
+                {
+                    shardedResult = await Task.Run(
+                        () => vault.SaveShardedMedia(baseIndex, slotIndex, mediaType, bytes));
+                }
+
                 SelectedBaseIndex = baseIndex;
                 SlotIndexText = slotIndex.ToString();
-                Status = L.PhotoCaptured(bytes.Length, baseIndex, slotIndex);
+                if (shardedResult is not null)
+                {
+                    Status = L.MediaSharded(
+                        bytes.Length,
+                        mediaType,
+                        baseIndex,
+                        shardedResult.IndexSlot,
+                        shardedResult.ShardSlots.Count,
+                        shardedResult.ShardSlots.Count + 1);
+                }
+                else if (mediaType == SlotMediaType.Video)
+                {
+                    Status = L.VideoCaptured(bytes.Length, baseIndex, slotIndex);
+                }
+                else
+                {
+                    Status = L.PhotoCaptured(bytes.Length, baseIndex, slotIndex);
+                }
             }
             finally
             {
                 _gate.Release();
             }
+        }
+        catch (InsufficientSlotsException ex)
+        {
+            Status = L.MediaNeedsMoreSlots(
+                ex.RequiredSlots,
+                ex.AvailableSlots,
+                ex.StartSlotIndex);
         }
         catch (Exception ex)
         {
@@ -1172,9 +1228,9 @@ public partial class MainViewModel : ViewModelBase
         }
         finally
         {
-            if (photo is not null)
+            if (mediaBytes is not null)
             {
-                CryptographicOperations.ZeroMemory(photo);
+                CryptographicOperations.ZeroMemory(mediaBytes);
             }
 
             if (captureFlowStarted && IsDangerModeEnabled)

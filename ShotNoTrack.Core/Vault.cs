@@ -531,10 +531,15 @@ public sealed class Vault : IDisposable
     /// </summary>
     public void SaveSlot(int baseIndex, int slotIndex, byte[] plaintext, SlotMediaType type)
     {
+        ArgumentNullException.ThrowIfNull(plaintext);
+        SaveSlot(baseIndex, slotIndex, plaintext.AsSpan(), type);
+    }
+
+    public void SaveSlot(int baseIndex, int slotIndex, ReadOnlySpan<byte> plaintext, SlotMediaType type)
+    {
         ThrowIfDisposed();
         ValidateBaseIndex(baseIndex);
         ValidateSlotIndex(slotIndex);
-        ArgumentNullException.ThrowIfNull(plaintext);
         if (plaintext.Length > Config.SlotBodySize)
         {
             throw new ArgumentException(
@@ -566,7 +571,7 @@ public sealed class Vault : IDisposable
             VaultCrypto.Encrypt(slotKey, metaNonce, meta, metaCiphertext, metaTag);
 
             RandomNumberGenerator.Fill(body);
-            plaintext.AsSpan().CopyTo(body);
+            plaintext.CopyTo(body);
 
             var bodyNonce = RandomNumberGenerator.GetBytes(VaultLayout.AesNonceSize);
             var bodyCiphertext = new byte[Config.SlotBodySize];
@@ -596,6 +601,91 @@ public sealed class Vault : IDisposable
             CryptographicOperations.ZeroMemory(body);
             CryptographicOperations.ZeroMemory(slotRecord);
         }
+    }
+
+    /// <summary>
+    /// Splits a Photo/Video payload into consecutive slots starting at
+    /// <paramref name="startSlotIndex"/>: the starting slot stores an encrypted
+    /// index, and the following slots store encrypted shards. Slots are written
+    /// shard-first and the index last, but the multi-slot set is not a single
+    /// journal transaction (each individual slot write is crash-safe WAL).
+    /// Existing content in occupied slots is overwritten.
+    /// </summary>
+    public ShardedMediaWriteResult SaveShardedMedia(
+        int baseIndex,
+        int startSlotIndex,
+        SlotMediaType mediaType,
+        byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return SaveShardedMedia(baseIndex, startSlotIndex, mediaType, data.AsSpan());
+    }
+
+    public ShardedMediaWriteResult SaveShardedMedia(
+        int baseIndex,
+        int startSlotIndex,
+        SlotMediaType mediaType,
+        ReadOnlySpan<byte> data)
+    {
+        ThrowIfDisposed();
+        ValidateBaseIndex(baseIndex);
+        ValidateSlotIndex(startSlotIndex);
+        if (mediaType is not (SlotMediaType.Photo or SlotMediaType.Video))
+        {
+            throw new ArgumentException("Sharded media must be Photo or Video.", nameof(mediaType));
+        }
+
+        if (data.IsEmpty)
+        {
+            throw new ArgumentException("Media data must not be empty.", nameof(data));
+        }
+
+        var slotSize = Config.SlotBodySize;
+        var shardCountLong = ((long)data.Length + slotSize - 1) / slotSize;
+        var requiredSlotsLong = 1 + shardCountLong;
+        var availableSlots = Config.SlotsPerBase - startSlotIndex;
+        if (requiredSlotsLong > availableSlots)
+        {
+            var requiredSlots = (int)Math.Min(requiredSlotsLong, int.MaxValue);
+            throw new InsufficientSlotsException(requiredSlots, availableSlots, startSlotIndex);
+        }
+
+        var shardCount = (int)shardCountLong;
+        var shardSlots = new int[shardCount];
+        for (var i = 0; i < shardCount; i++)
+        {
+            shardSlots[i] = startSlotIndex + 1 + i;
+        }
+
+        // Shards first, index last: readers only treat the media as present once
+        // the index slot has been committed.
+        for (var i = 0; i < shardCount; i++)
+        {
+            var offset = (long)i * slotSize;
+            var length = (int)Math.Min(slotSize, data.Length - offset);
+            SaveSlot(
+                baseIndex,
+                shardSlots[i],
+                data.Slice((int)offset, length),
+                SlotMediaType.Shard);
+        }
+
+        var indexPayload = ShardedMediaFormat.Build(
+            mediaType,
+            data.Length,
+            slotSize,
+            startSlotIndex,
+            shardSlots);
+        try
+        {
+            SaveSlot(baseIndex, startSlotIndex, indexPayload.AsSpan(), SlotMediaType.Index);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(indexPayload);
+        }
+
+        return new ShardedMediaWriteResult(startSlotIndex, mediaType, data.Length, shardSlots);
     }
 
     public VaultSession UnlockBase(int baseIndex, string password)

@@ -30,6 +30,7 @@
     <PackageReference Include="Xamarin.AndroidX.Camera.Camera2" />
     <PackageReference Include="Xamarin.AndroidX.Camera.Core" />
     <PackageReference Include="Xamarin.AndroidX.Camera.Lifecycle" />
+    <PackageReference Include="Xamarin.AndroidX.Camera.Video" />
     <PackageReference Include="Xamarin.AndroidX.Camera.View" />
     <PackageReference Include="Xamarin.AndroidX.Lifecycle.Common" />
     <PackageReference Include="Xamarin.AndroidX.Lifecycle.Runtime" />

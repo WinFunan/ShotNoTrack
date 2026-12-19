@@ -217,6 +217,13 @@ public partial class BaseOperationsViewModel : ViewModelBase
         Slots.Clear();
         foreach (var slot in found)
         {
+            // Shards are internal parts of media referenced by an Index slot;
+            // show the index instead of flooding the list with raw shards.
+            if (slot.Type == SlotMediaType.Shard)
+            {
+                continue;
+            }
+
             _slotIndices.Add(slot.Index);
             Slots.Add(L.SlotListItem(slot.Index, slot.Type, slot.Length));
         }
@@ -253,8 +260,36 @@ public partial class BaseOperationsViewModel : ViewModelBase
             await _gate.WaitAsync();
             try
             {
-                var result = await Task.Run(() => context.Session.ReadSlotWithInfo(slotIndex));
-                var bytes = result.Data;
+                var slotResult = await Task.Run(() => context.Session.ReadSlotWithInfo(slotIndex));
+                byte[] bytes;
+                SlotMediaType mediaType;
+                var isSharded = false;
+                var shardCount = 0;
+                if (slotResult.Info.Type == SlotMediaType.Index)
+                {
+                    CryptographicOperations.ZeroMemory(slotResult.Data);
+                    var sharded = await Task.Run(() => context.Session.ReadShardedMedia(slotIndex));
+                    bytes = sharded.Data;
+                    mediaType = sharded.MediaType;
+                    isSharded = true;
+                    shardCount = sharded.ShardSlots.Count;
+                }
+                else if (slotResult.Info.Type == SlotMediaType.Shard)
+                {
+                    CryptographicOperations.ZeroMemory(slotResult.Data);
+                    if (!_disposed)
+                    {
+                        Status = L.SlotIsShardReadIndex;
+                    }
+
+                    return;
+                }
+                else
+                {
+                    bytes = slotResult.Data;
+                    mediaType = slotResult.Info.Type;
+                }
+
                 var retained = false;
                 try
                 {
@@ -263,7 +298,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
                         return;
                     }
 
-                    if (result.Info.Type == SlotMediaType.Text)
+                    if (mediaType == SlotMediaType.Text)
                     {
                         const int maxPreviewBytes = 4096;
                         var previewLength = Math.Min(bytes.Length, maxPreviewBytes);
@@ -272,20 +307,26 @@ public partial class BaseOperationsViewModel : ViewModelBase
                             ? preview + L.TextPreviewTruncated(bytes.Length - previewLength)
                             : preview;
                     }
+                    else if (mediaType == SlotMediaType.Video)
+                    {
+                        Details = L.VideoDetailsSummary(bytes.Length);
+                    }
                     else
                     {
                         var headerLength = Math.Min(bytes.Length, 16);
                         var hex = Convert.ToHexString(bytes.AsSpan(0, headerLength));
                         Details = L.SlotDetailsSummary(
-                            result.Info.Type,
+                            mediaType,
                             bytes.Length,
                             headerLength,
                             hex,
                             bytes.Length > headerLength);
                     }
 
-                    Status = L.ReadStatus(bytes.Length, result.Info.Type, slotIndex);
-                    SetLoadedSlot(result.Info.Type, slotIndex, bytes);
+                    Status = isSharded
+                        ? L.ReadShardedStatus(bytes.Length, mediaType, slotIndex, shardCount)
+                        : L.ReadStatus(bytes.Length, mediaType, slotIndex);
+                    SetLoadedSlot(mediaType, slotIndex, bytes);
                     retained = true;
                 }
                 finally

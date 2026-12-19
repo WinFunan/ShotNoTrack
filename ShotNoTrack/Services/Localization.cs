@@ -131,6 +131,8 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string CapturePhotoButton => Pick("拍摄照片", "Capture photo");
 
+    public string CaptureVideoButton => Pick("拍摄视频", "Capture video");
+
     public string ActivateButton => Pick("激活 / 重新生成密钥", "Activate / re-key");
 
     public string UnlockBaseButton => Pick("解锁并进入", "Unlock & enter");
@@ -176,8 +178,8 @@ public sealed class Localization : INotifyPropertyChanged
     public string ExportConfirmTitle => Pick("确认导出？", "Export this item?");
 
     public string ExportConfirmMessage => Pick(
-        "导出后文件将不再受 Vault 加密保护：图片会写入系统相册的 Pictures/ShotNoTrack，文本/其他内容会写入 Download/ShotNoTrack。明文文件很难彻底擦除，请确认当前环境安全并确实需要导出。",
-        "The exported file will no longer be protected by the vault: images are written to Pictures/ShotNoTrack in the system gallery, while text/other content goes to Download/ShotNoTrack. Plaintext files are hard to securely erase; make sure it is safe and intended.");
+        "导出后文件将不再受 Vault 加密保护：图片会写入系统相册的 Pictures/ShotNoTrack，视频会写入 Movies/ShotNoTrack，文本/其他内容会写入 Download/ShotNoTrack。明文文件很难彻底擦除，请确认当前环境安全并确实需要导出。",
+        "The exported file will no longer be protected by the vault: images are written to Pictures/ShotNoTrack in the system gallery, videos to Movies/ShotNoTrack, and text/other content to Download/ShotNoTrack. Plaintext files are hard to securely erase; make sure it is safe and intended.");
 
     public string ImageViewerTitle => Pick("图片预览", "Image preview");
 
@@ -521,6 +523,24 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string CameraFocusHint => Pick("点按预览区域对焦", "Tap preview to focus");
 
+    public string CameraModeButton(CameraCaptureMode mode) => mode == CameraCaptureMode.Video
+        ? Pick("视频模式", "Video mode")
+        : Pick("照片模式", "Photo mode");
+
+    public string CameraRecordButton => Pick("录制", "Record");
+
+    public string CameraStopButton => Pick("停止", "Stop");
+
+    public string CameraRecordingStatus(int seconds) => Pick(
+        $"● 录制中… {seconds} 秒",
+        $"● Recording… {seconds}s");
+
+    public string CameraPreparingRecording => Pick("正在准备录制…", "Preparing recording…");
+
+    public string CameraVideoFinalizeError(int error, string? message) => Pick(
+        $"视频录制失败（{error}）：{message ?? "未知错误"}",
+        $"Video recording failed ({error}): {message ?? "unknown error"}");
+
     public string CameraPermissionDenied => Pick("相机权限被拒绝。", "Camera permission denied.");
 
     public string CameraStartFailed(string message) => Pick(
@@ -636,6 +656,10 @@ public sealed class Localization : INotifyPropertyChanged
         "照片拍摄已取消。",
         "Photo capture was cancelled.");
 
+    public string MediaCaptureCancelled => Pick(
+        "拍摄已取消。",
+        "Capture was cancelled.");
+
     public string PhotoTooLarge(int photoBytes, int capacity) => Pick(
         $"照片大小为 {photoBytes} 字节；此 Vault 的 Slot 容量为 {capacity} 字节。",
         $"Photo is {photoBytes} bytes; this vault's slot capacity is {capacity} bytes.");
@@ -643,6 +667,24 @@ public sealed class Localization : INotifyPropertyChanged
     public string PhotoCaptured(int bytes, int baseIndex, int slotIndex) => Pick(
         $"已拍摄 {bytes} 字节并写入 Base {baseIndex:00} 的 Slot {slotIndex:00}。写入后 JPEG 缓冲区已清零。",
         $"Captured {bytes} bytes and wrote them to base {baseIndex:00}, slot {slotIndex:00}. The JPEG buffer was zeroed after the write.");
+
+    public string VideoCaptured(int bytes, int baseIndex, int slotIndex) => Pick(
+        $"已录制 {bytes} 字节视频并写入 Base {baseIndex:00} 的 Slot {slotIndex:00}。写入后 MP4 缓冲区已清零。",
+        $"Recorded {bytes} bytes of video and wrote them to base {baseIndex:00}, slot {slotIndex:00}. The MP4 buffer was zeroed after the write.");
+
+    public string MediaNeedsMoreSlots(int requiredSlots, int availableSlots, int startSlotIndex) => Pick(
+        $"该媒体需要从 Slot {startSlotIndex:00} 起连续的 {requiredSlots} 个 Slot（1 个索引 + 分片），但只剩 {availableSlots} 个可用；请选择更靠前的起始 Slot 或更大的 Vault。",
+        $"This media needs {requiredSlots} consecutive slots from slot {startSlotIndex:00} (1 index + shards), but only {availableSlots} are available. Choose an earlier starting slot or a larger vault.");
+
+    public string MediaSharded(
+        int bytes,
+        SlotMediaType mediaType,
+        int baseIndex,
+        int indexSlot,
+        int shardCount,
+        int totalSlots) => Pick(
+        $"已保存 {bytes} 字节{SlotTypeName(mediaType)}：Base {baseIndex:00} 的 Slot {indexSlot:00} 为加密索引，另有 {shardCount} 个分片（共 {totalSlots} 个连续 Slot）。缓冲区已清零。",
+        $"Saved {bytes} bytes of {mediaType}: base {baseIndex:00}, slot {indexSlot:00} is the encrypted index, with {shardCount} shard(s) ({totalSlots} consecutive slots total). The buffer was zeroed.");
 
     public string CaptureFailed(string message) => Pick(
         $"拍摄失败：{message}",
@@ -669,6 +711,8 @@ public sealed class Localization : INotifyPropertyChanged
             SlotMediaType.Video => "视频",
             SlotMediaType.Audio => "音频",
             SlotMediaType.Text => "文本",
+            SlotMediaType.Index => "索引",
+            SlotMediaType.Shard => "分片",
             _ => "未知",
         };
     }
@@ -683,11 +727,28 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string SlotDetailsSummary(SlotMediaType type, int length, int headerLength, string hex, bool truncated)
     {
+        if (type == SlotMediaType.Video)
+        {
+            return VideoDetailsSummary(length);
+        }
+
         var suffix = truncated ? " …" : string.Empty;
         return IsChinese
             ? $"[{SlotTypeName(type)}] {length} 字节\n前 {headerLength} 字节（十六进制）：{hex}{suffix}"
             : $"[{type}] {length} bytes\nFirst {headerLength} bytes (hex): {hex}{suffix}";
     }
+
+    public string VideoDetailsSummary(int length) => Pick(
+        $"[视频] {length} 字节\n应用内暂不播放视频；请导出为 MP4 后使用系统播放器查看。",
+        $"[Video] {length} bytes\nIn-app video playback is not implemented yet; export the MP4 and open it with the system player.");
+
+    public string SlotIsShardReadIndex => Pick(
+        "该 Slot 是媒体分片，请读取对应的索引 Slot。",
+        "This slot is a media shard; read its index slot instead.");
+
+    public string ReadShardedStatus(int length, SlotMediaType type, int indexSlot, int shardCount) => Pick(
+        $"已按索引 Slot {indexSlot:00} 重组 {length} 字节（{SlotTypeName(type)}，{shardCount} 个分片）。",
+        $"Reassembled {length} bytes ({type}) from index slot {indexSlot:00} with {shardCount} shard(s).");
 
     public string ReadStatus(int length, SlotMediaType type, int slotIndex) => Pick(
         $"已从 Slot {slotIndex:00} 读取 {length} 字节（{SlotTypeName(type)}）。",
