@@ -8,6 +8,15 @@ namespace ShotNoTrack.Core;
 public static class MediaSlotSizing
 {
     /// <summary>
+    /// Target video encoding bitrate used by the camera and the capture-time
+    /// estimate shown before recording. 4 Mbps corresponds to 500,000 bytes/s
+    /// (actual output size varies slightly with encoder and scene content).
+    /// </summary>
+    public const int DefaultVideoEncodingBitRate = 4_000_000;
+
+    public const long DefaultVideoBytesPerSecond = DefaultVideoEncodingBitRate / 8;
+
+    /// <summary>
     /// Total slots a media payload occupies: 1 for a single-slot save, or
     /// 1 index slot + ceil(length / slotBodySize) shard slots when it does not
     /// fit in one slot.
@@ -48,5 +57,27 @@ public static class MediaSlotSizing
         }
 
         return (long)(maxSlots - 1) * slotBodySize;
+    }
+
+    /// <summary>
+    /// Estimates the maximum recordable duration in seconds for a byte budget,
+    /// capped by <paramref name="maxDurationSeconds"/>. Returns 1 second for a
+    /// positive budget smaller than one second's worth of bytes so the UI does
+    /// not show "0 seconds" for tiny test slots.
+    /// </summary>
+    public static int EstimateVideoSeconds(
+        long maxMediaBytes,
+        int maxDurationSeconds,
+        long bytesPerSecond = DefaultVideoBytesPerSecond)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDurationSeconds);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bytesPerSecond);
+        if (maxMediaBytes <= 0)
+        {
+            return 0;
+        }
+
+        var rawSeconds = Math.Max(1L, maxMediaBytes / bytesPerSecond);
+        return (int)Math.Min(maxDurationSeconds, rawSeconds);
     }
 }

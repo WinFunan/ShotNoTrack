@@ -574,6 +574,28 @@ public sealed class Localization : INotifyPropertyChanged
         $"请输入 {minSlots} 到 {maxSlots} 之间的整数。",
         $"Enter an integer between {minSlots} and {maxSlots}.");
 
+    public string CameraVideoEstimatePrompt(int maxSlots) => Pick(
+        $"输入最大 Slot 数后显示预计可拍摄时间（1–{maxSlots}，按约 4 Mbps 估算）。",
+        $"Enter the max slots to see an estimated recording time (1–{maxSlots}, estimated at ~4 Mbps).");
+
+    public string CameraVideoEstimatedDuration(int seconds) => Pick(
+        $"预计最长可拍摄约 {FormatDuration(seconds)}（按约 4 Mbps 估算，实际时长受画面内容/设备编码影响；上限 10 分钟 / 256 MiB）。",
+        $"Estimated max recording time: about {FormatDuration(seconds)} (estimated at ~4 Mbps; actual duration varies with scene/encoder; capped at 10 min / 256 MiB).");
+
+    private string FormatDuration(int seconds)
+    {
+        if (seconds < 60)
+        {
+            return IsChinese ? $"{seconds} 秒" : $"{seconds}s";
+        }
+
+        var minutes = seconds / 60;
+        var remainder = seconds % 60;
+        return IsChinese
+            ? $"{minutes} 分 {remainder} 秒"
+            : $"{minutes}m {remainder}s";
+    }
+
     public string CameraVideoConfirmButton => Pick("确认并录制", "Confirm & record");
 
     public string CameraVideoFinalizeError(int error, string? message) => Pick(

@@ -318,7 +318,9 @@ public class CameraActivity : AppCompatActivity
 
         if (_videoMode)
         {
-            var recorder = new Recorder.Builder().Build();
+            var recorder = new Recorder.Builder()
+                .SetTargetVideoEncodingBitRate(MediaSlotSizing.DefaultVideoEncodingBitRate)
+                .Build();
             var videoCapture = VideoCapture.WithOutput(recorder);
             _recorder = recorder;
             _videoCapture = videoCapture;
@@ -603,12 +605,41 @@ public class CameraActivity : AppCompatActivity
             InputType = global::Android.Text.InputTypes.ClassNumber,
             Hint = localization.CameraVideoMaxSlotsHint(availableSlots),
         };
+        layout.AddView(input);
+
+        var estimate = new TextView(this);
+        estimate.SetTextSize(global::Android.Util.ComplexUnitType.Sp, 13);
+        estimate.SetPadding(0, Dp(8), 0, 0);
+        layout.AddView(estimate);
+
+        var maxDurationSeconds = (int)(MaxVideoDurationMillis / 1000);
+        void UpdateEstimate(string text)
+        {
+            if (int.TryParse(text.Trim(), out var maxSlots) &&
+                maxSlots >= 1 &&
+                maxSlots <= availableSlots)
+            {
+                var maxBytes = Math.Min(
+                    MaxVideoBytesCap,
+                    MediaSlotSizing.GetMaxMediaBytes(maxSlots, _slotBodySize));
+                var estimatedSeconds = MediaSlotSizing.EstimateVideoSeconds(
+                    maxBytes,
+                    maxDurationSeconds);
+                estimate.Text = localization.CameraVideoEstimatedDuration(estimatedSeconds);
+            }
+            else
+            {
+                estimate.Text = localization.CameraVideoEstimatePrompt(availableSlots);
+            }
+        }
+
         if (!string.IsNullOrEmpty(initialText))
         {
             input.Text = initialText;
         }
 
-        layout.AddView(input);
+        UpdateEstimate(initialText ?? string.Empty);
+        input.AddTextChangedListener(new EstimateTextWatcher(UpdateEstimate));
 
         var builder = new global::Android.App.AlertDialog.Builder(this)
             .SetTitle(localization.CameraVideoConfirmTitle)
@@ -1107,6 +1138,27 @@ public class CameraActivity : AppCompatActivity
         }
 
         public void Run() => _action();
+    }
+
+    private sealed class EstimateTextWatcher : Java.Lang.Object, global::Android.Text.ITextWatcher
+    {
+        private readonly Action<string> _onChanged;
+
+        public EstimateTextWatcher(Action<string> onChanged)
+        {
+            _onChanged = onChanged;
+        }
+
+        public void AfterTextChanged(global::Android.Text.IEditable? s)
+            => _onChanged(s?.ToString() ?? string.Empty);
+
+        public void BeforeTextChanged(Java.Lang.ICharSequence? s, int start, int count, int after)
+        {
+        }
+
+        public void OnTextChanged(Java.Lang.ICharSequence? s, int start, int before, int count)
+        {
+        }
     }
 
     private sealed class RecordingEventConsumer : Java.Lang.Object, IConsumer

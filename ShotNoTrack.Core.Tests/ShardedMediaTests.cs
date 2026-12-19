@@ -183,6 +183,19 @@ public sealed class ShardedMediaTests : IDisposable
             () => MediaSlotSizing.GetMaxMediaBytes(0, slotSize));
         Assert.Throws<ArgumentOutOfRangeException>(
             () => MediaSlotSizing.GetMaxMediaBytes(1, 0));
+
+        Assert.Equal(4_000_000, MediaSlotSizing.DefaultVideoEncodingBitRate);
+        Assert.Equal(500_000, MediaSlotSizing.DefaultVideoBytesPerSecond);
+        Assert.Equal(0, MediaSlotSizing.EstimateVideoSeconds(0, 600));
+        Assert.Equal(1, MediaSlotSizing.EstimateVideoSeconds(1, 600));
+        Assert.Equal(4, MediaSlotSizing.EstimateVideoSeconds(2 * 1024 * 1024, 600));
+        Assert.Equal(20, MediaSlotSizing.EstimateVideoSeconds(10 * 1024 * 1024, 600));
+        Assert.Equal(30, MediaSlotSizing.EstimateVideoSeconds(60L * 500_000, 30));
+        Assert.Equal(536, MediaSlotSizing.EstimateVideoSeconds(256L * 1024 * 1024, 600));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => MediaSlotSizing.EstimateVideoSeconds(1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => MediaSlotSizing.EstimateVideoSeconds(1, 60, 0));
     }
 
     [Fact]

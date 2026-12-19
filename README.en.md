@@ -334,9 +334,11 @@ base/slot, and focus by tapping the preview or pressing the focus button:
    Base/start slot. The user must reconfirm the start slot and explicitly enter the
    maximum slots this video may use (including the index slot, 1 through the remaining
    consecutive slots after the start slot); the dialog warns that existing data in
-   those consecutive slots may be overwritten. The recording byte limit is derived
-   from that confirmed max (a 1-slot budget allows a single-slot video; 3+ slots allow
-   the "1 index + shards" layout), capped by 10 minutes and `min(256 MiB, …)`.
+   those consecutive slots may be overwritten and live-displays an estimated maximum
+   recording time (Recorder target bitrate is set to ~4 Mbps; actual time varies with
+   scene content and device encoder). The recording byte limit is derived from that
+   confirmed max (a 1-slot budget allows a single-slot video; 3+ slots allow the
+   "1 index + shards" layout), capped by 10 minutes and `min(256 MiB, …)`.
    At 85% of the byte limit or 30 seconds remaining, the camera UI warns that the
    limit is near / recommends stopping, changes the button to "Stop now", and shows a
    one-time toast. `CameraActivity` records a silent MP4 into an app-private cache

@@ -284,7 +284,8 @@ Android 端使用 CameraX 的 `ImageCapture` 采集 JPEG、`Recorder`/`VideoCapt
    （照片路径不写临时文件）。
 2. 视频：点击录制前会弹出确认对话框，显示当前选择的 Base/起始 Slot，用户必须二次确认起始 Slot
    并显式输入本次视频最大使用的 Slot 数（含索引 Slot，1 到该起始 Slot 之后剩余的连续 Slot 数）；
-   对话框明确警告这些连续 Slot 中的已有数据可能被覆盖。录制大小上限按确认的最大 Slot 数计算
+   对话框明确警告这些连续 Slot 中的已有数据可能被覆盖，并随输入实时显示预计最长可拍摄时间
+   （Recorder 目标码率设为约 4 Mbps，按此估算，实际受画面内容/设备编码影响）。录制大小上限按确认的最大 Slot 数计算
    （1 个 Slot 预算仅允许单 Slot 视频；3 个及以上预算允许“1 索引 + 分片”布局），并受 10 分钟与
    `min(256 MiB, …)` 总上限限制；接近大小 85% 或剩余时间 30 秒时，界面显示“即将达到限制，建议停止”
    并把按钮改为“立即停止”且弹出一次 Toast。`CameraActivity` 将无声 MP4 录制到应用私有 cache
@@ -795,9 +796,11 @@ base/slot, and focus by tapping the preview or pressing the focus button:
    Base/start slot. The user must reconfirm the start slot and explicitly enter the
    maximum slots this video may use (including the index slot, 1 through the remaining
    consecutive slots after the start slot); the dialog warns that existing data in
-   those consecutive slots may be overwritten. The recording byte limit is derived
-   from that confirmed max (a 1-slot budget allows a single-slot video; 3+ slots allow
-   the "1 index + shards" layout), capped by 10 minutes and `min(256 MiB, …)`.
+   those consecutive slots may be overwritten and live-displays an estimated maximum
+   recording time (Recorder target bitrate is set to ~4 Mbps; actual time varies with
+   scene content and device encoder). The recording byte limit is derived from that
+   confirmed max (a 1-slot budget allows a single-slot video; 3+ slots allow the
+   "1 index + shards" layout), capped by 10 minutes and `min(256 MiB, …)`.
    At 85% of the byte limit or 30 seconds remaining, the camera UI warns that the
    limit is near / recommends stopping, changes the button to "Stop now", and shows a
    one-time toast. `CameraActivity` records a silent MP4 into an app-private cache
