@@ -1,0 +1,301 @@
+# 威胁模型与应对
+
+[English](THREAT_MODEL.en.md) | [README](README.md) | [安全策略](SECURITY.md) | [隐私政策](PRIVACY.md)
+
+本文档是 [README](README.md) 的技术补充，集中说明 Shot No Track 的威胁模型、核心加密/存储设计、已有应对措施、残余风险以及后续技术设计。漏洞报告方式与支持范围见 [SECURITY.md](SECURITY.md)。
+
+> **重要：** Shot No Track 当前仍是尚未经过独立安全审计的 Android 原型，不应直接用于存储一旦泄露会造成不可接受损失的数据。它不是取证级“无迹可寻”工具，也不承诺抵御拥有 Root、物理镜像、内存取证或强制交出密码能力的对手。
+
+---
+
+## 1. 项目定位与安全目标
+
+Shot No Track 是一个本地优先、以**合理推诿（plausible deniability）**为目标的加密相机原型：用户拍摄的照片/视频直接进入单文件加密容器，支持多个 Base（可分别设置密码）与 Slot，容器外观尽量接近随机数据，避免明文结构泄露布局和写入位置。
+
+### 安全目标
+
+- **静态保密性**：没有恢复密钥/Keystore 认证和 Base 密码时，无法从 Vault 文件读取清单、Base 布局、Slot 类型或媒体内容。
+- **可否认外观**：容器预先随机填充，不包含明文 magic、版本、布局、偏移或“已用/未用”标记；未使用 Slot 与随机字节不可区分。
+- **写入位置隐藏**：逻辑 Slot 编号与物理 Slot 位置通过每个 Base 的加密排列映射分离；UI 与 API 只暴露逻辑 Slot。
+- **崩溃一致性**：Slot 写入与 Base 激活使用加密 WAL（预写日志），断电后可以确定性恢复。
+- **采集隐私**：照片入库前清洗 EXIF/XMP/ICC/IPTC/COM 与 EOI 后附加数据；视频/照片超过单 Slot 时使用加密索引分片；明文临时文件有明确生命周期。
+- **密钥可用性边界**：提供外部恢复密钥、可选 Android Keystore 生物识别/锁屏绑定，以及明确标注风险的可选便捷自动解锁。
+- **设备侧隐私与应急**：`FLAG_SECURE`、默认无障碍屏蔽（OOBE 可访问）、安全键盘、Danger Mode 及其增强应激选项。
+- **供应链可验证性**：CI 最小权限、第三方 Action 完整 SHA 固定、Dependabot、Artifact Attestation、测试与模拟器冒烟。
+
+### 非目标 / 不保证
+
+- 不承诺抵御拥有 Root/特权、物理镜像、内存取证、键盘记录、屏幕录制或设备完全控制权的对手；
+- 不承诺对闪存 FTL、文件系统日志、快照、备份、ctime 或块级前后镜像完全隐藏写入痕迹；
+- 不承诺抵御强制交出密码/恢复密钥的胁迫场景；
+- 不承诺第三方依赖、BouncyCastle 托管实现、Android 系统相机/输入法/OEM 组件不存在漏洞；
+- 不承诺应用可在所有设备上绕过系统权限、通知、隐私指示器或企业设备管理策略。
+
+---
+
+## 2. 资产、威胁主体与信任边界
+
+### 受保护资产
+
+| 资产 | 说明 |
+|---|---|
+| Vault 文件 | 单容器文件（默认 `vault.snt`），包含加密头封装、WAL、BaseHeader 与 Slot 记录 |
+| 头密钥 HK | 每 Vault 随机 256 位密钥，仅驻留内存；锁定/销毁时尽量零化 |
+| 恢复密钥 | 创建时一次性显示的外部 256 位密钥，只包装 HK，不保存明文 |
+| Base 密码与私钥 | 密码经 Argon2id 派生 KEK 加密 Base 私钥；私钥用于解封对应 Base 的 Slot |
+| Slot 明文 | 照片/视频/文本/分片索引；解锁 Base 后才会解密到内存 |
+| Keystore wrap / 本机密钥 | Android Keystore 包装的 HK，或便捷自动解锁的本地密钥文件 |
+| 界面与临时状态 | 密码、恢复码、解密预览/文本、媒体缓冲、临时 MP4、`auto_unlock.key(.tmp)` |
+| 构建与发布链 | 源码、CI 权限、签名 Secrets、APK 资产、Attestation 与发布说明 |
+
+### 威胁主体
+
+- **设备拾取者 / 好奇的本地用户**：拿到设备但没有 Vault 恢复密钥、Base 密码或锁屏认证；
+- **离线文件分析者**：复制 Vault 文件后进行结构分析、暴力尝试、前后镜像对比；
+- **取证/物理攻击者**：拥有 Root、镜像、内存转储、芯片读取或存储固件访问能力；
+- **肩窥者 / 无障碍服务 / 截图工具**：通过屏幕、TalkBack、系统 IME、授权/安装器/导出界面观察界面；
+- **恶意依赖或供应链攻击者**：篡改构建工具、NuGet 包、GitHub Action 或发布产物；
+- **胁迫/法律强制场景**：要求用户主动解锁或交出恢复密钥/密码；
+- **系统/OEM 组件**：CameraX、系统相机栈、系统输入法、通知、厂商最近任务缓存等。
+
+### 信任边界
+
+- 应用私有存储与 Android 应用沙箱；
+- Android Keystore、TEE/StrongBox 与锁屏/生物识别凭据；
+- CameraX/Android 相机栈；
+- GitHub Actions、Sigstore/Rekor 及固定 SHA 的第三方 Action；
+- 第三方库（BouncyCastle、Konscious Argon2、Avalonia、AndroidX 等）。
+
+---
+
+## 3. 威胁与应对矩阵
+
+| 威胁 | 主要应对 | 残余风险 |
+|---|---|---|
+| 复制 Vault 文件后读取结构/媒体 | v4 随机外观 HeaderEnvelope；加密 manifest/WAL/BaseHeader；Slot 全量 AEAD；未用 Slot 随机填充 | 文件大小、ctime/atime、写入时机、快照与块级差异仍可能泄露活动模式；弱 Base 密码在获得 HK 后可被离线尝试 |
+| 判断哪个 Base/Slot 被写过 | 每 Base 加密的随机逻辑→物理 Slot 排列；无明文 used 标记；未用记录随机字节 | 当前映射在一个 Base 生命周期内静态；块级前后镜像仍可定位变化区域 |
+| 写入/激活中断电 | 加密 WAL 提交标记（AEAD tag）；`Flush(true)` 顺序；回放幂等；Vault 创建临时文件 + 原子重命名 | 多 Slot 媒体写入不是单个事务；依赖底层 `fsync` 与存储固件不忽略 flush；WAL 非多副本 |
+| Base 密码离线猜测 | Argon2id（m=32 MiB, t=3, p=4）+ 每 Base 独立盐和 KEK；未激活 Base 私钥由丢弃的随机密钥加密 | 参数公开且偏保守；高价值数据建议提升 Argon2id 内存参数；弱密码仍可被离线尝试（尤其在获得 HK 后） |
+| 后量子风险 | 每 Slot 使用 ML-KEM-768 封装共享密钥，AES-256-GCM 加密记录 | ML-KEM 使用 BouncyCastle 托管实现，尚未经过独立实现/侧信道审计；HK/恢复密钥仍是对称 256 位密钥 |
+| 照片携带设备/时间/GPS 等元数据 | `JpegSanitizer` 在进入进程内桥前重建 JPEG：丢弃 APPn/COM（EXIF/XMP/ICC/IPTC/注释/缩略图等）与 EOI 后数据，仅保留最小方向标签（2–8）；导出前再次清洗 | 导出文件名含时间戳与 Slot 编号；MP4 容器元数据（`moov/mvhd/udta` 创建时间/编码器标签等）尚未清洗；CameraX/系统相机栈仍可能保留临时缓冲 |
+| 明文视频临时文件残留 | 启动时同步清扫 `snt-rec-*.mp4`；等待 Finalize 后关闭 Recorder 再读取/覆写/删除；`OnDestroy` 保留 Finalize 处理并带 2 秒兜底；Danger 退出以清理完成为条件，仅保留 30 秒安全阀 | 安全阀/强杀/清理失败依赖下次启动清扫；闪存 FTL/文件系统日志可能保留旧数据块 |
+| 自动解锁本地密钥残留 | 默认关闭并需风险确认；文件仅用户读写、临时文件原子替换、删除前覆写；启动与读取时清理 `.tmp` | 任何能读取应用私有目录的对手可绕过恢复密钥；Danger Mode 缓存吊销无法阻止自动解锁（用户自担风险） |
+| 恢复密钥泄露 | 只显示一次；移除剪贴板复制按钮且不写入系统剪贴板；确认后清空显示；恢复码输入掩码 | 用户自行抄写/截图可能泄露；托管 `string` 无法可靠清零；丢失恢复密钥且 Keystore 失效则头密钥不可恢复 |
+| Keystore 绑定退化/失效 | 非导出 AES-256-GCM，StrongBox 优先；Android 11+ 按次认证、Android 10 时间绑定；Android 10→11+ 检测旧 key 后自动重认证升级；密钥失效检测删除；resume 等待 5 秒超时且销毁取消；失败回退恢复密钥 | Keystore wrap 更新不是 WAL 事务；Android 10 有 30 秒认证窗口；15 分钟进程内缓存不是逐操作认证；缺少 Android 仪器测试 |
+| 肩窥、截图与最近任务残留 | Activity 与相机确认/溢出对话框 `FLAG_SECURE`；Danger Mode 清空 UI、吊销缓存、移出最近任务并终止进程；危险模式强晃动/按住使能区应激退出 | 部分 OEM 最近任务/桌面会缓存旧卡片；系统截图/录屏或外部相机可绕过应用内保护；best-effort |
+| 无障碍服务读取界面 | 默认对 DecorView/content 设置 `importantForAccessibility=NoHideDescendants`，覆盖主界面/Base/相机/对话框；OOBE 保持可访问以便取消；可在设置关闭 | best-effort 标准 API；系统 IME、系统权限/安装器/导出界面、Toast、Root/特权/屏幕录制工具不在控制范围内 |
+| 异常信息、日志与外部链接泄露 | UI 使用固定本地化错误消息，不拼接原始异常文本；详细日志仅 Debug；Release 只输出通用消息；浏览器仅允许 `https://github.com/WinFunan/ShotNoTrack/...` 且检查可解析 Activity；恢复密钥不进入剪贴板 | Debug 日志仍可能含诊断信息，不应在敏感环境分发 Debug 构建；外部浏览器/系统网页行为不受应用控制 |
+| 供应链/构建篡改 | 工作流拆分 `build`（`contents: read`）、`attest`、`release`；第三方 Action 按完整 SHA 固定；Dependabot 每周检查 Actions/NuGet；签名 Secrets 仅手动 Release 读取，keystore `chmod 600` 且结束删除；Artifact Attestation | 第三方依赖/运行器/基础镜像自身被攻破；Attestation 证明来源与构建链但不替代 APK 签名校验；Dependabot 更新需人工审查 |
+| 胁迫/强制解锁 | Danger Mode 应激退出可降低设备被检查时的明文暴露；支持外部恢复密钥与可否认容器设计 | 不承诺抵御强制交出密码或设备长期解锁；屏幕关闭/强晃动退出可能被对手阻止或观察 |
+| 合法用途滥用 | OOBE 顶部显示醒目的合法使用警告，说明不得用于违反所在地区法律法规的事项 | 当前为展示型警告，不是强制勾选门禁，也不构成法律合规保证 |
+
+---
+
+## 4. 核心设计与技术实现
+
+### 4.1 容器与头部封装
+
+整个 Vault 是一个**预分配、随机填充**的单文件。每个 Base 是文件中的逻辑区域，每个 Slot 是固定大小的记录；未使用的 Slot 保持随机字节，没有“已用/未用”标记。
+
+文件开头没有明文 magic、版本、布局、偏移或 flags。v4 以固定 512 字节、随机填充的 **Header Envelope** 开始；缺少 HK 时，整个前缀与随机数据不可区分：
+
+```text
+HeaderEnvelope (512 B，全部看似随机)
+  ├─ Recovery wrap (76 B)：salt + nonce + AES-256-GCM(HK) + tag
+  ├─ Keystore wrap slot (60 B)：Android Keystore 包装的 HK，或未启用时的随机字节
+  ├─ Encrypted manifest (12 + 64 + 16 B)：用 HK 加密的 v4 清单
+  ├─ 可选 Auto-unlock wrap (76 B，原随机填充区)：本地密钥包装的 HK；未开启时为随机字节
+  └─ 其余为随机填充
+```
+
+- **头密钥 HK**：每个 Vault 创建时生成的随机 256 位密钥，只保存在进程内存中，锁定/销毁时清零。
+- **恢复密钥**：创建时生成并唯一一次显示的 256 位外部密钥（16 组 4 位十六进制），只包装 HK；应用不保存明文、不提供复制按钮、不写入系统剪贴板；输入框掩码显示。
+- **Keystore 严格绑定**：默认关闭，可在 OOBE 保留推荐项（首次创建并确认恢复密钥后自动认证启用）或设置中手动开启。Android 11+ 使用按次认证密钥（生物识别或锁屏凭据）；Android 10 使用 30 秒有效期密钥配合 BiometricPrompt。Android 10→11+ 升级时检测旧时间绑定 key，并在下次 Keystore 解锁后重新认证升级为 per-use key；失败清空 wrap 并回退恢复密钥。认证成功后同一进程 15 分钟内复用内存缓存。
+- **便捷自动解锁**：默认关闭，必须确认风险弹窗后主动启用；本地密钥文件仅用户读写、原子替换、清理 `.tmp`，删除前覆写。它与 Keystore 互斥，任何能读取应用私有数据的对手都可绕过恢复密钥。
+- **Danger Mode**：仅在本次运行生效，不持久化；在开启、切后台/暂停、进入子页面、清空 UI、操作完成和退出时尽可能吊销 15 分钟会话缓存。增强子选项提供强晃动检测与 Slot 页面固定按住使能区；松开、取消或失去触点触发应激退出。应激退出会对应用任务 `SetExcludeFromRecents(true)`、`FinishAndRemoveTask()` + `FinishAffinity()`，等待临时视频清理（最多 30 秒安全阀）后终止进程。
+- 清单、WAL 元数据和 BaseHeader 全部用 HK 或 HKDF 派生子密钥 AES-GCM 加密；总容器上限 4 GiB；新 Vault 默认随机化 8–20 个 Base、每 Base 16 个 Slot、Slot 2–10 MiB；参数超出随机范围时创建确认框警告指纹/泄露风险。
+- v4 不兼容旧开发版 Vault（v1/v2/v3 或旧 v4 映射前格式），旧文件需删除重建。
+
+### 4.2 布局示例
+
+```text
+Vault = [HeaderEnvelope 512 B][Journal: encrypted header 128 B + payload][Base 00]...[Base N-1]
+Base  = [EncryptedBaseHeader 8220 B = nonce 12 + ciphertext 8192 + tag 16][Slot 0]...[Slot M-1]
+Slot  = [SlotHeader 1280 B][SlotBody: slotBodySize]
+```
+
+Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节；整个 Journal 区在创建时随机填充。
+
+### 4.3 事务与预写日志（WAL）
+
+- Journal 元数据（版本、类型、base/slot、载荷长度、SHA-256）用 HK 派生的 journal key 做 AES-GCM 加密；128 字节 Journal header 只保存 nonce、密文、tag 与随机填充，没有固定 magic。
+- 写入/覆写 Slot 前先随机化 Journal header 并 flush，将完整 Slot 记录写入 payload 并 flush，最后写入加密后的 Journal header（AEAD tag 成功即提交）并再次 `Flush(true)`；提交后再写目标 Slot，完成后整区随机覆盖。
+- `Vault.Open` 用 HK 解密 Journal header；只有认证成功的已提交事务才重放；未提交、撕裂或空闲随机 Journal 会被忽略且不改动目标数据。
+- Base 激活（re-key）走同一事务：新 BaseHeader 提交到 Journal 后写目标 Base 并用随机字节覆写其全部 Slot；提交前断电保持旧 Base，提交后断电由恢复流程完成。
+- BaseHeader 用 HK 按 base 索引派生的子密钥 AES-GCM 加密；复制到其他 Base 会认证失败。
+- 新 Vault 先写同目录临时文件，完整 `Flush(true)` 后原子重命名，失败时清理临时文件。
+- Journal 是固定单条区域，不记录历史、时间戳、序列号或操作计数；空闲时与随机字节不可区分。
+
+### 4.4 密钥层级与激活
+
+```text
+恢复密钥（外部保存）或 Android Keystore（按次认证 / Android 10 时间绑定）
+  └─ 解包 ──> HK (随机 256 位头密钥，仅内存)
+                 ├─ AES-256-GCM ──> v4 加密清单（布局/flags）
+                 ├─ HKDF ──> journal key ──> 加密 WAL 元数据
+                 └─ HKDF(baseIndex) ──> 加密 BaseHeader（ML-KEM 公钥/加密私钥）
+
+用户密码
+  └─ Argon2id(salt, m=32 MiB, t=3, p=4)
+       └─ KEK ──AES-256-GCM──> Base 私钥 (ML-KEM-768)
+                                   └─ ML-KEM 封装 ──> Slot 共享密钥 (AES-256)
+                                                        └─ AES-256-GCM ──> Slot meta + body
+```
+
+- 每个 Base 创建时生成合法 ML-KEM-768 密钥对；已激活 Base 私钥由用户密码派生的 KEK 加密。
+- 未激活 Base 私钥由一个 CSPRNG 生成后立即丢弃的 32 字节密钥加密；没有密码能解开它，但公钥仍合法；写入只需要 Base 公钥，因此写入未激活 Base 会静默永久丢失。
+- **激活 = re-key**：因为已丢弃的随机密钥无法恢复，激活操作生成新密钥对、覆盖公钥、把该 Base 所有 Slot 重填随机；激活前写入内容永久作废，UI 必须明确警告。
+
+### 4.5 Slot 记录与逻辑/物理映射
+
+```text
+[0..1088)   ML-KEM-768 encapsulation (ciphertext)
+[1088..1100) meta nonce
+[1100..1148) AES-GCM(meta) + tag
+[1148..1160) body nonce
+[1160..1176) body tag
+[1176..1280) random padding
+[1280..)     AES-GCM(body)，固定为 Slot 容量（可配置）
+```
+
+未使用 Slot 整个记录是随机字节；对于没有 Base 私钥的观察者，已用与未用 Slot 在字节层不可区分。ML-KEM 解封装使用隐式拒绝：随机封装密文会返回伪随机密钥，随后 AES-GCM 认证失败，因此空槽不会被误判为已用槽。
+
+**逻辑 Slot 与物理 Slot 分离：** 每个 BaseHeader 加密体包含逻辑→物理映射（`SlotMapVersion = 1`，位于预留随机区的每槽 1 字节完整排列）。UI、分片索引、相机确认/溢出选择和 Core 公共 API 全部使用稳定逻辑 Slot 编号 `0..N-1`，Vault/VaultSession 读写时通过映射解析实际物理偏移；映射由 HK 派生的 BaseHeader 密钥 AEAD 加密，无 HK 不可读。当前映射在一次 Base 生命周期内是静态排列；日志结构随机放置/重定位需要可变映射与额外映射更新事务。
+
+### 4.6 相机采集、媒体分片与临时文件
+
+- **照片**：CameraX `ImageCapture.OnImageCapturedCallback` 拿到 `ImageProxy`，复制 JPEG 字节；Core `JpegSanitizer` 在字节进入进程内静态桥前重建 JPEG：移除所有 APPn/COM（EXIF/XMP/ICC/IPTC/厂商注释/内嵌缩略图/注释等）与 EOI 后附加数据，写入规范化 JFIF，并仅在需要时重新生成只包含方向标签（2–8）的最小 EXIF 段。原始含 EXIF 缓冲清零；清洗失败则拒绝照片，绝不保存未清洗数据。照片路径不写临时文件。
+- **视频**：录制前确认起始 Base/Slot 并显式输入最大 Slot 数（含索引），警告连续 Slot 可能被覆盖，实时估算拍摄时间（目标约 4 Mbps，实际受场景/编码影响）；上限受确认 Slot 数、10 分钟和 `min(256 MiB, …)` 约束；达到 85% 容量或剩余 30 秒时提示并建议停止。`CameraActivity` 录制无声 MP4 到应用私有 cache 临时文件；等到 CameraX `Finalize` 后先关闭 Recorder，再读取到内存；正常停止/丢弃后擦除并删除临时文件。`Application.OnCreate` 启动时同步清扫残留 `snt-rec-*.mp4`；`OnDestroy` 保留 Finalize 处理并带 2 秒兜底；Danger Mode 退出先停止录制并等待清理完成，仅保留 30 秒安全阀。
+- 设置中可开启（默认关闭）视频达到确认 Slot 上限时暂停并勾选额外 Slot（不要求连续）；未勾选 Slot 不写入；可用 Slot 用尽只能停止/丢弃。
+- 超过单 Slot 的照片/视频自动分片：后续连续 Slot 保存密文分片，起始 Slot 最后写入加密索引（索引内容本身由 Slot AEAD 加密）；索引支持非连续/任意顺序 Shard Slot。多 Slot 集合不是单个 WAL 事务；中途断电可能留下部分分片或被覆盖旧索引（索引最后写入，提交前不被视为完整媒体）。
+- 写入后清零 JPEG/MP4 内存缓冲；Base 页面隐藏分片行，读取索引 Slot 时按索引重组完整媒体，禁止向索引/分片 Slot 写入文本并显示防呆提示；视频保存成功 Toast 告知实际占用 Slot 编号。
+- 导出 JPEG 前再次调用 `JpegSanitizer`；视频/文本导出经确认后写入 MediaStore（Pictures/ShotNoTrack、Movies/ShotNoTrack、Download/ShotNoTrack）。视频暂不支持应用内播放。
+
+### 4.7 Android 平台与界面隐私控制
+
+- **权限与组件**：仅相机与生物识别权限；`allowBackup=false`、`usesCleartextTraffic=false`、Activity 未导出；不请求存储/FGS 权限。
+- **FLAG_SECURE**：主界面、Base 页面、相机界面及相机确认/溢出对话框设置 Secure，避免截图/最近任务缩略图；视频/预览路径与相机 Activity 同样设置。
+- **无障碍屏蔽**：默认对 DecorView/content 设置 `NoHideDescendants`，覆盖主界面、Base 页面、拍摄界面和相机对话框；OOBE 始终允许无障碍访问，方便屏幕阅读器用户取消；设置中可关闭。属于 Android 标准机制上的 best-effort，系统 IME、系统权限/安装器/导出界面、Toast、Root/特权或屏幕录制工具不在控制范围内。
+- **恢复密钥与密码**：恢复密钥只显示一次，无剪贴板复制按钮且不写入系统剪贴板；恢复码输入框掩码；创建/激活后清除密码；显式锁定后释放内存中的头密钥；Base 页面清空/销毁时清空解密预览、文本输入与状态；安全键盘可选，密码尽量保存在 pinned 缓冲并支持 `ZeroMemory`。
+- **错误与日志**：UI 失败消息使用固定本地化文案，不拼接原始异常细节；详细异常、事件、路径日志仅 Debug 构建输出，Release 只输出通用消息。
+- **外部链接**：浏览器仅允许 HTTPS、`github.com`、路径前缀 `/WinFunan/ShotNoTrack/`，并检查可解析 Activity。
+- **Screen-off receiver**：Android 13+ 使用 `NotExported`；Android <13 依赖受保护系统广播 `ACTION_SCREEN_OFF`，普通第三方应用无法伪造；状态转换幂等。
+- **OOBE**：必须阅读并勾选隐私政策；顶部显示醒目合法使用警告；默认勾选推荐启用 Android Keystore（可用设备）和默认开启无障碍屏蔽；同意隐私政策前开始按钮禁用。
+
+### 4.8 构建、供应链与测试
+
+- **工作流权限拆分**：`build` 仅 `contents: read`；`attest` 仅在非 PR 事件授予 `id-token: write`/`attestations: write` 与 `actions: read`；`release` 仅在手动发布时授予 `contents: write` 与 `actions: read`。
+- **签名与发布**：发布签名 Secrets 仅手动 `workflow_dispatch` release 读取；keystore 解码后 `chmod 600`，结束时删除；签名 APK 用 `apksigner verify --print-certs` 校验；草稿 Release 说明包含 APK SHA-256、签名证书 SHA-256、提交/运行链接和 Attestation 验证命令。
+- **供应链**：第三方 Action 按完整 commit SHA 固定并附版本注释；`.github/dependabot.yml` 每周检查 GitHub Actions（含固定 SHA 更新）与 NuGet 依赖；Dependabot alerts 与 automated security fixes 已启用。
+- **Attestation**：Debug/Release APK 生成 GitHub Artifact Attestation（SLSA build provenance），可用 `gh attestation verify <apk> -R WinFunan/ShotNoTrack` 验证；它证明来源与构建链，不替代 Android APK 签名校验。
+- **测试**：Core xUnit 集成/故障注入/确定性模糊测试（manifest、恢复码、随机/变异容器、分片索引、JPEG 清洗器；`SHOTNOTRACK_FUZZ_SCALE` 可放大）；每周模拟器冒烟测试在 API 29 x86_64 模拟器验证 OOBE 合法警告/隐私门禁/布局折叠展开，并在宿主机运行 10 倍 fuzz；无资产上传、只读权限。
+- **漏洞报告**：见 [SECURITY.md](SECURITY.md)；私密漏洞报告已启用。
+
+---
+
+## 5. 已知限制与残余风险
+
+1. **不是取证级“无迹可寻”。** 单文件能消除“哪个 Base 被写过”的 inode 级信号，但 ctime 仍记录写入时间；块级前后镜像仍可定位变化区域；APFS/Btrfs/ZFS 快照、NTFS USN、闪存 FTL 都可能保留旧数据。
+2. **闪存上无法安全删除。** 覆写 Slot 只在逻辑上删除旧数据；物理旧块可能残留。
+3. **相机支持单张 JPEG 与无声视频，临时文件与多 Slot 写入存在边界。** 照片经 CameraX 直接进入内存；视频经 CameraX `Recorder` 写入应用私有 cache 临时 MP4。应用启动时同步清扫残留 `snt-rec-*.mp4`；正常停止/丢弃在 Finalize 后关闭 Recorder 再读取/覆写/删除；`OnDestroy` 保留 Finalize 处理并带 2 秒兜底；Danger Mode 退出以清理完成为条件，仅保留 30 秒安全阀。安全阀、强杀或清理失败时依赖下次启动清扫；闪存 FTL/文件系统日志仍可能保留旧块。视频无音频；应用内视频播放、连拍、缩略图缓存、前后台切换清屏仍是待办。分片媒体各 Slot 写入分别走 WAL，但“索引 + 分片”不是单个事务；录制确认和最大 Slot 数限制只能限定单次录制可覆盖的连续范围；未解锁 Base 时无法提前判断范围中已有数据，需用户确认可覆盖。CameraX 与系统相机栈仍可能留下临时缓冲/日志；MP4 容器元数据（`moov/mvhd/udta` 等）尚未清洗。
+4. **封面流量仍是基础形态。** 默认息屏随机改写 Slot 元数据随机填充区、Journal 区域（以及加密 BaseHeader 之外的布局）并混淆 mtime；不写入假 Slot 记录，也无法掩盖真实 Slot body 的块级变化。完整使用仍需 cover write、排除备份/索引/快照、避免日志与临时文件。
+5. **断电恢复依赖底层 `fsync` 与存储设备行为。** WAL 非多副本/校验文件系统，无法防御闪存固件忽略 flush、存储介质/文件系统损坏或恶意篡改；空闲 Journal 与随机字节不可区分。
+6. **ML-KEM 使用 BouncyCastle 托管实现。** 为了 Android 可用；生产前需要审计实现、常量时间属性与性能。
+7. **Argon2id 参数（m=32 MiB, t=3, p=4）公开且偏保守。** 把迭代数当秘密会带来时序/参数暴力/遗忘风险；高价值数据建议提升内存参数并做基准测试；需要额外因子时用独立 keyfile/pepper。
+8. **应用层威胁模型。** 主要对抗“拿到设备但没有密码/只能看文件”的对手；不承诺对抗镜像存储、录屏、键盘记录或强制交出所有密码的对手。
+9. **v4 隐藏固定结构与布局，但仍存在侧信道。** 文件大小、写入时机、mtime/ctime、文件系统日志、快照与块级变化仍可能泄露活动模式；哈希/长度/布局值不再明文出现；弱 Base 密码在获得 HK（恢复密钥/Keystore 授权）后仍可离线尝试。
+10. **v4 不兼容旧开发版 Vault。** v1/v2/v3 及引入逻辑 Slot 映射前的旧 v4 开发版文件无法打开，需要删除后重建。
+11. **恢复密钥必须由用户外部保存。** 应用不以明文保存恢复密钥；若 Keystore 失效且用户丢失恢复密钥，Vault 头及所有 Base 定位信息无法恢复。未开启 Keystore 时每次新进程启动需输入恢复密钥；开启后同进程 15 分钟内免重复认证。
+12. **自动 mtime 混淆只改变 mtime。** flags bit 0 默认开启；文件写入/激活/恢复/封面流量后把 mtime 随机设为过去 2–365 天内的某个时间；best-effort，部分文件系统可能拒绝；无法隐藏 ctime/atime、日志、快照、块级变化，也不能保证 mtime 早于实际时间线。
+13. **安全内存只能缩短/减少暴露，不等于抗内存取证。** 长期密钥、密码与恢复密钥优先使用 pinned buffer 并在 Clear/Dispose 时 `ZeroMemory`；Core/UI 避免把密码作为不可变 `string`，提供 span 重载，安全键盘写入 pinned 字符缓冲。仍存在的限制：
+    - 未开启安全键盘时系统 IME/TextBox 仍临时持有框架 `string`；一次性恢复密钥显示也产生 `string`（已移除剪贴板复制）；Base 页面清空会丢弃解密预览/文本，但托管字符串可能留在 GC 堆；
+    - Argon2id/Konscious、BouncyCastle ML-KEM 内部工作区、JNI/Keystore 桥接、GC 转储、swap 或 root 内存读取可能留下副本；`VaultSession.Dispose` 反射清零固定版本 BouncyCastle 2.7.0 私钥对象的部分字段，但不能保证所有临时数组；
+    - pinned buffer 不是 `mlock`/不可换出保证，不防御 root/内存取证；
+    - 密码缓冲容量 1024 字符、恢复码输入 512 字符，超出部分不进入缓冲（密码截断，恢复码可能格式错误）。
+14. **15 分钟缓存与 Android 10 认证窗口不是逐操作认证。** 认证成功后同进程 15 分钟内复用头密钥缓存；Android 10 使用 30 秒有效期 Keystore 密钥，Android 11+ 使用按次 CryptoObject 绑定；已解锁进程或时间窗口被控制的设备不保证每次操作重新认证。
+15. **Keystore 包装槽更新不是 WAL 事务。** 启用/关闭/升级 Keystore 时直接覆写 60 字节 Keystore wrap slot 并 `Flush(true)`；写入途中断电可能撕裂，导致 Keystore 解包失败并回退恢复密钥（恢复密钥包装槽不受影响）；若同时丢失恢复密钥，Vault 头无法恢复。
+16. **当前是固定单 Vault 设计。** 使用单个 `vault.snt` 和固定 Keystore alias `shotnotrack_vault_header_v4`；未来多 Vault 需按 Vault 派生独立 alias 和删除/检测逻辑。
+17. **Android Keystore 平台胶水仍缺少仪器测试。** StrongBox 回退、Android 10/11+ 分支、认证取消/失败、密钥失效删除、Android 10→11+ 旧时间绑定 key 检测与自动升级/回退、销毁/超时取消等待、Back 拦截恢复密钥对话框等依赖编译检查和人工验证；后续需 Android instrumentation tests / 平台服务软件 double。
+18. **便捷自动解锁是明确的安全妥协。** 开启后 `auto_unlock.key` 与 Auto-unlock wrap 可绕过恢复密钥解锁头密钥；任何能读取应用私有数据或控制设备的对手等同获得头部访问权。不替代 Base 密码；卸载/清数据丢失本地密钥时只能用外部恢复密钥兜底；Danger Mode 缓存吊销无法阻止便捷自动解锁（用户确认后自担风险）；与 Keystore 互斥。
+19. **无障碍屏蔽是 Android 标准机制上的 best-effort 防护，不是强制隔离。** 开启屏蔽后设置页对无障碍服务同样不可读，只能由视力正常用户点击关闭或在 OOBE 取消；系统 IME、系统权限/安装器/导出界面、Toast、Root/特权或屏幕录制工具不在控制范围，应用内敏感输入建议同时启用安全键盘。
+20. **合法使用警告是展示型提示。** OOBE 顶部警告用于提醒用户遵守所在地区法律法规，当前不是强制勾选确认门禁，也不构成法律合规保证。
+
+---
+
+## 6. 后续路线与技术设计
+
+### 已完成的核心里程碑
+
+- [x] 全托管 ML-KEM-768（BouncyCastle）替换 RSA
+- [x] Android CameraX 照片/无声视频采集；JPEG 元数据脱敏（拍摄 + 导出）
+- [x] 可配置 Base 数量/每 Base Slot 数/Slot 容量（v4 加密清单、随机默认范围与越界警告）
+- [x] v4 随机外观头封装：恢复密钥 + 可选 Android Keystore 绑定 + 自动升级；加密 manifest/WAL/BaseHeader
+- [x] 逻辑 Slot 与物理 Slot 分离（每 Base 加密排列映射；当前为静态排列）
+- [x] 媒体分片与加密索引（非连续 Shard Slot、溢出选择器、导出）
+- [x] 加密 WAL、原子创建与故障注入/集成/确定性模糊测试
+- [x] 息屏基础封面流量与自动 mtime 混淆
+- [x] 安全内存（pinned buffer、`ZeroMemory`、span API、安全键盘）
+- [x] OOBE 合法使用警告/Keystore 推荐/无障碍屏蔽；Danger Mode 应激退出与最近任务移除
+- [x] 每周模拟器冒烟测试、Artifact Attestation、Action SHA 固定与 Dependabot
+
+### 后续方向
+
+- [ ] KeySlot 重构与槽级隐写（见下文）
+- [ ] 单容器内日志结构随机放置 + 加密索引，降低块级定位
+- [ ] 完整 cover traffic（假 Slot 写入/日志结构布局）、备份与索引排除
+- [ ] 屏幕遮罩、后台切换清屏、进一步减少系统/应用日志与临时文件
+- [ ] Android instrumentation tests（Keystore/BiometricPrompt、Activity/UI、多点触控按住使能、临时文件时序）
+- [ ] 视频流式 AEAD 落地（减少明文临时文件生命周期）与 MP4 元数据清洗
+- [ ] Argon2id 参数基准与可配置提升
+
+#### 悬浮窗拍摄（前台服务）
+
+- [ ] 使用 `foregroundServiceType="camera"` 的前台服务承载 CameraX，悬浮窗显示预览/快门
+- [ ] 权限与合规：`FOREGROUND_SERVICE_CAMERA`、`POST_NOTIFICATIONS`、`SYSTEM_ALERT_WINDOW`；仅从可见 Activity 启动
+- [ ] Activity 结束后由 Service 继续持有相机与 vault；停止/关闭时移除悬浮窗与通知
+- [ ] 验证 Android 15/16 的后台启动限制、FGS 通知、相机绿点/Privacy Dashboard、OEM 后台策略
+- [ ] 定位为“不离开当前 App 的快捷拍摄”；不承诺绕过屏幕时间或隐藏相机使用痕迹
+
+#### KeySlot 与槽级隐写（替代保留区方案）
+
+> 以下为设计目标，尚未实现。当前实现仍是单 Base 密钥 + v4 加密头封装 + 槽记录格式。
+
+**KeySlot**
+
+- [ ] 每个 Base 固定 8 个彼此独立的 KeySlot，始终存在、等长、随机填充；使用与否/类型在字节层不可区分
+- [ ] 每个 KeySlot 通过各自独立因子（口令/KDF 等）解出**同一个 Base master key**；Basic 只交付 master key，Credential 额外交付附加数据（可为诱饵）
+- [ ] Basic/Credential 类型与标志放在 AEAD 密文内部，不设明文类型位；未使用与错误因子走同一失败路径
+- [ ] 原设计中的 Base 密钥逻辑迁移为 Basic KeySlot；当前未发布版本无需兼容迁移
+- [ ] KeySlot 容量由用户显式选择 **8 MiB / 16 MiB / 32 MiB**，**不提供默认值**；评估 8 × 容量 × Base 数的存储与初始化成本
+- [ ] Credential 槽可携带隐写槽元数据（索引/长度/类型/派生 seed，不含密钥）、嵌套加密槽密钥与其他附加信息；超长附加信息放进嵌套槽
+- [ ] 诱饵 Credential 槽内容自洽，可解锁到诱饵嵌套内容；不因大小/结构暴露真实与诱饵差异
+
+**槽级隐写**
+
+- [ ] 取消每 Base 32 MiB 保留隐藏区；隐写内容只放在普通 Data Slot 中
+- [ ] 隐写槽**不使用 Base 公钥封装**；使用独立密钥做整槽 AEAD，无明文 magic/header/length；空槽与隐写槽字节层不可区分
+- [ ] 隐写因子直接来自外部（用户输入、外部密钥、图片隐写等），不从 Base master key 派生；可选再用 Base master key 加密该因子（增加一层，不作为唯一因子）
+- [ ] **隐写必须在拍摄完成后由用户手动指定**，不在拍摄前选择/预分配，避免 UI 与写入路径泄露意图
+- [ ] 解锁 Credential 后只能识别隐写槽元数据（索引/长度等，不含密钥）；隐写槽密钥由外部因子 + Credential 元数据经 HKDF 等派生（双因子）
+- [ ] 嵌套加密槽：Credential 携带嵌套槽密钥；限制最大深度、禁止循环、每层独立 AEAD key/nonce、固定大小
+- [ ] 图片/外部载体只携带因子，不携带内容；评估载体重压缩/丢失、备份与可选 Shamir 分片
+- [ ] 评估块级前后镜像、ctime、闪存残留、Credential 解锁后暴露元数据、胁迫场景；不把隐写当作核心推诿边界
+
+---
+
+## 7. 相关文档
+
+- [README](README.md) — 项目定位、核心创新点、构建与使用入口
+- [SECURITY.md](SECURITY.md) — 漏洞报告、支持范围与安全边界
+- [PRIVACY.md](PRIVACY.md) — 隐私政策
+- [LICENSING.md](LICENSING.md) / [NOTICE](NOTICE) — 分层许可、第三方组件与 GPL Google Play 附加许可

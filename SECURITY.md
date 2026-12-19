@@ -55,7 +55,7 @@ We welcome reports in these areas:
 - Android permissions, exported Activities, `FLAG_SECURE`, accessibility blocking, and OOBE/Settings boundaries;
 - Build and release pipeline: GitHub Actions least privilege, pinned action SHAs, Artifact Attestation, and signing-key handling.
 
-以下内容已在 [README](README.md) 的“已知限制”中披露，通常不属于新的漏洞报告；如果发现绕过已披露缓解措施的新路径，仍然欢迎报告：
+以下内容已在 [威胁模型与应对](THREAT_MODEL.md) 的“已知限制与残余风险”中披露，通常不属于新的漏洞报告；如果发现绕过已披露缓解措施的新路径，仍然欢迎报告：
 
 - 闪存 FTL/文件系统日志/快照残留，以及 ctime、块级写入模式等取证侧信道；
 - 已获得 root、物理镜像、内存取证或设备控制权的对手；
@@ -64,7 +64,7 @@ We welcome reports in these areas:
 - 多 Slot 媒体写入不是单个 WAL 事务，以及视频 MP4 元数据尚未清洗；
 - 社会工程、仅影响可用性的拒绝服务、第三方应用/系统组件自身漏洞。
 
-The following are already documented in the README's "Known limitations" and are generally not treated as new vulnerability reports; bypasses of the documented mitigations are still welcome:
+The following are already documented in the "Known Limitations and Residual Risks" section of [Threat Model & Mitigations](THREAT_MODEL.en.md) and are generally not treated as new vulnerability reports; bypasses of the documented mitigations are still welcome:
 
 - Flash FTL/filesystem-log/snapshot remnants and forensic side channels such as ctime or block-level write patterns;
 - Adversaries with root, physical imaging, memory-forensics, or device-control access;
