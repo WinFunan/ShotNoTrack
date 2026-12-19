@@ -47,7 +47,9 @@ jobs:
       - name: Restore
         run: dotnet restore ShotNoTrack.slnx
 
-      - name: Run core tests
+      - name: Run core tests and fuzzing (10x stress scale on host)
+        env:
+          SHOTNOTRACK_FUZZ_SCALE: '10'
         run: dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj -c Release --no-restore
 
       - name: Install Android SDK dependencies

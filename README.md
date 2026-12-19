@@ -131,7 +131,7 @@ gh attestation verify ShotNoTrack-<tag>-signed.apk -R WinFunan/ShotNoTrack
 `workflow_dispatch`）：
 
 - 工作流仅授予 `contents: read` 权限，不读取 Secrets，不上传 APK/artifact/asset；
-- 运行 Core 单元/模糊测试并构建 Debug APK；
+- 在宿主机运行 Core 单元测试与 10 倍确定性模糊测试（`SHOTNOTRACK_FUZZ_SCALE=10`；无需在模拟器内运行），并构建 Debug APK；
 - 使用 `reactivecircus/android-emulator-runner@v2` 启动 API 29 x86_64 模拟器；
 - 在模拟器中安装并启动应用，通过 `uiautomator` 与键盘事件执行
   `.github/scripts/android_emulator_smoke.py`：检查 OOBE 合法使用警告、隐私勾选门禁、
@@ -679,7 +679,8 @@ be started manually via `workflow_dispatch`:
 
 - The workflow has only `contents: read` permission, reads no secrets, and uploads no
   APK/artifact/assets;
-- It runs the Core unit/fuzz tests and builds the Debug APK;
+- It runs the Core unit tests and 10x deterministic fuzzing on the host
+  (`SHOTNOTRACK_FUZZ_SCALE=10`; no need to run fuzzing inside the emulator) and builds the Debug APK;
 - It starts an API 29 x86_64 emulator with `reactivecircus/android-emulator-runner@v2`;
 - Inside the emulator it installs and launches the app, then runs
   `.github/scripts/android_emulator_smoke.py` using `uiautomator` and key events to check
