@@ -47,25 +47,42 @@
                            TextWrapping="Wrap"
                            Margin="20,0,0,0" />
 
-                <TextBlock Text="{Binding L.VaultLayoutLabel}"
-                           FontWeight="SemiBold"
-                           FontSize="12"
-                           TextWrapping="Wrap"
-                           Margin="0,10,0,0" />
-                <Grid ColumnDefinitions="*,*,*">
-                    <StackPanel Grid.Column="0" Spacing="2" Margin="0,0,6,0">
-                        <TextBlock Text="{Binding L.BaseCountLabel}" FontSize="11" Opacity="0.7" />
-                        <TextBox Text="{Binding BaseCountText}" PlaceholderText="8" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,6,0">
-                        <TextBlock Text="{Binding L.SlotsPerBaseLabel}" FontSize="11" Opacity="0.7" />
-                        <TextBox Text="{Binding SlotsPerBaseText}" PlaceholderText="16" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" Spacing="2">
-                        <TextBlock Text="{Binding L.SlotSizeLabel}" FontSize="11" Opacity="0.7" />
-                        <TextBox Text="{Binding SlotSizeKibText}" PlaceholderText="512" />
-                    </StackPanel>
+                <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding L.VaultLayoutLabel}"
+                               FontWeight="SemiBold"
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center" />
+                    <Button Grid.Column="1"
+                            Content="{Binding VaultLayoutToggleButtonText}"
+                            Command="{Binding ToggleVaultLayoutCommand}"
+                            FontSize="11"
+                            Padding="10,4"
+                            Margin="8,0,0,0"
+                            VerticalAlignment="Center" />
                 </Grid>
+                <StackPanel Spacing="4"
+                            IsVisible="{Binding IsVaultLayoutExpanded}">
+                    <Grid ColumnDefinitions="*,*,*">
+                        <StackPanel Grid.Column="0" Spacing="2" Margin="0,0,6,0">
+                            <TextBlock Text="{Binding L.BaseCountLabel}" FontSize="11" Opacity="0.7" />
+                            <TextBox Text="{Binding BaseCountText}" PlaceholderText="8" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,6,0">
+                            <TextBlock Text="{Binding L.SlotsPerBaseLabel}" FontSize="11" Opacity="0.7" />
+                            <TextBox Text="{Binding SlotsPerBaseText}" PlaceholderText="16" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="2">
+                            <TextBlock Text="{Binding L.SlotSizeLabel}" FontSize="11" Opacity="0.7" />
+                            <TextBox Text="{Binding SlotSizeKibText}" PlaceholderText="2048-10240" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="{Binding L.BaseCountHint}"
+                               FontSize="11"
+                               Opacity="0.7"
+                               TextWrapping="Wrap" />
+                </StackPanel>
 
                 <TextBlock Text="{Binding L.BasesLabel}" FontWeight="SemiBold" Margin="0,10,0,0" />
                 <ListBox ItemsSource="{Binding Bases}"
@@ -447,6 +464,16 @@
                     <TextBlock Text="{Binding CreateConfirmSize}"
                                Foreground="White"
                                FontWeight="SemiBold"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding L.CreateConfirmBaseCountReminder}"
+                               Foreground="#B0E0B0"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding L.CreateConfirmNonRandomWarning}"
+                               IsVisible="{Binding IsCreateRangeWarningVisible}"
+                               Foreground="#FFFFB74D"
+                               FontWeight="SemiBold"
+                               FontSize="12"
                                TextWrapping="Wrap" />
                     <TextBlock Text="{Binding L.CreateConfirmWarning}"
                                Foreground="#B0B0B0"

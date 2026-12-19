@@ -114,6 +114,23 @@ public partial class MainViewModel : ViewModelBase
     private string _slotSizeKibText = (VaultLayout.DefaultSlotBodySize / 1024).ToString();
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VaultLayoutToggleButtonText))]
+    private bool _isVaultLayoutExpanded;
+
+    public string VaultLayoutToggleButtonText => IsVaultLayoutExpanded
+        ? L.VaultLayoutCollapseButton
+        : L.VaultLayoutExpandButton;
+
+    [ObservableProperty]
+    private bool _isCreateRangeWarningVisible;
+
+    [RelayCommand]
+    private void ToggleVaultLayout()
+    {
+        IsVaultLayoutExpanded = !IsVaultLayoutExpanded;
+    }
+
+    [ObservableProperty]
     private int _selectedBaseIndex;
 
     [ObservableProperty]
@@ -246,6 +263,7 @@ public partial class MainViewModel : ViewModelBase
         var vaultExists = !string.IsNullOrEmpty(VaultPath) && File.Exists(VaultPath);
         IsOobeVisible = !string.IsNullOrEmpty(VaultPath) && !vaultExists;
         IsVaultLocked = vaultExists;
+        IsVaultLayoutExpanded = !vaultExists;
         IsKeystoreHeaderEnabled = AppPreferences.KeystoreHeaderEnabled;
         IsLocalAutoUnlockEnabled = AppPreferences.LocalAutoUnlockEnabled;
 
@@ -381,6 +399,8 @@ public partial class MainViewModel : ViewModelBase
         }
 
         ApplyVaultConfig(vault.Config);
+        IsVaultLayoutExpanded = false;
+        IsCreateRangeWarningVisible = false;
         IsVaultLocked = false;
         IsOobeVisible = false;
         Status = L.ExistingVaultOpened(
@@ -889,13 +909,23 @@ public partial class MainViewModel : ViewModelBase
             config.SlotsPerBase,
             config.SlotBodySize / 1024);
         CreateConfirmSize = L.CreateConfirmSize(L.FormatByteSize(config.TotalSize), config.TotalSize);
+        IsCreateRangeWarningVisible = !IsVaultLayoutWithinRandomDefaults(config);
         IsCreateConfirmVisible = true;
+    }
+
+    private static bool IsVaultLayoutWithinRandomDefaults(VaultConfig config)
+    {
+        return config.BaseCount is >= MinStartupBaseCount and <= MaxStartupBaseCount &&
+            config.SlotsPerBase == VaultLayout.DefaultSlotsPerBase &&
+            config.SlotBodySize >= MinStartupSlotSizeKib * 1024 &&
+            config.SlotBodySize <= MaxStartupSlotSizeKib * 1024;
     }
 
     [RelayCommand]
     private void CancelCreateVault()
     {
         _pendingCreateConfig = null;
+        IsCreateRangeWarningVisible = false;
         IsCreateConfirmVisible = false;
     }
 
@@ -910,6 +940,7 @@ public partial class MainViewModel : ViewModelBase
 
         _pendingCreateConfig = null;
         IsCreateConfirmVisible = false;
+        IsCreateRangeWarningVisible = false;
         IsBusy = true;
         try
         {
@@ -950,6 +981,7 @@ public partial class MainViewModel : ViewModelBase
                 }
 
                 ApplyVaultConfig(vault.Config);
+                IsVaultLayoutExpanded = false;
                 IsOobeVisible = false;
                 IsVaultLocked = false;
                 RecoveryKeyText = vault.TakeRecoveryCode();
@@ -1725,6 +1757,7 @@ public partial class MainViewModel : ViewModelBase
         IsAboutVisible = false;
         IsSettingsVisible = false;
         IsCreateConfirmVisible = false;
+        IsCreateRangeWarningVisible = false;
         IsExternalLinkConfirmVisible = false;
         IsLocalAutoUnlockConfirmVisible = false;
         IsLocalAutoUnlockWarningAccepted = false;
@@ -1832,6 +1865,7 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(KeystoreStatusText));
         OnPropertyChanged(nameof(LocalAutoUnlockToggleButtonText));
         OnPropertyChanged(nameof(LocalAutoUnlockStatusText));
+        OnPropertyChanged(nameof(VaultLayoutToggleButtonText));
         RebuildSecureKeyboard();
     }
 

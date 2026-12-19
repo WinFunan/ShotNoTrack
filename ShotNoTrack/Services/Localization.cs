@@ -60,6 +60,14 @@ public sealed class Localization : INotifyPropertyChanged
         "Vault 布局（仅用于新建 Vault；已有 Vault 保持其已保存布局）",
         "Vault layout (used for a new vault; existing vaults keep their stored layout)");
 
+    public string VaultLayoutExpandButton => Pick("展开参数", "Show parameters");
+
+    public string VaultLayoutCollapseButton => Pick("折叠参数", "Hide parameters");
+
+    public string BaseCountHint => Pick(
+        "提示：当前版本创建后暂不支持新增 Base，建议现在就把 Base 数量设大一些（默认随机范围 8–20，建议在范围内取较大值；如确实需要超过 20，创建时会提示指纹/信息泄露风险）。",
+        "Tip: adding bases after creation is not supported yet, so set the base count generously now (randomized default range is 8–20; prefer the upper end of that range; exceeding 20 triggers a fingerprinting/information-leak warning on creation).");
+
     public string BaseCountLabel => Pick("Base 数量（1-32）", "Bases (1-32)");
 
     public string SlotsPerBaseLabel => Pick("每个 Base 的 Slot 数（1-128）", "Slots/base (1-128)");
@@ -485,6 +493,14 @@ public sealed class Localization : INotifyPropertyChanged
     public string CreateConfirmWarning => Pick(
         "Vault 文件会预先分配并填充随机数据，因此会立即占用上述磁盘空间；创建可能需要一点时间，且之后不会自动缩小。",
         "The vault file is preallocated and filled with random data, so it will occupy this disk space immediately. Creation may take a moment, and the file is not shrunk automatically afterwards.");
+
+    public string CreateConfirmBaseCountReminder => Pick(
+        "提醒：当前版本创建后暂不支持新增 Base，请确认 Base 数量足够；建议在默认随机范围内适当往大设置（超过 20 会失去默认随机范围并提示指纹/泄露风险）。",
+        "Reminder: adding bases after creation is not supported yet, so make sure the base count is sufficient; prefer a larger value within the randomized default range (exceeding 20 leaves the randomized range and triggers a fingerprinting/leak warning).");
+
+    public string CreateConfirmNonRandomWarning => Pick(
+        "警告：当前参数超出了新建 Vault 的默认随机化范围（Base 数量 8–20、每 Base 16 个 Slot、Slot 大小 2–10 MiB）。固定或异常的布局/容量会更容易形成可识别的指纹，可能造成信息泄露；如无特殊需求，建议取消并改用默认随机范围。",
+        "Warning: these parameters are outside the randomized defaults for a new vault (8–20 bases, 16 slots per base, 2–10 MiB per slot). Fixed or unusual layouts/capacities are easier to fingerprint and may leak information; unless you have a specific need, cancel and use the randomized range.");
 
     public string CreateConfirmButton => Pick("创建", "Create");
 
