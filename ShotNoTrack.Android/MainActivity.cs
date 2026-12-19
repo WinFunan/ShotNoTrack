@@ -191,9 +191,16 @@ public class MainActivity : AvaloniaMainActivity
         }
     }
 
+    protected override void OnPause()
+    {
+        _headerKeyProtector?.SetActivityResumed(false);
+        base.OnPause();
+    }
+
     protected override void OnResume()
     {
         base.OnResume();
+        _headerKeyProtector?.SetActivityResumed(true);
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnResume");
     }
 

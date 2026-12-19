@@ -28,10 +28,48 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
     private readonly Activity _activity;
     private readonly Java.Util.Concurrent.IExecutor _callbackExecutor =
         Java.Util.Concurrent.Executors.NewSingleThreadExecutor();
+    private readonly object _resumeSync = new();
+    private bool _activityResumed;
+    private TaskCompletionSource<bool>? _resumeSignal;
 
     public AndroidHeaderKeyProtector(Activity activity)
     {
         _activity = activity;
+    }
+
+    /// <summary>
+    /// Called from MainActivity's pause/resume callbacks. BiometricPrompt's
+    /// onActivityResult callback can arrive before the calling Activity is
+    /// resumed again; UI state transitions (showing the main vault screen)
+    /// must be deferred until the Activity is actually resumed to avoid
+    /// controls being created while Avalonia's view is still stopped.
+    /// </summary>
+    public void SetActivityResumed(bool resumed)
+    {
+        lock (_resumeSync)
+        {
+            _activityResumed = resumed;
+            if (resumed)
+            {
+                _resumeSignal?.TrySetResult(true);
+                _resumeSignal = null;
+            }
+        }
+    }
+
+    private Task WaitForActivityResumeAsync()
+    {
+        lock (_resumeSync)
+        {
+            if (_activityResumed)
+            {
+                return Task.CompletedTask;
+            }
+
+            _resumeSignal ??= new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            return _resumeSignal.Task;
+        }
     }
 
     public bool IsAvailable => OperatingSystem.IsAndroidVersionAtLeast(29);
@@ -82,6 +120,7 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
                 throw new OperationCanceledException("Keystore authentication was cancelled.");
             }
 
+            await WaitForActivityResumeAsync();
             return EncryptWithCipher(cipher, headerKey);
         }
         else
@@ -95,6 +134,7 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
                 throw new OperationCanceledException("Keystore authentication was cancelled.");
             }
 
+            await WaitForActivityResumeAsync();
             var cipher = CreateEncryptCipher(LoadKey());
             return EncryptWithCipher(cipher, headerKey);
         }
@@ -135,6 +175,8 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
                 {
                     return null;
                 }
+
+                await WaitForActivityResumeAsync();
             }
             else
             {
@@ -144,6 +186,7 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
                     return null;
                 }
 
+                await WaitForActivityResumeAsync();
                 cipher = CreateDecryptCipher(key, iv);
             }
 
