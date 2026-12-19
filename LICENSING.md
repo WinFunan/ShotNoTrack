@@ -18,6 +18,8 @@ location in the repository.
 Full texts:
 
 - GNU GPL v3.0: [`COPYING`](COPYING)
+- GNU GPL v3.0 additional permission for Google Play distribution:
+  [`GPL-ADDITIONAL-PERMISSIONS.md`](GPL-ADDITIONAL-PERMISSIONS.md)
 - WinFunan Partial Licence v1.1: [`LICENSE`](LICENSE)
 - Third-party notices: [`NOTICE`](NOTICE)
 
@@ -34,6 +36,27 @@ later version.
 It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
 without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
 PURPOSE. See `COPYING` for the full text.
+
+### Additional permission: Google Play distribution
+
+Under section 7 of GPLv3, WinFunan grants an additional permission allowing the
+GPL-covered Core (and a combined package containing it, such as an Android APK
+or AAB) to be distributed through Google Play while accepting Google Play's
+distribution terms, provided all other GPLv3-or-later obligations for the Core
+are met. This permission does not waive source/notice requirements, does not
+apply to third-party GPL code, and does not change the WFPL terms for the shell
+or grant trademark rights. See
+[`GPL-ADDITIONAL-PERMISSIONS.md`](GPL-ADDITIONAL-PERMISSIONS.md) for the full
+bilingual text.
+
+### 附加许可：Google Play 分发
+
+依据 GPLv3 第 7 条，WinFunan 授予附加许可：在遵守 GPLv3-or-later 对核心的
+其余义务（包括提供对应源代码与保留许可声明）的前提下，可通过 Google Play
+分发 GPL 许可的核心及包含该核心的组合软件包（例如 Android APK/AAB），并
+接受 Google Play 的相关分发条款。该许可不适用于第三方 GPL 代码，也不改变
+外壳/UI 的 WFPL 条款或授予商标权。完整中英文文本见
+[`GPL-ADDITIONAL-PERMISSIONS.md`](GPL-ADDITIONAL-PERMISSIONS.md)。
 
 ## Shell / UI: WinFunan Partial Licence v1.1
 

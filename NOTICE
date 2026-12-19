@@ -13,7 +13,10 @@ Shot No Track uses split licensing:
 
 - ShotNoTrack.Core/ and ShotNoTrack.Core.Tests/ (the core vault/crypto
   library and its tests) are licensed under the GNU General Public
-  License v3.0 or later (GPL-3.0-or-later). See COPYING.
+  License v3.0 or later (GPL-3.0-or-later). See COPYING. An additional
+  permission under GPLv3 section 7 permits distribution through Google Play
+  subject to the conditions in GPL-ADDITIONAL-PERMISSIONS.md; it does not
+  change source/notice obligations or the licensing of non-GPL parts.
 
 - ShotNoTrack/ (the Avalonia shared UI), ShotNoTrack.Android/ (the Android
   host and platform glue), documentation, assets and the "Shot No Track" /

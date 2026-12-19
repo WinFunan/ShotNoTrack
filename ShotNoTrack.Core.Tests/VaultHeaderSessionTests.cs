@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Additional permission for Google Play distribution: see GPL-ADDITIONAL-PERMISSIONS.md.
 using ShotNoTrack.Core;
 
 namespace ShotNoTrack.Core.Tests;

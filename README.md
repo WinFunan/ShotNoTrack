@@ -535,6 +535,7 @@ Android 端使用 CameraX 的 `ImageCapture` 采集 JPEG、`Recorder`/`VideoCapt
 | 第三方组件 | 各自许可证，见 [NOTICE](NOTICE) |
 
 - **核心是 GPL-3.0-or-later**：可自由使用、修改、再分发，但分发时须遵守 GPL 的源码提供与许可声明义务。
+- **GPLv3 第 7 条 Google Play 附加许可**：允许在满足 GPL 源码/许可声明等义务的前提下，通过 Google Play 分发 GPL 核心或包含它的组合软件包（APK/AAB）；不适用于第三方 GPL 代码，也不改变 WFPL 外壳或商标条款。全文见 [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md)。
 - **外壳/UI 不是开源许可证**：商业性使用、修改以及修改版本的分发需要事先取得书面明确许可；v1.1 已补充无担保声明、责任限制、法律适用、终止等条款。
 - **GPL 的 copyleft 注意事项**：UI 引用了 GPL 核心，二者的组合分发须对核心遵守 GPL。WinFunan 作为核心版权人，可另行授权官方 APP 构建；该授权不自动适用于第三方。详见 [LICENSING.md](LICENSING.md)。
 - **核心贡献 CLA**：向 GPL 核心提交贡献须同意 [CLA.md](CLA.md)。贡献者保留著作权，同时授权 WinFunan 将贡献用于 GPL 核心、WFPL 许可的非核心部分，以及在事先公告后更换为其他许可证类型。
@@ -1220,6 +1221,7 @@ This project uses **split licensing**; see [LICENSING.md](LICENSING.md) for deta
 | Third-party components | Their respective licenses; see [NOTICE](NOTICE) |
 
 - **The core is GPL-3.0-or-later**: you may freely use, modify, and redistribute it, but distributions must comply with GPL source-availability and license-notice obligations.
+- **GPLv3 section 7 additional permission for Google Play**: distribution of the GPL-covered core, or a combined package containing it (APK/AAB), through Google Play is permitted while complying with GPL source/notice and other obligations; it does not apply to third-party GPL code and does not alter WFPL shell or trademark terms. Full text: [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md).
 - **The shell/UI is not under an open-source license**: commercial use, modification, and distribution of modified versions require prior explicit written permission; v1.1 adds disclaimers, limitation of liability, governing law, termination, and other terms.
 - **GPL copyleft note**: the UI references the GPL core, so distribution of the combined work must comply with the GPL for the core. As the core copyright holder, WinFunan may separately license official APP builds; that license does not automatically apply to third parties. See [LICENSING.md](LICENSING.md) for details.
 - **Core contribution CLA**: contributions to the GPL core require agreeing to [CLA.md](CLA.md). Contributors retain copyright while granting WinFunan the right to use contributions in the GPL core, in WFPL-licensed non-core parts, and to relicense under another license type after prior notice.
