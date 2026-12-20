@@ -15,7 +15,7 @@
 
 > **A local-first, plausible-deniability storage camera dedicated to leaving no trace of the photos you take — currently an Android prototype plus a Windows desktop/MSIX preview.**
 
-Shot No Track is a privacy-camera and local encrypted-storage prototype built with **.NET 10 + Avalonia + Android / Windows**. Photos and videos go directly into a single-file encrypted container with multiple password-protected Bases and Slots. The container is designed to look like random data and to hide layout, keys, and write locations as much as possible. The Windows desktop build provides vault creation/unlock, Base operations, file import/export and MSIX packaging (camera capture and platform-key protection are not yet included).
+Shot No Track is a privacy-camera and local encrypted-storage prototype built with **.NET 10 + Avalonia + Android / Windows**. Photos and videos go directly into a single-file encrypted container with multiple password-protected Bases and Slots. The container is designed to look like random data and to hide layout, keys, and write locations as much as possible. The Windows desktop build provides vault creation/unlock, Base operations, file import/export, Windows CNG/TPM header-key protection and MSIX packaging (camera capture and per-use Windows Hello authentication are not yet included).
 
 > **Important:** Shot No Track has undergone multiple rounds of code self-review and fuzzing, but it is still an Android prototype and Windows desktop preview that has not yet undergone an independent security audit. The project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. **You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage.** It is not a forensic-level "leave no trace" tool. Use it only in compliance with the laws and regulations of your country or region; do not use it for unlawful purposes.
 
@@ -27,7 +27,7 @@ Shot No Track is a privacy-camera and local encrypted-storage prototype built wi
 - **Windows desktop/MSIX preview**: shares the same Core and Avalonia UI, provides vault creation/unlock, Base operations, file import/export, recovery-key and optional convenience auto-unlock, and builds MSIX packages through Windows Desktop CI.
 - **Verification-driven engineering**: integration tests, fault injection, deterministic fuzzing, weekly emulator smoke tests, Artifact Attestation, and least-privilege CI.
 
-Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, multi-Slot sharding, encrypted indexes, Keystore/recovery-key unlock, Danger Mode, OOBE/Settings, and CI are implemented on Android. The Windows desktop MVP implements vault/Base operations, file import/export and MSIX building; camera capture and CNG/Windows Hello header-key protection are planned. See the feature overview below, the [Threat Model & Mitigations](THREAT_MODEL.en.md), and the [Windows desktop/MSIX guide](WINDOWS.md) for details.
+Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, multi-Slot sharding, encrypted indexes, Keystore/recovery-key unlock, Danger Mode, OOBE/Settings, and CI are implemented on Android. The Windows desktop MVP implements vault/Base operations, file import/export, MSIX building and Windows CNG/TPM header-key protection (preferring TPM, falling back to software KSP, via `IVaultHeaderKeyProtector`); camera capture and per-use Windows Hello authentication are planned. See the feature overview below, the [Threat Model & Mitigations](THREAT_MODEL.en.md), and the [Windows desktop/MSIX guide](WINDOWS.md) for details.
 
 ## Core innovations
 
@@ -49,7 +49,7 @@ Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, 
 | Unlock & viewing | independent Base passwords; separate child Activity after unlock; single-Slot file import (JPEG sanitized automatically, other files encrypted as-is), Slot clearing (index Slots clear their shards too via random overwrite), only-write-empty-Slot protection; Photo/Video capture automatically uses free Slots in the current Base; photo preview/full-screen viewer; controlled export with JPEG re-sanitization |
 | Danger Mode | session-only; clears sensitive UI/revokes caches; screen-off, strong shake, or releasing hold-to-enable triggers stress exit and removes app tasks |
 | Privacy & accessibility | OOBE legal-use warning, privacy policy gate, Keystore recommendation, accessibility blocking by default (OOBE accessible), tapjacking protection by default (configurable in OOBE/Settings), secure keyboard, `FLAG_SECURE` |
-| Windows desktop/MSIX | `ShotNoTrack.Desktop` Windows host; vault creation/unlock, Base operations, file import/export (JPEG sanitized automatically), recovery-key/convenience auto-unlock, window capture exclusion; declares only `runFullTrust`, no network capabilities; camera and CNG/Windows Hello protection are planned; see [WINDOWS.md](WINDOWS.md) |
+| Windows desktop/MSIX | `ShotNoTrack.Desktop` Windows host; vault creation/unlock, Base operations, file import/export (JPEG sanitized automatically), recovery key, Windows CNG/TPM header-key protection (prefer TPM, fall back to software KSP; no per-use Windows Hello yet), convenience auto-unlock, window capture exclusion; declares only `runFullTrust`, no network capabilities; camera capture is planned; see [WINDOWS.md](WINDOWS.md) |
 | Build & verification | GitHub Actions APK / Windows MSIX, Artifact Attestation, weekly emulator smoke, Dependabot, 69 Core tests and deterministic fuzzing |
 
 ## Building and APK
@@ -99,7 +99,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_window
 - [LICENSING.md](LICENSING.md), [LICENSE](LICENSE), [COPYING.LESSER](COPYING.LESSER), [COPYING](COPYING), [NOTICE](NOTICE) — split licensing and third-party components
 - [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md) — LGPL/GPLv3 section 7 additional permission for Google Play distribution
 - [CLA.md](CLA.md) — contributor license agreement for the LGPL core
-- [Windows desktop & MSIX](WINDOWS.md) — desktop MVP scope, limitations, build/sign/install and the CNG/Windows Hello roadmap
+- [Windows desktop & MSIX](WINDOWS.md) — desktop MVP scope, limitations, build/sign/install, CNG/TPM key protection and the Windows Hello roadmap
 - [Roadmap and future design](THREAT_MODEL.en.md#6-future-work-and-technical-design) — KeySlot, slot-level steganography, floating-window capture, etc.
 
 ## License

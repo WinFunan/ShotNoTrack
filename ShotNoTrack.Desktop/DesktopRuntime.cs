@@ -25,6 +25,7 @@ public sealed class DesktopRuntime : IDisposable
     private DesktopSlotExporter? _slotExporter;
     private DesktopBrowserLauncher? _browserLauncher;
     private DesktopDangerStressTrigger? _dangerStressTrigger;
+    private WindowsCngHeaderKeyProtector? _headerKeyProtector;
     private bool _servicesRegistered;
     private bool _disposed;
 
@@ -53,13 +54,14 @@ public sealed class DesktopRuntime : IDisposable
         _baseOperationsLauncher = new DesktopBaseOperationsLauncher(this);
         _browserLauncher = new DesktopBrowserLauncher();
         _dangerStressTrigger = new DesktopDangerStressTrigger(TriggerDangerExit);
+        _headerKeyProtector = new WindowsCngHeaderKeyProtector();
 
         PlatformServices.Camera = null;
         PlatformServices.BaseOperationsCamera = null;
-        PlatformServices.HeaderKeyProtector = null;
         PlatformServices.AccessibilityPrivacy = null;
         PlatformServices.TapjackingProtection = null;
         PlatformServices.ToastNotifier = null;
+        PlatformServices.HeaderKeyProtector = _headerKeyProtector;
         PlatformServices.Browser = _browserLauncher;
         PlatformServices.BaseOperations = _baseOperationsLauncher;
         PlatformServices.SlotExporter = _slotExporter;
@@ -194,6 +196,11 @@ public sealed class DesktopRuntime : IDisposable
         if (ReferenceEquals(PlatformServices.DangerStressTrigger, _dangerStressTrigger))
         {
             PlatformServices.DangerStressTrigger = null;
+        }
+
+        if (ReferenceEquals(PlatformServices.HeaderKeyProtector, _headerKeyProtector))
+        {
+            PlatformServices.HeaderKeyProtector = null;
         }
     }
 

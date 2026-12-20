@@ -38,6 +38,26 @@ jobs:
       - name: Build desktop host
         run: dotnet build ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Release
 
+      - name: CNG integration self-test
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:GITHUB_WORKSPACE 'ShotNoTrack.Desktop/bin/Release/net10.0/ShotNoTrack.Desktop.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw 'Desktop executable was not produced.' }
+          $stdout = Join-Path $env:RUNNER_TEMP 'cng-selftest-out.txt'
+          $stderr = Join-Path $env:RUNNER_TEMP 'cng-selftest-err.txt'
+          $process = Start-Process -FilePath $exe -ArgumentList '--self-test-cng' -PassThru `
+            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if (-not $process.WaitForExit(60000)) {
+            try { $process.Kill() } catch {}
+            throw 'CNG integration self-test timed out.'
+          }
+          if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout | ForEach-Object { Write-Host $_ } }
+          if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr | ForEach-Object { Write-Host $_ } }
+          if ($process.ExitCode -ne 0) {
+            throw "CNG integration self-test failed with exit code $($process.ExitCode)."
+          }
+          Write-Host 'CNG integration self-test passed.'
+
       - name: Validate MSIX signing secrets
         if: github.event_name == 'workflow_dispatch' && inputs.release == true
         env:

@@ -5,9 +5,10 @@ namespace ShotNoTrack.Services;
 /// Platform key-protection wrapper for the vault header key. The Android
 /// implementation uses a non-exportable, user-authentication-required AES-GCM
 /// key in Android Keystore and prompts BiometricPrompt before every wrap/unwrap
-/// operation. A future Windows implementation is planned to use Windows CNG /
-/// TPM (with Windows Hello user confirmation) behind this same interface and
-/// fall back to the recovery key; callers must not assume Android-only
+/// operation. The Windows desktop implementation uses Windows CNG (preferring a
+/// TPM-backed platform provider, falling back to the software provider) behind
+/// this same interface and falls back to the recovery key; per-use Windows
+/// Hello confirmation is planned. Callers must not assume Android-only
 /// semantics beyond the members below.
 /// </summary>
 public interface IVaultHeaderKeyProtector
@@ -26,18 +27,19 @@ public interface IVaultHeaderKeyProtector
 
     /// <summary>
     /// Wraps the 32-byte header key with the platform key after user
-    /// authentication. Returns the wrapped header-key blob expected by the
-    /// vault envelope. The current vault layout reserves 60 bytes (12-byte IV +
-    /// 48-byte GCM output, used by the Android Keystore implementation); a
-    /// Windows CNG adapter must either keep that format or be paired with a
-    /// vault wrap-format upgrade.
+    /// authentication and returns the 60-byte opaque record expected by the
+    /// vault envelope. Android stores the AES-GCM wrap directly (12-byte IV +
+    /// 48-byte ciphertext/tag); Windows CNG stores the larger RSA-OAEP wrap in
+    /// a local wrap file and places a random 60-byte lookup token here.
     /// </summary>
     Task<byte[]> WrapHeaderKeyAsync(byte[] headerKey);
 
     /// <summary>
-    /// Authenticates the user and unwraps the header key. Returns null when the
-    /// user cancels, authentication fails, or the Keystore entry is missing or
-    /// invalidated; callers must then fall back to recovery-key entry.
+    /// Authenticates the user and unwraps the header key using the 60-byte
+    /// platform record returned by <see cref="WrapHeaderKeyAsync"/>. Returns
+    /// null when authentication fails, the platform key or wrap data is
+    /// missing/invalidated, or the record does not match; callers must then
+    /// fall back to recovery-key entry.
     /// </summary>
     Task<byte[]?> UnwrapHeaderKeyAsync(byte[] keystoreWrap);
 

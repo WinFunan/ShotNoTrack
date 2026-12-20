@@ -388,17 +388,29 @@ public sealed class Localization : INotifyPropertyChanged
         "默认开启。开启时主界面、Base 页面、拍摄界面、OOBE 及确认对话框会启用 Android filterTouchesWhenObscured，丢弃被其他窗口遮挡时的触摸事件。关闭后恢复系统默认行为。",
         "Enabled by default. When on, the main UI, Base screen, camera screen, OOBE and confirmation dialogs enable Android's filterTouchesWhenObscured, discarding touches when another window obscures the app. Turning it off restores the system default.");
 
-    public string OobeKeystoreLabel => Pick(
-        "推荐：创建 Vault 后启用 Android Keystore 生物识别/锁屏严格绑定",
-        "Recommended: enable Android Keystore biometric/lockscreen binding after creating the vault");
+    public string OobeKeystoreLabel => IsDesktopHost
+        ? Pick(
+            "推荐：创建 Vault 后启用 Windows CNG/TPM 密钥保护",
+            "Recommended: enable Windows CNG/TPM key protection after creating the vault")
+        : Pick(
+            "推荐：创建 Vault 后启用 Android Keystore 生物识别/锁屏严格绑定",
+            "Recommended: enable Android Keystore biometric/lockscreen binding after creating the vault");
 
-    public string OobeKeystoreHint => Pick(
-        "Android 10+ 且已设置锁屏时可用，默认勾选。创建 Vault 并确认恢复密钥后，会弹出系统认证提示，把随机 Vault 头密钥包装进不可导出的设备 Keystore 密钥；取消或失败时仍可用恢复密钥解锁，之后可在设置中重新开启。",
-        "Available on Android 10+ with a secure lockscreen; checked by default. After the vault is created and you confirm the recovery key, a system authentication prompt appears to wrap the random vault header key with a non-exportable device Keystore key. If you cancel or it fails, you can still unlock with the recovery key and turn it on later in Settings.");
+    public string OobeKeystoreHint => IsDesktopHost
+        ? Pick(
+            "默认勾选。创建 Vault 并确认恢复密钥后，会尝试用 Windows CNG 密钥存储提供程序生成不可导出的 RSA-2048 密钥并包装随机 Vault 头密钥（优先 Microsoft Platform Crypto Provider/TPM，失败时回退 Microsoft Software Key Storage Provider）；包装密文保存在本机应用数据目录。失败或取消时仍可用恢复密钥解锁，之后可在设置中重新开启。当前不包含 Windows Hello 按次认证。",
+            "Checked by default. After the vault is created and you confirm the recovery key, the app tries to create a non-exportable RSA-2048 key with a Windows CNG key storage provider to wrap the random vault header key (preferring Microsoft Platform Crypto Provider/TPM, falling back to Microsoft Software Key Storage Provider); the wrapped ciphertext is stored in the local app data directory. If it fails or is cancelled, you can still unlock with the recovery key and enable it later in Settings. Per-use Windows Hello authentication is not yet included.")
+        : Pick(
+            "Android 10+ 且已设置锁屏时可用，默认勾选。创建 Vault 并确认恢复密钥后，会弹出系统认证提示，把随机 Vault 头密钥包装进不可导出的设备 Keystore 密钥；取消或失败时仍可用恢复密钥解锁，之后可在设置中重新开启。",
+            "Available on Android 10+ with a secure lockscreen; checked by default. After the vault is created and you confirm the recovery key, a system authentication prompt appears to wrap the random vault header key with a non-exportable device Keystore key. If you cancel or it fails, you can still unlock with the recovery key and turn it on later in Settings.");
 
-    public string KeystoreOobeAutoPromptStatus => Pick(
-        "正在按 OOBE 建议启用 Android Keystore 头保护，请完成生物识别/锁屏认证…",
-        "Enabling Android Keystore header protection as recommended in OOBE; complete biometric/lockscreen authentication…");
+    public string KeystoreOobeAutoPromptStatus => IsDesktopHost
+        ? Pick(
+            "正在按 OOBE 建议启用 Windows CNG/TPM 头密钥保护…",
+            "Enabling Windows CNG/TPM header-key protection as recommended in OOBE…")
+        : Pick(
+            "正在按 OOBE 建议启用 Android Keystore 头保护，请完成生物识别/锁屏认证…",
+            "Enabling Android Keystore header protection as recommended in OOBE; complete biometric/lockscreen authentication…");
 
     public string OobeStartButton => Pick("开始使用", "Get started");
 
@@ -441,39 +453,71 @@ public sealed class Localization : INotifyPropertyChanged
     public string StartupCurrentCamera => Pick("当前：拍摄界面", "Current: Camera");
 
     // v4 header protection / recovery key.
-    public string KeystoreHeaderLabel => Pick(
-        "使用 Keystore 生物识别/锁屏解锁 Vault 头",
-        "Use Android Keystore biometric/lockscreen unlock for the vault header");
+    public string KeystoreHeaderLabel => IsDesktopHost
+        ? Pick(
+            "使用 Windows CNG/TPM 保护 Vault 头密钥",
+            "Use Windows CNG/TPM protection for the vault header key")
+        : Pick(
+            "使用 Keystore 生物识别/锁屏解锁 Vault 头",
+            "Use Android Keystore biometric/lockscreen unlock for the vault header");
 
-    public string KeystoreHeaderHint => Pick(
-        "默认关闭，可由你在设置中主动开启；若在 OOBE 保留“推荐启用”勾选，则会在首次创建 Vault 并确认恢复密钥后自动弹出认证并开启。开启后会生成不可导出的设备 Keystore 密钥（要求生物识别或锁屏认证），用它包装随机 Vault 头密钥；严格绑定本机。认证取消、失败或密钥失效时，会回退到恢复密钥输入。关闭设置会删除 Keystore 密钥，之后新进程启动需要输入恢复密钥。注意：这是可用性折中，不是应用内每次操作都重新认证——认证后同一进程 15 分钟内会复用内存中的头密钥缓存；Android 10 使用 30 秒有效期 Keystore 密钥并在认证后立即使用，Android 11+ 才使用按次 CryptoObject 绑定。Keystore 包装槽写入不是 WAL 事务，写入中异常断电可能损坏包装槽并需要恢复密钥。当前为单 Vault 设计，固定使用一个 Keystore 别名。",
-        "Disabled by default and can be turned on manually in Settings; if you keep the recommended OOBE option checked, it is enabled automatically with an authentication prompt after the first vault is created and its recovery key is confirmed. When enabled, a non-exportable device Keystore key (requiring biometric or lockscreen authentication) wraps the random vault header key; this is strictly bound to this device. If authentication is cancelled/fails or the key is invalidated, the app falls back to recovery-key entry. Turning this off deletes the Keystore key, and new process launches then require the recovery key. Note: this is an availability trade-off, not per-operation app authentication — after successful auth the in-memory header-key cache is reused for 15 minutes in the same process. Android 10 uses a 30-second auth-validity Keystore key used immediately after auth, while Android 11+ uses per-use CryptoObject binding. Writing the Keystore wrap slot is not a WAL transaction; a power loss during that write may corrupt the slot and require the recovery key. The current design is single-vault with one fixed Keystore alias.");
+    public string KeystoreHeaderHint => IsDesktopHost
+        ? Pick(
+            "默认关闭，可在设置中主动开启；若在 OOBE 保留“推荐启用”勾选，则会在首次创建 Vault 并确认恢复密钥后自动开启。开启后会通过 Windows CNG 密钥存储提供程序生成不可导出的 RSA-2048 持久密钥（优先 Microsoft Platform Crypto Provider/TPM，失败时回退 Microsoft Software Key Storage Provider），用 RSA-OAEP-SHA256 包装随机 Vault 头密钥；包装密文保存在本机应用数据目录的 vault_header.cngwrap，Vault 头仅保存随机 60 字节查找令牌。当前不包含 Windows Hello 按次认证；任何能以当前用户身份使用该 CNG 密钥的进程都可能触发解包，因此它比恢复密钥离线保存弱。包装文件丢失、被篡改或密钥失效时会回退到恢复密钥输入。关闭设置会删除 CNG 密钥和本地包装文件，之后新进程启动需要恢复密钥。注意：包装文件/令牌写入不是 WAL 事务，异常断电可能损坏包装并需要恢复密钥；当前为单 Vault 设计，固定使用一个 CNG 密钥名和包装文件。",
+            "Disabled by default and can be turned on manually in Settings; if you keep the recommended OOBE option checked, it is enabled automatically after the first vault is created and its recovery key is confirmed. When enabled, a non-exportable persisted RSA-2048 key is created through a Windows CNG key storage provider (preferring Microsoft Platform Crypto Provider/TPM, falling back to Microsoft Software Key Storage Provider) and wraps the random vault header key with RSA-OAEP-SHA256; the wrapped ciphertext is stored at vault_header.cngwrap in the local app data directory, while the vault header holds only a random 60-byte lookup token. Per-use Windows Hello authentication is not yet included; any process running as the current user that can use the CNG key may trigger unwrap, so this is weaker than keeping the recovery key offline. A missing/tampered wrap file or invalidated key falls back to recovery-key entry. Turning this off deletes the CNG key and local wrap file, and new process launches then require the recovery key. Note: writing the wrap file/token is not a WAL transaction; an unexpected power loss may corrupt the wrap and require the recovery key. The current design is single-vault with one fixed CNG key name and wrap file.")
+        : Pick(
+            "默认关闭，可由你在设置中主动开启；若在 OOBE 保留“推荐启用”勾选，则会在首次创建 Vault 并确认恢复密钥后自动弹出认证并开启。开启后会生成不可导出的设备 Keystore 密钥（要求生物识别或锁屏认证），用它包装随机 Vault 头密钥；严格绑定本机。认证取消、失败或密钥失效时，会回退到恢复密钥输入。关闭设置会删除 Keystore 密钥，之后新进程启动需要输入恢复密钥。注意：这是可用性折中，不是应用内每次操作都重新认证——认证后同一进程 15 分钟内会复用内存中的头密钥缓存；Android 10 使用 30 秒有效期 Keystore 密钥并在认证后立即使用，Android 11+ 才使用按次 CryptoObject 绑定。Keystore 包装槽写入不是 WAL 事务，写入中异常断电可能损坏包装槽并需要恢复密钥。当前为单 Vault 设计，固定使用一个 Keystore 别名。",
+            "Disabled by default and can be turned on manually in Settings; if you keep the recommended OOBE option checked, it is enabled automatically with an authentication prompt after the first vault is created and its recovery key is confirmed. When enabled, a non-exportable device Keystore key (requiring biometric or lockscreen authentication) wraps the random vault header key; this is strictly bound to this device. If authentication is cancelled/fails or the key is invalidated, the app falls back to recovery-key entry. Turning this off deletes the Keystore key, and new process launches then require the recovery key. Note: this is an availability trade-off, not per-operation app authentication — after successful auth the in-memory header-key cache is reused for 15 minutes in the same process. Android 10 uses a 30-second auth-validity Keystore key used immediately after auth, while Android 11+ uses per-use CryptoObject binding. Writing the Keystore wrap slot is not a WAL transaction; a power loss during that write may corrupt the slot and require the recovery key. The current design is single-vault with one fixed Keystore alias.");
 
-    public string KeystoreEnableButton => Pick("开启 Keystore 解锁", "Enable Keystore unlock");
+    public string KeystoreEnableButton => IsDesktopHost
+        ? Pick("开启 CNG/TPM 密钥保护", "Enable CNG/TPM key protection")
+        : Pick("开启 Keystore 解锁", "Enable Keystore unlock");
 
-    public string KeystoreDisableButton => Pick("关闭 Keystore 解锁", "Disable Keystore unlock");
+    public string KeystoreDisableButton => IsDesktopHost
+        ? Pick("关闭 CNG/TPM 密钥保护", "Disable CNG/TPM key protection")
+        : Pick("关闭 Keystore 解锁", "Disable Keystore unlock");
 
-    public string KeystoreStatusEnabled => Pick("当前状态：已开启", "Current status: enabled");
+    public string KeystoreStatusEnabled => IsDesktopHost
+        ? Pick(
+            "当前状态：已开启（Vault 头密钥由 Windows CNG/TPM 密钥包装）",
+            "Current status: enabled (vault header key wrapped by a Windows CNG/TPM key)")
+        : Pick("当前状态：已开启", "Current status: enabled");
 
     public string KeystoreStatusDisabled => Pick(
         "当前状态：已关闭（新进程启动时需输入恢复密钥）",
         "Current status: disabled (recovery key required on each new process launch)");
 
-    public string KeystoreUnavailable => Pick(
-        "此设备不支持 Keystore 生物识别/锁屏认证（需要 Android 10+ 且已设置锁屏）。",
-        "Keystore biometric/lockscreen authentication is not available on this device (requires Android 10+ with a secure lockscreen).");
+    public string KeystoreUnavailable => IsDesktopHost
+        ? Pick(
+            "此设备不支持 Windows CNG 密钥保护（无法打开可用的 CNG 密钥存储提供程序）。",
+            "Windows CNG key protection is not available on this device (no usable CNG key storage provider could be opened).")
+        : Pick(
+            "此设备不支持 Keystore 生物识别/锁屏认证（需要 Android 10+ 且已设置锁屏）。",
+            "Keystore biometric/lockscreen authentication is not available on this device (requires Android 10+ with a secure lockscreen).");
 
-    public string KeystoreEnabled => Pick(
-        "已开启 Keystore 解锁，Vault 头密钥已由设备 Keystore 包装。",
-        "Keystore unlock enabled. The vault header key is now wrapped by the device Keystore.");
+    public string KeystoreEnabled => IsDesktopHost
+        ? Pick(
+            "已开启 Windows CNG/TPM 密钥保护，Vault 头密钥已由 CNG 密钥包装。",
+            "Windows CNG/TPM key protection enabled. The vault header key is now wrapped by a CNG key.")
+        : Pick(
+            "已开启 Keystore 解锁，Vault 头密钥已由设备 Keystore 包装。",
+            "Keystore unlock enabled. The vault header key is now wrapped by the device Keystore.");
 
-    public string KeystoreDisabled => Pick(
-        "已关闭 Keystore 解锁并删除设备密钥；后续新进程启动将回退到恢复密钥。",
-        "Keystore unlock disabled and the device key was deleted. Future new process launches will fall back to the recovery key.");
+    public string KeystoreDisabled => IsDesktopHost
+        ? Pick(
+            "已关闭 Windows CNG/TPM 密钥保护并删除 CNG 密钥与本地包装文件；后续新进程启动将回退到恢复密钥。",
+            "Windows CNG/TPM key protection disabled and the CNG key and local wrap file were deleted. Future new process launches will fall back to the recovery key.")
+        : Pick(
+            "已关闭 Keystore 解锁并删除设备密钥；后续新进程启动将回退到恢复密钥。",
+            "Keystore unlock disabled and the device key was deleted. Future new process launches will fall back to the recovery key.");
 
-    public string KeystoreToggleFailed => Pick(
-        "切换 Keystore 解锁失败，请重试。",
-        "Failed to change Keystore unlock; please try again.");
+    public string KeystoreToggleFailed => IsDesktopHost
+        ? Pick(
+            "切换 Windows CNG 密钥保护失败，请重试或继续使用恢复密钥。",
+            "Failed to change Windows CNG key protection; please try again or keep using the recovery key.")
+        : Pick(
+            "切换 Keystore 解锁失败，请重试。",
+            "Failed to change Keystore unlock; please try again.");
 
     public string LegacyKeystoreRebindPromptStatus => Pick(
         "检测到旧版 Keystore 绑定，正在重新认证并升级为按次认证绑定…",
@@ -487,13 +531,21 @@ public sealed class Localization : INotifyPropertyChanged
         "Keystore 绑定升级未完成；请使用恢复密钥解锁 Vault，随后可在设置中重新启用 Keystore。",
         "Keystore binding upgrade did not complete; unlock the vault with the recovery key, then re-enable Keystore in Settings.");
 
-    public string KeystoreToggleCancelled => Pick(
-        "已取消 Keystore 认证，未开启 Keystore 解锁；仍可使用恢复密钥解锁。",
-        "Keystore authentication was cancelled; Keystore unlock was not enabled. You can still unlock with the recovery key.");
+    public string KeystoreToggleCancelled => IsDesktopHost
+        ? Pick(
+            "已取消 Windows CNG 密钥保护操作；仍可使用恢复密钥解锁。",
+            "Windows CNG key protection operation was cancelled; you can still unlock with the recovery key.")
+        : Pick(
+            "已取消 Keystore 认证，未开启 Keystore 解锁；仍可使用恢复密钥解锁。",
+            "Keystore authentication was cancelled; Keystore unlock was not enabled. You can still unlock with the recovery key.");
 
-    public string KeystoreAuthPromptStatus => Pick(
-        "正在验证生物识别或锁屏…",
-        "Verifying biometric or lockscreen credentials…");
+    public string KeystoreAuthPromptStatus => IsDesktopHost
+        ? Pick(
+            "正在使用 Windows CNG 密钥包装/解包 Vault 头密钥…",
+            "Wrapping/unwrapping the vault header key with the Windows CNG key…")
+        : Pick(
+            "正在验证生物识别或锁屏…",
+            "Verifying biometric or lockscreen credentials…");
 
     public string KeystorePromptTitle => Pick("解锁 Vault 头", "Unlock vault header");
 
@@ -501,15 +553,25 @@ public sealed class Localization : INotifyPropertyChanged
         "验证生物识别或锁屏凭据",
         "Verify biometric or lockscreen credentials");
 
-    public string KeystoreAuthCancelledFallback => Pick(
-        "认证已取消或失败，请输入恢复密钥恢复 Vault 头。",
-        "Authentication was cancelled or failed. Enter the recovery key to restore the vault header.");
+    public string KeystoreAuthCancelledFallback => IsDesktopHost
+        ? Pick(
+            "Windows CNG 密钥解包未成功，请输入恢复密钥恢复 Vault 头。",
+            "Windows CNG key unwrap did not succeed. Enter the recovery key to restore the vault header.")
+        : Pick(
+            "认证已取消或失败，请输入恢复密钥恢复 Vault 头。",
+            "Authentication was cancelled or failed. Enter the recovery key to restore the vault header.");
 
-    public string KeystoreUnlockFailedFallback => Pick(
-        "Keystore 解锁失败，请输入恢复密钥。",
-        "Keystore unlock failed. Enter the recovery key.");
+    public string KeystoreUnlockFailedFallback => IsDesktopHost
+        ? Pick(
+            "Windows CNG 密钥解锁失败，请输入恢复密钥。",
+            "Windows CNG key unlock failed. Enter the recovery key.")
+        : Pick(
+            "Keystore 解锁失败，请输入恢复密钥。",
+            "Keystore unlock failed. Enter the recovery key.");
 
-    public string KeystoreUnlockButton => Pick("使用 Keystore 解锁", "Use Keystore unlock");
+    public string KeystoreUnlockButton => IsDesktopHost
+        ? Pick("使用 CNG/TPM 密钥解锁", "Use CNG/TPM key unlock")
+        : Pick("使用 Keystore 解锁", "Use Keystore unlock");
 
     public string LocalAutoUnlockLabel => IsDesktopHost
         ? Pick(
@@ -551,17 +613,29 @@ public sealed class Localization : INotifyPropertyChanged
             "当前状态：已关闭（不启用 Keystore 时新进程启动需要恢复密钥）",
             "Current status: disabled (new process launches require the recovery key when Keystore is disabled)");
 
-    public string LocalAutoUnlockEnableNeedsKeystoreOff => Pick(
-        "请先关闭 Keystore 解锁，再开启便捷自动解锁。",
-        "Disable Keystore unlock before enabling convenient auto-unlock.");
+    public string LocalAutoUnlockEnableNeedsKeystoreOff => IsDesktopHost
+        ? Pick(
+            "请先关闭 Windows CNG 密钥保护，再开启便捷自动解锁。",
+            "Disable Windows CNG key protection before enabling convenient auto-unlock.")
+        : Pick(
+            "请先关闭 Keystore 解锁，再开启便捷自动解锁。",
+            "Disable Keystore unlock before enabling convenient auto-unlock.");
 
-    public string LocalAutoUnlockEnabledStatus => Pick(
-        "已开启便捷自动解锁；下次启动将在不启用 Keystore 的情况下自动打开 Vault 头（安全妥协，后果自担）。",
-        "Convenient auto-unlock enabled. Future launches will auto-open the vault header without Keystore (security trade-off; use at your own risk).");
+    public string LocalAutoUnlockEnabledStatus => IsDesktopHost
+        ? Pick(
+            "已开启便捷自动解锁；下次启动将自动打开 Vault 头（安全妥协，后果自担）。",
+            "Convenient auto-unlock enabled. Future launches will auto-open the vault header (security trade-off; use at your own risk).")
+        : Pick(
+            "已开启便捷自动解锁；下次启动将在不启用 Keystore 的情况下自动打开 Vault 头（安全妥协，后果自担）。",
+            "Convenient auto-unlock enabled. Future launches will auto-open the vault header without Keystore (security trade-off; use at your own risk).");
 
-    public string LocalAutoUnlockDisabledStatus => Pick(
-        "已关闭便捷自动解锁并清除本地密钥；之后不启用 Keystore 时新进程启动需要恢复密钥。",
-        "Convenient auto-unlock disabled and the local key was cleared. Future new process launches without Keystore will require the recovery key.");
+    public string LocalAutoUnlockDisabledStatus => IsDesktopHost
+        ? Pick(
+            "已关闭便捷自动解锁并清除本地密钥；之后新进程启动需要恢复密钥或使用其他解锁方式。",
+            "Convenient auto-unlock disabled and the local key was cleared. Future new process launches will require the recovery key or another unlock method.")
+        : Pick(
+            "已关闭便捷自动解锁并清除本地密钥；之后不启用 Keystore 时新进程启动需要恢复密钥。",
+            "Convenient auto-unlock disabled and the local key was cleared. Future new process launches without Keystore will require the recovery key.");
 
     public string LocalAutoUnlockToggleFailed => Pick(
         "切换便捷自动解锁失败，请重试。",
@@ -619,8 +693,8 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string RecoveryUnlockDescription => IsDesktopHost
         ? Pick(
-            "Vault 文件不再包含明文结构头。请输入创建 Vault 时保存在外部的恢复密钥来恢复头密钥。恢复密钥只恢复 Vault 头，Base 仍需各自的密码。",
-            "The vault file no longer contains a plaintext structural header. Enter the external recovery key you saved when creating the vault to restore the header key. The recovery key only restores the vault header; bases still require their own passwords.")
+            "Vault 文件不再包含明文结构头。请输入创建 Vault 时保存在外部的恢复密钥来恢复头密钥；如果已在设置中开启 Windows CNG/TPM 密钥保护，也可以使用 CNG 密钥解锁（当前不含 Windows Hello 按次认证）。恢复密钥只恢复 Vault 头，Base 仍需各自的密码。",
+            "The vault file no longer contains a plaintext structural header. Enter the external recovery key you saved when creating the vault to restore the header key; if you enabled Windows CNG/TPM key protection in Settings, you can unlock with the CNG key instead (per-use Windows Hello authentication is not yet included). The recovery key only restores the vault header; bases still require their own passwords.")
         : Pick(
             "Vault 文件不再包含明文结构头。请输入创建 Vault 时保存在外部的恢复密钥来恢复头密钥；如果已在设置中开启 Keystore 解锁，也可以使用生物识别/锁屏认证。恢复密钥只恢复 Vault 头，Base 仍需各自的密码。",
             "The vault file no longer contains a plaintext structural header. Enter the external recovery key you saved when creating the vault to restore the header key; if you enabled Keystore unlock in Settings, you can authenticate with biometrics/lockscreen instead. The recovery key only restores the vault header; bases still require their own passwords.");
@@ -632,7 +706,9 @@ public sealed class Localization : INotifyPropertyChanged
     public string RecoveryUnlockButton => Pick("使用恢复密钥解锁", "Unlock with recovery key");
 
     public string RecoveryUnlockPrompt => IsDesktopHost
-        ? Pick("请输入恢复密钥。", "Enter your recovery key.")
+        ? Pick(
+            "请输入恢复密钥；如果已启用 Windows CNG/TPM 密钥保护，也可以使用 CNG 密钥解锁。",
+            "Enter your recovery key, or use CNG/TPM key unlock if it is enabled.")
         : Pick(
             "请输入恢复密钥；如果已启用 Keystore 解锁，也可以使用生物识别/锁屏认证。",
             "Enter your recovery key, or use biometric/lockscreen unlock if it is enabled.");
@@ -645,9 +721,13 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string RecoveryKeyDialogTitle => Pick("保存恢复密钥", "Save your recovery key");
 
-    public string RecoveryKeyDialogDescription => Pick(
-        "这是 256 位恢复密钥，仅用于恢复 Vault 头密钥。它不会以明文保存在设备中，请立即手动抄写或打印并保存到外部安全位置，或存入可信的密码管理器。应用不会把恢复密钥放入系统剪贴板；请勿自行复制到剪贴板、截图或上传到不可信位置。如果设备丢失或 Keystore 失效且没有此恢复密钥，Vault 头将无法恢复；即使持有恢复密钥，解锁 Base 仍需要对应密码。",
-        "This is a 256-bit recovery key used only to restore the vault header key. It is not stored in plaintext on the device. Write it down manually or print it now and keep it somewhere safe outside the app, or store it in a trusted password manager. The app never puts the recovery key on the system clipboard; do not copy it to the clipboard yourself, screenshot it, or upload it to an untrusted place. If the device is lost or the Keystore entry is invalidated and you do not have this key, the vault header cannot be recovered; even with the key, unlocking a base still requires its password.");
+    public string RecoveryKeyDialogDescription => IsDesktopHost
+        ? Pick(
+            "这是 256 位恢复密钥，仅用于恢复 Vault 头密钥。它不会以明文保存在设备中，请立即手动抄写或打印并保存到外部安全位置，或存入可信的密码管理器。应用不会把恢复密钥放入系统剪贴板；请勿自行复制到剪贴板、截图或上传到不可信位置。如果设备丢失、CNG/TPM 密钥失效或本地包装文件丢失且没有此恢复密钥，Vault 头将无法恢复；即使持有恢复密钥，解锁 Base 仍需要对应密码。",
+            "This is a 256-bit recovery key used only to restore the vault header key. It is not stored in plaintext on the device. Write it down manually or print it now and keep it somewhere safe outside the app, or store it in a trusted password manager. The app never puts the recovery key on the system clipboard; do not copy it to the clipboard yourself, screenshot it, or upload it to an untrusted place. If the device is lost, the CNG/TPM key is invalidated, or the local wrap file is lost and you do not have this key, the vault header cannot be recovered; even with the key, unlocking a base still requires its password.")
+        : Pick(
+            "这是 256 位恢复密钥，仅用于恢复 Vault 头密钥。它不会以明文保存在设备中，请立即手动抄写或打印并保存到外部安全位置，或存入可信的密码管理器。应用不会把恢复密钥放入系统剪贴板；请勿自行复制到剪贴板、截图或上传到不可信位置。如果设备丢失或 Keystore 失效且没有此恢复密钥，Vault 头将无法恢复；即使持有恢复密钥，解锁 Base 仍需要对应密码。",
+            "This is a 256-bit recovery key used only to restore the vault header key. It is not stored in plaintext on the device. Write it down manually or print it now and keep it somewhere safe outside the app, or store it in a trusted password manager. The app never puts the recovery key on the system clipboard; do not copy it to the clipboard yourself, screenshot it, or upload it to an untrusted place. If the device is lost or the Keystore entry is invalidated and you do not have this key, the vault header cannot be recovered; even with the key, unlocking a base still requires its password.");
 
     public string RecoveryKeyConfirmCheckbox => Pick(
         "我已将恢复密钥保存到外部安全位置",

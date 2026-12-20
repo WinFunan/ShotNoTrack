@@ -14,6 +14,7 @@ Windows 桌面宿主位于 `ShotNoTrack.Desktop/`，复用 `ShotNoTrack.Core` �
 - Base 解锁与操作独立窗口：扫描、读取、写入空 Slot、清空 Slot、导入文件、导出文件、图片预览、全屏查看；
 - 导入文件：系统文件选择器 → 内存读取（不写明文临时文件、不保存原文件名/路径）→ JPEG 自动清洗后存为 Photo，其他文件加密存为 File；
 - 导出文件：系统保存对话框；JPEG 导出前再次清洗；
+- **Windows CNG/TPM 头密钥保护**：通过 `IVaultHeaderKeyProtector` 接入 `WindowsCngHeaderKeyProtector`；使用 CNG 密钥存储提供程序（优先 `Microsoft Platform Crypto Provider`/TPM，失败回退 `Microsoft Software Key Storage Provider`）生成不可导出的 RSA-2048 持久密钥，以 RSA-OAEP-SHA256 包装 32 字节 Vault 头密钥；Vault 头固定 60 字节槽保存随机查找令牌，密文保存在 `%LOCALAPPDATA%\ShotNoTrack\vault_header.cngwrap`，失败/丢失/篡改时回退恢复密钥；当前**不包含** Windows Hello 按次认证；
 - 可选便捷自动解锁（本地密钥，自担风险）、安全键盘、语言切换、语言/关于/隐私政策外链确认；
 - 窗口捕获排除：主窗口和 Base 操作窗口在 Windows 10 2004+ 使用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`，旧版本回退 `WDA_MONITOR`（尽力而为，部分采集驱动/远程桌面/虚拟机可能忽略）；
 - Danger Mode 基础清理与会话吊销；当前桌面版不监听息屏或强晃动；
@@ -22,10 +23,10 @@ Windows 桌面宿主位于 `ShotNoTrack.Desktop/`，复用 `ShotNoTrack.Core` �
 ### 与 Android 版的差异 / 当前限制
 
 - **相机拍摄**：桌面 MVP 暂未接入摄像头；主界面和 Base 操作页的拍摄按钮在不支持时隐藏，照片/视频/其他文件可通过“导入文件”写入 Base（受单 Slot 容量限制）。
-- **平台密钥保护**：暂未实现 Windows 密钥保护；桌面端当前使用恢复密钥或可选的便捷自动解锁。`IVaultHeaderKeyProtector` 已预留接口，后续计划用 **Windows CNG / TPM + Windows Hello** 实现 Android Keystore 的平替，并保留恢复密钥回退。
+- **平台密钥保护**：已通过 Windows CNG 实现 Android Keystore 的平替（优先 TPM，回退软件 KSP），但仍有以下限制：① 当前没有 Windows Hello 按次认证，能以当前用户身份使用该 CNG 密钥的进程可触发解包；② TPM 不可用时回退软件 KSP，安全性弱于硬件绑定；③ CNG 密文保存在独立 `vault_header.cngwrap` 文件（不在 Vault 内），复制 Vault 到其他机器或丢失该文件时只能使用恢复密钥；④ 未经过独立安全审计。恢复密钥始终作为兜底。
 - **Danger Mode**：暂不支持屏幕锁定/系统挂起自动退出或强晃动；按住使能区/强晃动选项在桌面端隐藏。关闭应用时会释放 Vault 并清理界面与会话缓存。
 - **Android 专属隐私选项**：无障碍屏蔽、防点击劫持、息屏封面流量/mtime 混淆、Android Keystore 在桌面设置和 OOBE 中隐藏。
-- **数据位置**：Vault、偏好设置和可选的 `auto_unlock.key` 默认保存在 `%LOCALAPPDATA%\ShotNoTrack\`（界面会显示实际 `vault.snt` 路径）。MSIX 卸载不保证删除该目录；卸载前请自行备份或清理，恢复密钥仍必须离线保存。
+- **数据位置**：Vault、偏好设置、可选的 `auto_unlock.key` 以及启用 CNG 保护后的 `vault_header.cngwrap` 默认保存在 `%LOCALAPPDATA%\ShotNoTrack\`（界面会显示实际 `vault.snt` 路径）。MSIX 卸载不保证删除该目录；卸载前请自行备份或清理，恢复密钥仍必须离线保存。
 - **MSIX 不是沙箱隔离**：`runFullTrust` 桌面应用拥有当前用户权限；无网络能力声明表示应用不使用网络功能，不等价于操作系统级网络防火墙。
 - **JPEG/其他文件**：JPEG 会在导入时清洗元数据；其他文件按原样加密，不保证清除文件自身内嵌元数据。
 
@@ -40,7 +41,12 @@ dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj -c Release
 # 直接构建/运行桌面宿主
 dotnet build ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Debug
 dotnet run --project ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Debug
+
+# CNG 集成自检（隔离测试密钥/临时包装文件；0=通过，2=本机无可用 CNG KSP）
+ShotNoTrack.Desktop\bin\Release\net10.0\ShotNoTrack.Desktop.exe --self-test-cng
 ```
+
+> 当前开发/沙箱环境未提供可用的 CNG 密钥存储提供程序时，应用会自动隐藏桌面 CNG 设置并继续使用恢复密钥；Windows CI 会运行 `--self-test-cng` 验证真实 CNG 包装/解包/篡改拒绝/清理流程。
 
 ## 构建 MSIX
 
@@ -96,7 +102,7 @@ Add-AppxPackage -Path .\artifacts\windows\packages\ShotNoTrack-0.1.0-win-x64.msi
 
 ## 后续桌面路线
 
-1. **Windows CNG / Windows Hello 头密钥保护**：实现 `IVaultHeaderKeyProtector` 的 Windows 适配器（优先 TPM-backed KSP + Windows Hello 用户确认，失败/取消/TPM 重置时回退恢复密钥），并补齐桌面本地化文案；需要评估 60 字节包装槽格式兼容性，必要时升级 Vault 包装格式。
+1. **Windows Hello 按次认证与 CNG 强化**：CNG/TPM（优先 TPM、回退软件 KSP）保护已接入 `IVaultHeaderKeyProtector`；后续增加 Windows Hello 用户确认（当前仅当前用户上下文可解包），评估将独立 `vault_header.cngwrap` 纳入 Vault 包装格式/备份策略，以及 TPM 重置/密钥失效的更明确恢复提示。
 2. **摄像头拍摄**：评估 Windows 相机采集与 JPEG 清洗/分片流程，或保持“导入文件”路径。
 3. **桌面 Danger Mode**：评估 Windows 会话锁定/挂起事件、窗口失焦/关闭策略与应激退出。
 4. **MSIX 多架构与商店**：补充 `win-arm64` bundle、Microsoft Store 打包/提审流程、受信任代码签名与自动更新策略。
@@ -119,6 +125,7 @@ The Windows host lives in `ShotNoTrack.Desktop/` and reuses `ShotNoTrack.Core` (
 - Base unlock and a modal Base operations window: scan, read, write empty slots, clear slots, import files, export files, photo preview and full-screen viewer;
 - File import: system file picker → read into memory only (no plaintext temp file, no original name/path retained) → JPEG sanitized and stored as Photo, other files encrypted as File;
 - File export: system Save dialog; JPEGs are sanitized again before writing;
+- **Windows CNG/TPM header-key protection** via `IVaultHeaderKeyProtector` (`WindowsCngHeaderKeyProtector`): a CNG key storage provider (preferring `Microsoft Platform Crypto Provider`/TPM, falling back to `Microsoft Software Key Storage Provider`) creates a non-exportable persisted RSA-2048 key that wraps the 32-byte vault header key with RSA-OAEP-SHA256. The fixed 60-byte vault header slot holds a random lookup token; the ciphertext lives at `%LOCALAPPDATA%\ShotNoTrack\vault_header.cngwrap`, and missing/tampered files or invalidated keys fall back to the recovery key. Per-use Windows Hello authentication is **not yet included**;
 - Optional convenience auto-unlock (local key, at your own risk), secure keyboard, language switching, About/privacy-policy external link confirmation;
 - Window capture exclusion: the main and Base windows use `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` on Windows 10 2004+ and fall back to `WDA_MONITOR` on older builds (best-effort; some capture drivers, remote-desktop stacks or VMs may ignore it);
 - Basic Danger Mode cleanup/session revocation; the desktop build does not yet watch for screen-off or shaking;
@@ -127,10 +134,10 @@ The Windows host lives in `ShotNoTrack.Desktop/` and reuses `ShotNoTrack.Core` (
 ### Differences / current limitations
 
 - **Camera capture**: not yet wired on desktop. Capture buttons are hidden when unsupported; photos/videos/other files can be imported into a Base (limited to one Slot).
-- **Platform key protection**: no Windows key protector yet. Use the recovery key or optional convenience auto-unlock. `IVaultHeaderKeyProtector` is ready for a future **Windows CNG / TPM + Windows Hello** adapter to replace Android Keystore, with recovery-key fallback.
+- **Platform key protection**: Windows CNG protection is implemented as the Android Keystore counterpart (preferring TPM, falling back to software KSP), with these limitations: (1) per-use Windows Hello authentication is not yet included, so any process running as the current user that can use the CNG key may trigger unwrap; (2) software KSP fallback is weaker than hardware binding; (3) the CNG ciphertext lives in a separate `vault_header.cngwrap` file (not inside the vault), so copying only the vault to another machine or losing that file requires the recovery key; (4) it has not undergone an independent security audit. The recovery key always remains the fallback.
 - **Danger Mode**: no screen-lock/suspend auto-exit or shake trigger yet; enhanced hold/shake options are hidden on desktop. Closing the app disposes the vault and clears UI/session caches.
 - **Android-only privacy options**: accessibility blocking, anti-tapjacking, screen-off cover traffic/mtime obfuscation and Android Keystore are hidden in desktop OOBE/Settings.
-- **Data location**: the vault, preferences and optional `auto_unlock.key` default to `%LOCALAPPDATA%\ShotNoTrack\` (the UI shows the actual `vault.snt` path). Uninstalling the MSIX does not guarantee deleting this directory; back up/clean it yourself and keep the recovery key offline.
+- **Data location**: the vault, preferences, optional `auto_unlock.key` and the `vault_header.cngwrap` file created by CNG protection default to `%LOCALAPPDATA%\ShotNoTrack\` (the UI shows the actual `vault.snt` path). Uninstalling the MSIX does not guarantee deleting this directory; back up/clean it yourself and keep the recovery key offline.
 - **MSIX is not a sandbox**: a `runFullTrust` desktop app runs with the current user's privileges; the absence of network capability declarations means the app does not use network features, not that the OS enforces a network firewall.
 - **File metadata**: JPEGs are sanitized on import; other files are encrypted as-is and their embedded metadata is not guaranteed to be removed.
 
@@ -142,7 +149,12 @@ Requires the .NET 10 SDK (Windows x64); no Android workload is needed.
 dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj -c Release
 dotnet build ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Debug
 dotnet run --project ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Debug
+
+# CNG integration self-test (isolated test key/temp wrap file; 0=passed, 2=no usable CNG KSP)
+ShotNoTrack.Desktop\bin\Release\net10.0\ShotNoTrack.Desktop.exe --self-test-cng
 ```
+
+> If the current development/sandbox environment has no usable CNG key storage provider, the app hides the desktop CNG settings and continues with the recovery key; Windows CI runs `--self-test-cng` to verify real CNG wrap/unwrap/tamper-rejection/cleanup.
 
 ### Build MSIX
 
@@ -167,11 +179,11 @@ Use `Add-AppxPackage -Path .\artifacts\windows\packages\ShotNoTrack-0.1.0-win-x6
 
 ### GitHub Actions
 
-`.github/workflows/windows.yml` runs Core tests, builds the desktop host, creates an **unsigned** MSIX for regular pushes/PRs and validates the manifest/payload/asset content and absence of network capabilities. Manual `Windows Desktop CI` dispatch with "release" checked uses `WINDOWS_MSIX_CERTIFICATE_BASE64`, `WINDOWS_MSIX_CERTIFICATE_PASSWORD` and `WINDOWS_MSIX_PUBLISHER` to build/verify a signed MSIX and create a **GitHub Draft Release**; normal builds never read signing secrets.
+`.github/workflows/windows.yml` runs Core tests, builds the desktop host, runs the isolated CNG integration self-test (`--self-test-cng`), creates an **unsigned** MSIX for regular pushes/PRs and validates the manifest/payload/asset content and absence of network capabilities. Manual `Windows Desktop CI` dispatch with "release" checked uses `WINDOWS_MSIX_CERTIFICATE_BASE64`, `WINDOWS_MSIX_CERTIFICATE_PASSWORD` and `WINDOWS_MSIX_PUBLISHER` to build/verify a signed MSIX and create a **GitHub Draft Release**; normal builds never read signing secrets.
 
 ### Desktop roadmap
 
-1. **Windows CNG / Windows Hello header-key protection** via `IVaultHeaderKeyProtector` (prefer TPM-backed KSP + Windows Hello user confirmation, fall back to recovery key; evaluate 60-byte wrap-slot compatibility or upgrade the wrap format), with desktop-specific UI strings.
+1. **Windows Hello per-use authentication and CNG hardening**: CNG/TPM protection (prefer TPM, fall back to software KSP) is wired through `IVaultHeaderKeyProtector`; next add Windows Hello user confirmation (unwrap is currently available in the current user's context), evaluate bringing the separate `vault_header.cngwrap` into the vault wrapping/backup format, and improve TPM-reset/invalidated-key recovery prompts.
 2. **Camera capture** on Windows (or keep import-only as the supported path).
 3. **Desktop Danger Mode** session-lock/suspend/shutdown hardening.
 4. **MSIX multi-architecture/store**: `win-arm64` bundling, Microsoft Store packaging, trusted code signing and update policy.

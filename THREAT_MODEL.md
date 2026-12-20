@@ -205,7 +205,7 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 - **窗口捕获排除**：主窗口与 Base 操作窗口在窗口打开后尽力调用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`（Windows 10 2004+），失败时回退 `WDA_MONITOR`；受系统版本/采集驱动/远程桌面/虚拟机影响，属于 best-effort，不保证阻止截图/录屏。
 - **文件导入/导出**：导入使用系统文件选择器并仅在内存中读取（限制为单 Slot 容量，读到内存后清零临时 MemoryStream 缓冲；不保存原文件名/路径、不写明文临时文件）；JPEG 在导入和导出前均调用 `JpegSanitizer`；导出使用系统保存对话框，明文导出后不再受 vault 保护。
 - **Danger Mode / 关闭**：桌面版当前未接入息屏/锁屏监听或强晃动；关闭主窗口会释放 Vault、Base 会话、pinned 缓冲并丢弃解密界面；按住使能区/增强应激选项在桌面隐藏。窗口失焦时在 Danger Mode 下吊销头密钥认证缓存。
-- **平台密钥保护**：当前桌面版未实现 Windows 平台密钥保护，仅支持恢复密钥与可选的便捷自动解锁（本地密钥为明确安全妥协）；`IVaultHeaderKeyProtector` 已预留，后续计划使用 Windows CNG/TPM + Windows Hello 平替 Android Keystore，并保持恢复密钥回退。
+- **平台密钥保护（Windows CNG/TPM）**：`WindowsCngHeaderKeyProtector` 实现 `IVaultHeaderKeyProtector`。通过 CNG 密钥存储提供程序（优先 `Microsoft Platform Crypto Provider`/TPM，失败回退 `Microsoft Software Key Storage Provider`）创建不可导出、`Key Usage=Decrypt`、`Export Policy=0` 的 RSA-2048 持久密钥（固定密钥名 `ShotNoTrack_VaultHeader_v4`）；包装使用 RSA-OAEP-SHA256 加密 92 字节明文（60 字节随机查找令牌 + 32 字节 Vault 头密钥），密文保存在 `%LOCALAPPDATA%\ShotNoTrack\vault_header.cngwrap`（魔数 `SNTCNG01`、版本、provider、令牌、长度、RSA 密文），Vault 头原有 60 字节槽仅保存随机令牌。解包时要求本地文件令牌与 Vault 头令牌常量时间匹配，且 OAEP 明文内令牌匹配后才释放头密钥；包装文件缺失/篡改、密钥失效、TPM 重置或 provider 不可用时返回失败并回退恢复密钥。关闭或重建 Vault 时尽力删除两个 provider 的 CNG 密钥与本地包装文件。当前**不包含 Windows Hello 按次认证**，解包仅受当前用户上下文/CNG 密钥访问控制保护；打包写入仍不是 WAL 事务。可选的便捷自动解锁（本地密钥）与 CNG 互斥，仍是明确安全妥协。
 
 ### 4.9 构建、供应链与测试
 
@@ -244,7 +244,7 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 18. **便捷自动解锁是明确的安全妥协。** 开启后 `auto_unlock.key` 与 Auto-unlock wrap 可绕过恢复密钥解锁头密钥；任何能读取应用私有数据或控制设备的对手等同获得头部访问权。不替代 Base 密码；卸载/清数据丢失本地密钥时只能用外部恢复密钥兜底；Danger Mode 缓存吊销无法阻止便捷自动解锁（用户确认后自担风险）；与 Keystore 互斥。
 19. **无障碍屏蔽是 Android 标准机制上的 best-effort 防护，不是强制隔离。** 开启屏蔽后设置页对无障碍服务同样不可读，只能由视力正常用户点击关闭或在 OOBE 取消；系统 IME、系统权限/安装器/导出界面、Toast、Root/特权或屏幕录制工具不在控制范围，应用内敏感输入建议同时启用安全键盘。
 20. **合法使用警告是展示型提示。** OOBE 顶部警告用于提醒用户遵守所在地区法律法规，当前不是强制勾选确认门禁，也不构成法律合规保证。
-21. **Windows 桌面版是功能受限的 MVP。** 暂未接入相机拍摄、CNG/Windows Hello 平台密钥保护、息屏/锁屏自动退出与强晃动应激；窗口捕获排除为 best-effort；MSIX `runFullTrust` 不是沙箱；默认 Vault/配置/可选 `auto_unlock.key` 位于 `%LOCALAPPDATA%\ShotNoTrack\`，卸载 MSIX 不保证删除，且便捷自动解锁同 Android 一样是可绕过恢复密钥的本地安全妥协；详见 [WINDOWS.md](WINDOWS.md)。
+21. **Windows 桌面版是功能受限的 MVP。** 暂未接入相机拍摄、Windows Hello 按次认证、息屏/锁屏自动退出与强晃动应激；窗口捕获排除为 best-effort；MSIX `runFullTrust` 不是沙箱。Windows CNG/TPM 保护已实现但仍有残余风险：无 Windows Hello 按次确认时，当前用户上下文内可调用该 CNG 密钥的进程可触发解包；TPM 不可用时回退软件 KSP，弱于硬件绑定；`vault_header.cngwrap` 位于 Vault 外的本地数据目录，复制 Vault 到其他机器或丢失该文件时只能使用恢复密钥；RSA-2048/OAEP-SHA256 与 CNG 互操作尚未经过独立审计；固定单 Vault 使用固定 CNG 密钥名与包装文件；包装文件/令牌写入非 WAL 事务。默认 Vault/配置/可选 `auto_unlock.key`/CNG 包装文件位于 `%LOCALAPPDATA%\ShotNoTrack\`，卸载 MSIX 不保证删除；便捷自动解锁同 Android 一样是可绕过恢复密钥的本地安全妥协；详见 [WINDOWS.md](WINDOWS.md)。
 
 ---
 
@@ -314,5 +314,5 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 - [README](README.md) — 项目定位、核心创新点、构建与使用入口
 - [SECURITY.md](SECURITY.md) — 漏洞报告、支持范围与安全边界
 - [PRIVACY.md](PRIVACY.md) — 隐私政策
-- [WINDOWS.md](WINDOWS.md) — Windows 桌面 MVP、MSIX 打包/签名与 CNG/Windows Hello 路线
+- [WINDOWS.md](WINDOWS.md) — Windows 桌面 MVP、MSIX 打包/签名、CNG/TPM 密钥保护与 Windows Hello 路线
 - [LICENSING.md](LICENSING.md) / [NOTICE](NOTICE) — 分层许可、第三方组件与 LGPL/GPL Google Play 附加许可

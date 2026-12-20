@@ -19,7 +19,7 @@
 
 > **“致力于让您拍摄的照片无迹可寻”的本地优先、可否认存储相机 —— 当前为 Android 原型 + Windows 桌面/MSIX 预览。**
 
-Shot No Track 是一个基于 **.NET 10 + Avalonia + Android / Windows** 的隐私相机与本地加密存储原型：照片/视频直接进入单文件加密容器，支持多个独立密码的 Base 与 Slot，容器外观接近随机数据，并尽量隐藏布局、密钥与写入位置。Windows 桌面版提供 Vault、Base 操作、文件导入/导出与 MSIX 打包（当前不含相机拍摄与平台密钥保护）。
+Shot No Track 是一个基于 **.NET 10 + Avalonia + Android / Windows** 的隐私相机与本地加密存储原型：照片/视频直接进入单文件加密容器，支持多个独立密码的 Base 与 Slot，容器外观接近随机数据，并尽量隐藏布局、密钥与写入位置。Windows 桌面版提供 Vault、Base 操作、文件导入/导出、Windows CNG/TPM 头密钥保护与 MSIX 打包（当前不含相机拍摄与 Windows Hello 按次认证）。
 
 > **重要提示：** 本项目已进行多轮代码自我审查和模糊测试，但目前仍是 Android 原型与 Windows 桌面预览，尚未经过独立安全审计。项目当前的宏观目标是发展到拥有足够资源以获得独立安全审计的程度。**您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。** 它不是取证级“无迹可寻”工具。请在遵守所在国家或地区法律法规的前提下使用，不得用于任何违法事项。
 
@@ -31,7 +31,7 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia + Android / Windows** 的隐�
 - **Windows 桌面/MSIX 预览**：共享同一 Core 与 Avalonia UI，支持 Vault 创建/解锁、Base 操作、文件导入/导出、恢复密钥与可选便捷自动解锁，并通过 Windows Desktop CI 生成 MSIX。
 - **验证驱动的工程化**：集成测试、故障注入、确定性模糊测试、每周模拟器冒烟、Artifact Attestation 与最小权限 CI。
 
-当前状态：Android 端的照片/无声视频采集、JPEG 元数据清洗、多媒体分片、加密索引、Keystore/恢复密钥解锁、Danger Mode、OOBE/设置与 CI 均已实现；Windows 桌面端的 Vault/Base 操作、文件导入/导出与 MSIX 构建已实现，相机拍摄与 CNG/Windows Hello 头密钥保护待后续接入。详细能力见下方“功能概览”、[威胁模型与应对](THREAT_MODEL.md) 与 [Windows 桌面版说明](WINDOWS.md)。
+当前状态：Android 端的照片/无声视频采集、JPEG 元数据清洗、多媒体分片、加密索引、Keystore/恢复密钥解锁、Danger Mode、OOBE/设置与 CI 均已实现；Windows 桌面端的 Vault/Base 操作、文件导入/导出、MSIX 构建与 Windows CNG/TPM 头密钥保护（优先 TPM、回退软件 KSP，基于 `IVaultHeaderKeyProtector`）已实现，相机拍摄与 Windows Hello 按次认证待后续接入。详细能力见下方“功能概览”、[威胁模型与应对](THREAT_MODEL.md) 与 [Windows 桌面版说明](WINDOWS.md)。
 
 ### 核心创新点
 
@@ -53,7 +53,7 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia + Android / Windows** 的隐�
 | 解锁与查看 | Base 独立密码；解密后进入独立操作 Activity；单 Slot 文件导入（JPEG 自动清洗，其他按原样加密）、清空 Slot（索引槽连同分片一起随机覆写）、仅写入空 Slot；Photo/Video 拍摄自动使用当前 Base 空闲 Slot；照片预览/全屏查看；受控导出并再次清洗 JPEG |
 | Danger Mode | 仅本次运行；清空敏感 UI/吊销缓存；息屏、强晃动或松开按住使能区触发应激退出并移出最近任务 |
 | 隐私与无障碍 | OOBE 合法使用警告、隐私政策门禁、Keystore 推荐、默认无障碍屏蔽（OOBE 可访问）、默认防点击劫持（可在 OOBE/设置关闭）、安全键盘、`FLAG_SECURE` |
-| Windows 桌面/MSIX | `ShotNoTrack.Desktop` Windows 宿主；Vault 创建/解锁、Base 操作、文件导入/导出（JPEG 自动清洗）、恢复密钥/便捷自动解锁、窗口捕获排除；仅声明 `runFullTrust`，不含网络能力；相机与 CNG/Windows Hello 保护待后续接入；详见 [WINDOWS.md](WINDOWS.md) |
+| Windows 桌面/MSIX | `ShotNoTrack.Desktop` Windows 宿主；Vault 创建/解锁、Base 操作、文件导入/导出（JPEG 自动清洗）、恢复密钥、Windows CNG/TPM 头密钥保护（优先 TPM、回退软件 KSP；无 Windows Hello 按次认证）、便捷自动解锁、窗口捕获排除；仅声明 `runFullTrust`，不含网络能力；相机拍摄待后续接入；详见 [WINDOWS.md](WINDOWS.md) |
 | 构建与验证 | GitHub Actions APK / Windows MSIX、Artifact Attestation、每周模拟器冒烟、Dependabot、69 项 Core 测试与确定性模糊测试 |
 
 ### 构建与获取 APK
@@ -103,7 +103,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_window
 - [LICENSING.md](LICENSING.md)、[LICENSE](LICENSE)、[COPYING.LESSER](COPYING.LESSER)、[COPYING](COPYING)、[NOTICE](NOTICE) — 分层许可与第三方组件
 - [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md) — LGPL/GPLv3 第 7 条 Google Play 分发附加许可
 - [CLA.md](CLA.md) — 核心贡献者许可协议
-- [Windows 桌面版与 MSIX](WINDOWS.md) — Windows MVP 范围、限制、构建/签名/安装与 CNG/Windows Hello 路线
+- [Windows 桌面版与 MSIX](WINDOWS.md) — Windows MVP 范围、限制、构建/签名/安装、CNG/TPM 密钥保护与 Windows Hello 路线
 - [路线图与后续设计](THREAT_MODEL.md#6-后续路线与技术设计) — KeySlot、槽级隐写、悬浮窗拍摄等设计目标
 
 ### 许可
