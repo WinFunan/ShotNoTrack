@@ -51,10 +51,12 @@ public sealed class Localization : INotifyPropertyChanged
 
     private string Pick(string chinese, string english) => IsChinese ? chinese : english;
 
+    private static bool IsDesktopHost => PlatformServices.IsDesktopPlatform;
+
     // Common / main screen.
     public string Subtitle => Pick(
-        "可否认 Vault 原型 - Android / Avalonia / .NET 10",
-        "Deniable vault prototype - Android / Avalonia / .NET 10");
+        $"可否认 Vault 原型 - {PlatformServices.PlatformDisplayName} / Avalonia / .NET 10",
+        $"Deniable vault prototype - {PlatformServices.PlatformDisplayName} / Avalonia / .NET 10");
 
     public string VaultLayoutLabel => Pick(
         "Vault 布局（仅用于新建 Vault；已有 Vault 保持其已保存布局）",
@@ -115,9 +117,13 @@ public sealed class Localization : INotifyPropertyChanged
         "危险模式（仅本次运行）",
         "Danger mode (this session only)");
 
-    public string DangerModeHint => Pick(
-        "开启后：拍摄完成会自动清空密码、所有输入框、选中的 Base、状态、列表与已解密内容，并锁定已解锁会话；同时会在开启、切到后台/暂停、离开页面、清空界面、拍摄/操作完成与退出时尽可能高频地吊销 15 分钟头密钥认证会话缓存（当前已打开界面仍可正常使用）；检测到息屏将直接退出应用。不会持久化保存。",
-        "When enabled: after a capture, the password, all input fields, the selected base, status, lists and decrypted content are cleared and the unlocked session is locked; the 15-minute header-key auth-session cache is also revoked as frequently as possible (on enabling, background/pause, leaving the screen, clearing the UI, completing captures/operations, and exit) without disrupting the currently open screen; turning the screen off exits the app immediately. Not persisted.");
+    public string DangerModeHint => IsDesktopHost
+        ? Pick(
+            "开启后：操作完成会自动清空密码、所有输入框、选中的 Base、状态、列表与已解密内容，并锁定已解锁会话；同时会在开启、离开页面、清空界面、操作完成与退出时尽可能高频地吊销 15 分钟头密钥认证会话缓存（当前已打开界面仍可正常使用）。不会持久化保存。桌面版当前不监听息屏或强晃动；关闭应用也会退出。",
+            "When enabled: completing an operation clears the password, all input fields, the selected base, status, lists and decrypted content and locks the unlocked session; the 15-minute header-key auth-session cache is also revoked as frequently as possible (on enabling, leaving the screen, clearing the UI, completing operations, and exit) without disrupting the currently open screen. Not persisted. The desktop build does not currently watch for screen-off or shaking; closing the app exits.")
+        : Pick(
+            "开启后：拍摄完成会自动清空密码、所有输入框、选中的 Base、状态、列表与已解密内容，并锁定已解锁会话；同时会在开启、切到后台/暂停、离开页面、清空界面、拍摄/操作完成与退出时尽可能高频地吊销 15 分钟头密钥认证会话缓存（当前已打开界面仍可正常使用）；检测到息屏将直接退出应用。不会持久化保存。",
+            "When enabled: after a capture, the password, all input fields, the selected base, status, lists and decrypted content are cleared and the unlocked session is locked; the 15-minute header-key auth-session cache is also revoked as frequently as possible (on enabling, background/pause, leaving the screen, clearing the UI, completing captures/operations, and exit) without disrupting the currently open screen; turning the screen off exits the app immediately. Not persisted.");
 
     public string DangerEnhancedStressLabel => Pick(
         "子选项：强烈晃动 + Slot 页面按住使能（多点触控）",
@@ -185,9 +191,13 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string ExportConfirmTitle => Pick("确认导出？", "Export this item?");
 
-    public string ExportConfirmMessage => Pick(
-        "导出后文件将不再受 Vault 加密保护：图片会写入系统相册的 Pictures/ShotNoTrack，视频会写入 Movies/ShotNoTrack，文本/其他内容会写入 Download/ShotNoTrack。明文文件很难彻底擦除，请确认当前环境安全并确实需要导出。",
-        "The exported file will no longer be protected by the vault: images are written to Pictures/ShotNoTrack in the system gallery, videos to Movies/ShotNoTrack, and text/other content to Download/ShotNoTrack. Plaintext files are hard to securely erase; make sure it is safe and intended.");
+    public string ExportConfirmMessage => IsDesktopHost
+        ? Pick(
+            "导出后文件将不再受 Vault 加密保护：系统会弹出保存对话框，由你选择保存位置（图片会在保存前再次清洗元数据）。明文文件很难彻底擦除，请确认当前环境安全并确实需要导出。",
+            "The exported file will no longer be protected by the vault: a system Save dialog will let you choose the destination (photos are sanitized again before saving). Plaintext files are hard to securely erase; make sure it is safe and intended.")
+        : Pick(
+            "导出后文件将不再受 Vault 加密保护：图片会写入系统相册的 Pictures/ShotNoTrack，视频会写入 Movies/ShotNoTrack，文本/其他内容会写入 Download/ShotNoTrack。明文文件很难彻底擦除，请确认当前环境安全并确实需要导出。",
+            "The exported file will no longer be protected by the vault: images are written to Pictures/ShotNoTrack in the system gallery, videos to Movies/ShotNoTrack, and text/other content to Download/ShotNoTrack. Plaintext files are hard to securely erase; make sure it is safe and intended.");
 
     public string ImageViewerTitle => Pick("图片预览", "Image preview");
 
@@ -291,13 +301,21 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string DecryptedPayloadLabel => Pick("解密内容", "Decrypted payload");
 
-    public string PrototypeNotes => Pick(
-        "原型说明：ML-KEM-768 + AES-256-GCM + Argon2id。相机拍摄通过 CameraX 直接在内存中采集。" +
-        "写入只需要 Base 公钥，因此写入从未激活的 Base 会静默丢失数据。激活会重新生成密钥并清空该 Base。" +
-        "这还不是可用于生产环境的可否认存储；威胁模型请参阅 README。",
-        "Prototype notes: ML-KEM-768 + AES-256-GCM + Argon2id. Camera capture uses CameraX into memory. " +
-        "Writing only needs the base public key, so writing to a never-activated base silently loses the data. " +
-        "Activation is a re-key and wipes the base. This is not yet production deniable storage; see README for the threat model.");
+    public string PrototypeNotes => IsDesktopHost
+        ? Pick(
+            "原型说明：ML-KEM-768 + AES-256-GCM + Argon2id。Windows 桌面版当前支持 Vault 创建/解锁、Base 操作、文件导入与导出；相机拍摄在 Android 版提供。" +
+            "写入只需要 Base 公钥，因此写入从未激活的 Base 会静默丢失数据。激活会重新生成密钥并清空该 Base。" +
+            "这还不是可用于生产环境的可否认存储；威胁模型请参阅 README。",
+            "Prototype notes: ML-KEM-768 + AES-256-GCM + Argon2id. The Windows desktop build currently supports vault creation/unlock, Base operations, file import and export; camera capture is available in the Android build. " +
+            "Writing only needs the base public key, so writing to a never-activated base silently loses the data. " +
+            "Activation is a re-key and wipes the base. This is not yet production deniable storage; see README for the threat model.")
+        : Pick(
+            "原型说明：ML-KEM-768 + AES-256-GCM + Argon2id。相机拍摄通过 CameraX 直接在内存中采集。" +
+            "写入只需要 Base 公钥，因此写入从未激活的 Base 会静默丢失数据。激活会重新生成密钥并清空该 Base。" +
+            "这还不是可用于生产环境的可否认存储；威胁模型请参阅 README。",
+            "Prototype notes: ML-KEM-768 + AES-256-GCM + Argon2id. Camera capture uses CameraX into memory. " +
+            "Writing only needs the base public key, so writing to a never-activated base silently loses the data. " +
+            "Activation is a re-key and wipes the base. This is not yet production deniable storage; see README for the threat model.");
 
     // OOBE.
     public string OobeAsIsDisclaimer => Pick(
@@ -493,13 +511,21 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string KeystoreUnlockButton => Pick("使用 Keystore 解锁", "Use Keystore unlock");
 
-    public string LocalAutoUnlockLabel => Pick(
-        "便捷自动解锁（不启用 Keystore，也不需要输入恢复密钥）",
-        "Convenient auto-unlock (no Keystore, no recovery-key prompt)");
+    public string LocalAutoUnlockLabel => IsDesktopHost
+        ? Pick(
+            "便捷自动解锁（不需要每次输入恢复密钥）",
+            "Convenient auto-unlock (no recovery-key prompt on launch)")
+        : Pick(
+            "便捷自动解锁（不启用 Keystore，也不需要输入恢复密钥）",
+            "Convenient auto-unlock (no Keystore, no recovery-key prompt)");
 
-    public string LocalAutoUnlockHint => Pick(
-        "默认关闭。若你不想启用 Keystore，又不想每次新进程启动都输入恢复密钥，可以主动开启此便捷模式：应用会在私有目录保存一把随机本地密钥，并用它包装 Vault 头密钥，之后启动会自动打开 Vault 头。注意：这是为了便捷而做的安全妥协，后果自担——任何能读取应用私有数据的人（Root、备份/取证提取、同沙箱恶意软件等）都可以绕过恢复密钥解锁 Vault 头；卸载或清除数据后本地密钥会丢失，需要恢复密钥兜底。启用此模式需要先关闭 Keystore 解锁；开启 Keystore 也会自动关闭并清除此模式。恢复密钥仍建议妥善保存（Base 仍需各自密码）。",
-        "Off by default. If you do not want Keystore unlock and do not want to enter the recovery key on every new process launch, you can explicitly enable this convenience mode: the app stores a random local key in its private directory and uses it to wrap the vault header key, so future launches open the vault header automatically. Warning: this is a convenience trade-off with consequences you bear yourself — anyone who can read the app's private data (root, backup/forensic extraction, malware in the same sandbox, etc.) can bypass the recovery key to unlock the vault header; uninstalling or clearing app data loses the local key, requiring the recovery key as fallback. Enabling this mode requires Keystore unlock to be disabled; enabling Keystore automatically disables and clears this mode. Keeping the recovery key safe is still recommended (bases still require their own passwords).");
+    public string LocalAutoUnlockHint => IsDesktopHost
+        ? Pick(
+            "默认关闭。若你不想每次新进程启动都输入恢复密钥，可以主动开启此便捷模式：应用会在本机应用数据目录保存一把随机本地密钥，并用它包装 Vault 头密钥，之后启动会自动打开 Vault 头。注意：这是为了便捷而做的安全妥协，后果自担——任何能读取本机应用私有数据的人（同账户恶意软件、备份/取证提取等）都可以绕过恢复密钥解锁 Vault 头；删除本地密钥后会丢失自动解锁能力，需要恢复密钥兜底。恢复密钥仍建议妥善保存（Base 仍需各自密码）。",
+            "Off by default. If you do not want to enter the recovery key on every new process launch, you can explicitly enable this convenience mode: the app stores a random local key in the local app data directory and uses it to wrap the vault header key, so future launches open the vault header automatically. Warning: this is a convenience trade-off with consequences you bear yourself — anyone who can read the app's private data (malware running as the same user, backup/forensic extraction, etc.) can bypass the recovery key to unlock the vault header; removing the local key loses auto-unlock and requires the recovery key as fallback. Keeping the recovery key safe is still recommended (bases still require their own passwords).")
+        : Pick(
+            "默认关闭。若你不想启用 Keystore，又不想每次新进程启动都输入恢复密钥，可以主动开启此便捷模式：应用会在私有目录保存一把随机本地密钥，并用它包装 Vault 头密钥，之后启动会自动打开 Vault 头。注意：这是为了便捷而做的安全妥协，后果自担——任何能读取应用私有数据的人（Root、备份/取证提取、同沙箱恶意软件等）都可以绕过恢复密钥解锁 Vault 头；卸载或清除数据后本地密钥会丢失，需要恢复密钥兜底。启用此模式需要先关闭 Keystore 解锁；开启 Keystore 也会自动关闭并清除此模式。恢复密钥仍建议妥善保存（Base 仍需各自密码）。",
+            "Off by default. If you do not want Keystore unlock and do not want to enter the recovery key on every new process launch, you can explicitly enable this convenience mode: the app stores a random local key in its private directory and uses it to wrap the vault header key, so future launches open the vault header automatically. Warning: this is a convenience trade-off with consequences you bear yourself — anyone who can read the app's private data (root, backup/forensic extraction, malware in the same sandbox, etc.) can bypass the recovery key to unlock the vault header; uninstalling or clearing app data loses the local key, requiring the recovery key as fallback. Enabling this mode requires Keystore unlock to be disabled; enabling Keystore automatically disables and clears this mode. Keeping the recovery key safe is still recommended (bases still require their own passwords).");
 
     public string LocalAutoUnlockEnableButton => Pick(
         "开启便捷自动解锁",
@@ -509,13 +535,21 @@ public sealed class Localization : INotifyPropertyChanged
         "关闭便捷自动解锁",
         "Disable convenient auto-unlock");
 
-    public string LocalAutoUnlockStatusEnabled => Pick(
-        "当前状态：已开启（不启用 Keystore 时自动打开 Vault 头；自担风险）",
-        "Current status: enabled (auto-opens vault header when Keystore is disabled; use at your own risk)");
+    public string LocalAutoUnlockStatusEnabled => IsDesktopHost
+        ? Pick(
+            "当前状态：已开启（启动时自动打开 Vault 头；自担风险）",
+            "Current status: enabled (auto-opens the vault header on launch; use at your own risk)")
+        : Pick(
+            "当前状态：已开启（不启用 Keystore 时自动打开 Vault 头；自担风险）",
+            "Current status: enabled (auto-opens vault header when Keystore is disabled; use at your own risk)");
 
-    public string LocalAutoUnlockStatusDisabled => Pick(
-        "当前状态：已关闭（不启用 Keystore 时新进程启动需要恢复密钥）",
-        "Current status: disabled (new process launches require the recovery key when Keystore is disabled)");
+    public string LocalAutoUnlockStatusDisabled => IsDesktopHost
+        ? Pick(
+            "当前状态：已关闭（新进程启动需要恢复密钥或启用其他自动解锁方式）",
+            "Current status: disabled (new process launches require the recovery key or another unlock method)")
+        : Pick(
+            "当前状态：已关闭（不启用 Keystore 时新进程启动需要恢复密钥）",
+            "Current status: disabled (new process launches require the recovery key when Keystore is disabled)");
 
     public string LocalAutoUnlockEnableNeedsKeystoreOff => Pick(
         "请先关闭 Keystore 解锁，再开启便捷自动解锁。",
@@ -541,21 +575,37 @@ public sealed class Localization : INotifyPropertyChanged
         "开启便捷自动解锁？",
         "Enable convenient auto-unlock?");
 
-    public string LocalAutoUnlockConfirmWarning => Pick(
-        "这是为了便捷而做的安全妥协，后果自担：\n\n" +
-        "• 应用会把一把随机本地密钥保存在自己的私有目录，并用它包装 Vault 头密钥；\n" +
-        "• 之后启动时无需 Keystore 认证，也无需输入恢复密钥，即可自动恢复 Vault 头；\n" +
-        "• 任何能读取应用私有数据的人（Root、备份或取证提取、同沙箱恶意软件等）都可以绕过恢复密钥保护；\n" +
-        "• 卸载应用或清除数据会丢失本地密钥，此时只能使用你保存的外部恢复密钥；\n" +
-        "• 恢复密钥仍然只恢复 Vault 头，Base 密码仍用于保护各 Base 私钥。\n\n" +
-        "如果你不能接受这些风险，请取消并改用 Keystore 解锁或继续使用恢复密钥。",
-        "This is a convenience trade-off with consequences you bear yourself:\n\n" +
-        "• The app stores a random local key in its private directory and uses it to wrap the vault header key;\n" +
-        "• Future launches will auto-restore the vault header without Keystore authentication or entering the recovery key;\n" +
-        "• Anyone who can read the app's private data (root, backup/forensic extraction, malware in the same sandbox, etc.) can bypass recovery-key protection;\n" +
-        "• Uninstalling the app or clearing app data loses the local key; only your externally saved recovery key can then restore the header;\n" +
-        "• The recovery key still only restores the vault header; base passwords still protect each base's private key.\n\n" +
-        "If you cannot accept these risks, cancel and use Keystore unlock or keep using the recovery key.");
+    public string LocalAutoUnlockConfirmWarning => IsDesktopHost
+        ? Pick(
+            "这是为了便捷而做的安全妥协，后果自担：\n\n" +
+            "• 应用会把一把随机本地密钥保存在本机应用数据目录，并用它包装 Vault 头密钥；\n" +
+            "• 之后启动时无需输入恢复密钥，即可自动恢复 Vault 头；\n" +
+            "• 任何能读取本机应用私有数据的人（同账户恶意软件、备份或取证提取等）都可以绕过恢复密钥保护；\n" +
+            "• 删除本地密钥后，只能使用你保存的外部恢复密钥；\n" +
+            "• 恢复密钥仍然只恢复 Vault 头，Base 密码仍用于保护各 Base 私钥。\n\n" +
+            "如果你不能接受这些风险，请取消并继续使用恢复密钥。",
+            "This is a convenience trade-off with consequences you bear yourself:\n\n" +
+            "• The app stores a random local key in the local app data directory and uses it to wrap the vault header key;\n" +
+            "• Future launches will auto-restore the vault header without entering the recovery key;\n" +
+            "• Anyone who can read the app's private data (malware running as the same user, backup/forensic extraction, etc.) can bypass recovery-key protection;\n" +
+            "• Removing the local key leaves only your externally saved recovery key;\n" +
+            "• The recovery key still only restores the vault header; base passwords still protect each base's private key.\n\n" +
+            "If you cannot accept these risks, cancel and keep using the recovery key.")
+        : Pick(
+            "这是为了便捷而做的安全妥协，后果自担：\n\n" +
+            "• 应用会把一把随机本地密钥保存在自己的私有目录，并用它包装 Vault 头密钥；\n" +
+            "• 之后启动时无需 Keystore 认证，也无需输入恢复密钥，即可自动恢复 Vault 头；\n" +
+            "• 任何能读取应用私有数据的人（Root、备份或取证提取、同沙箱恶意软件等）都可以绕过恢复密钥保护；\n" +
+            "• 卸载应用或清除数据会丢失本地密钥，此时只能使用你保存的外部恢复密钥；\n" +
+            "• 恢复密钥仍然只恢复 Vault 头，Base 密码仍用于保护各 Base 私钥。\n\n" +
+            "如果你不能接受这些风险，请取消并改用 Keystore 解锁或继续使用恢复密钥。",
+            "This is a convenience trade-off with consequences you bear yourself:\n\n" +
+            "• The app stores a random local key in its private directory and uses it to wrap the vault header key;\n" +
+            "• Future launches will auto-restore the vault header without Keystore authentication or entering the recovery key;\n" +
+            "• Anyone who can read the app's private data (root, backup/forensic extraction, malware in the same sandbox, etc.) can bypass recovery-key protection;\n" +
+            "• Uninstalling the app or clearing app data loses the local key; only your externally saved recovery key can then restore the header;\n" +
+            "• The recovery key still only restores the vault header; base passwords still protect each base's private key.\n\n" +
+            "If you cannot accept these risks, cancel and use Keystore unlock or keep using the recovery key.");
 
     public string LocalAutoUnlockConfirmCheckbox => Pick(
         "我了解这是便捷性妥协，后果由我自行承担",
@@ -567,9 +617,13 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string RecoveryUnlockTitle => Pick("解锁 Vault 头", "Unlock vault header");
 
-    public string RecoveryUnlockDescription => Pick(
-        "Vault 文件不再包含明文结构头。请输入创建 Vault 时保存在外部的恢复密钥来恢复头密钥；如果已在设置中开启 Keystore 解锁，也可以使用生物识别/锁屏认证。恢复密钥只恢复 Vault 头，Base 仍需各自的密码。",
-        "The vault file no longer contains a plaintext structural header. Enter the external recovery key you saved when creating the vault to restore the header key; if you enabled Keystore unlock in Settings, you can authenticate with biometrics/lockscreen instead. The recovery key only restores the vault header; bases still require their own passwords.");
+    public string RecoveryUnlockDescription => IsDesktopHost
+        ? Pick(
+            "Vault 文件不再包含明文结构头。请输入创建 Vault 时保存在外部的恢复密钥来恢复头密钥。恢复密钥只恢复 Vault 头，Base 仍需各自的密码。",
+            "The vault file no longer contains a plaintext structural header. Enter the external recovery key you saved when creating the vault to restore the header key. The recovery key only restores the vault header; bases still require their own passwords.")
+        : Pick(
+            "Vault 文件不再包含明文结构头。请输入创建 Vault 时保存在外部的恢复密钥来恢复头密钥；如果已在设置中开启 Keystore 解锁，也可以使用生物识别/锁屏认证。恢复密钥只恢复 Vault 头，Base 仍需各自的密码。",
+            "The vault file no longer contains a plaintext structural header. Enter the external recovery key you saved when creating the vault to restore the header key; if you enabled Keystore unlock in Settings, you can authenticate with biometrics/lockscreen instead. The recovery key only restores the vault header; bases still require their own passwords.");
 
     public string RecoveryCodePlaceholder => Pick(
         "恢复密钥（XXXX-XXXX-XXXX-…）",
@@ -577,9 +631,11 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string RecoveryUnlockButton => Pick("使用恢复密钥解锁", "Unlock with recovery key");
 
-    public string RecoveryUnlockPrompt => Pick(
-        "请输入恢复密钥；如果已启用 Keystore 解锁，也可以使用生物识别/锁屏认证。",
-        "Enter your recovery key, or use biometric/lockscreen unlock if it is enabled.");
+    public string RecoveryUnlockPrompt => IsDesktopHost
+        ? Pick("请输入恢复密钥。", "Enter your recovery key.")
+        : Pick(
+            "请输入恢复密钥；如果已启用 Keystore 解锁，也可以使用生物识别/锁屏认证。",
+            "Enter your recovery key, or use biometric/lockscreen unlock if it is enabled.");
 
     public string RecoveryCodeRequired => Pick("请输入恢复密钥。", "Enter a recovery key.");
 

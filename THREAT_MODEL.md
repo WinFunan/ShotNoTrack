@@ -198,10 +198,19 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 - **Screen-off receiver**：Android 13+ 使用 `NotExported`；Android <13 依赖受保护系统广播 `ACTION_SCREEN_OFF`，普通第三方应用无法伪造；状态转换幂等。
 - **OOBE**：必须阅读并勾选隐私政策；顶部显示醒目合法使用警告；默认勾选推荐启用 Android Keystore（可用设备），并默认开启无障碍屏蔽和防点击劫持；同意隐私政策前开始按钮禁用。
 
-### 4.8 构建、供应链与测试
+### 4.8 Windows 桌面与 MSIX 预览
 
-- **工作流权限拆分**：`build` 仅 `contents: read`；`attest` 仅在非 PR 事件授予 `id-token: write`/`attestations: write` 与 `actions: read`；`release` 仅在手动发布时授予 `contents: write` 与 `actions: read`。
-- **签名与发布**：发布签名 Secrets 仅手动 `workflow_dispatch` release 读取；keystore 解码后 `chmod 600`，结束时删除；签名 APK 用 `apksigner verify --print-certs` 校验；草稿 Release 说明包含 APK SHA-256、签名证书 SHA-256、提交/运行链接和 Attestation 验证命令。
+- **复用与隔离**：Windows 宿主 `ShotNoTrack.Desktop/` 复用同一 `ShotNoTrack.Core` 与共享 Avalonia UI；Android 专属功能通过 `PlatformServices` 能力标记在桌面隐藏，平台胶水仅放在桌面工程中。
+- **无网络能力**：MSIX 清单仅声明 `runFullTrust`；打包脚本与 Windows CI 检查清单和包内容，拒绝 `internetClient`/`internetClientServer`/`privateNetworkClientServer` 能力；业务代码不调用网络（隐私政策外链仅通过系统默认浏览器打开白名单 GitHub URL）。`runFullTrust` 应用具有当前用户权限，此项不等于操作系统防火墙。
+- **窗口捕获排除**：主窗口与 Base 操作窗口在窗口打开后尽力调用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`（Windows 10 2004+），失败时回退 `WDA_MONITOR`；受系统版本/采集驱动/远程桌面/虚拟机影响，属于 best-effort，不保证阻止截图/录屏。
+- **文件导入/导出**：导入使用系统文件选择器并仅在内存中读取（限制为单 Slot 容量，读到内存后清零临时 MemoryStream 缓冲；不保存原文件名/路径、不写明文临时文件）；JPEG 在导入和导出前均调用 `JpegSanitizer`；导出使用系统保存对话框，明文导出后不再受 vault 保护。
+- **Danger Mode / 关闭**：桌面版当前未接入息屏/锁屏监听或强晃动；关闭主窗口会释放 Vault、Base 会话、pinned 缓冲并丢弃解密界面；按住使能区/增强应激选项在桌面隐藏。窗口失焦时在 Danger Mode 下吊销头密钥认证缓存。
+- **平台密钥保护**：当前桌面版未实现 Windows 平台密钥保护，仅支持恢复密钥与可选的便捷自动解锁（本地密钥为明确安全妥协）；`IVaultHeaderKeyProtector` 已预留，后续计划使用 Windows CNG/TPM + Windows Hello 平替 Android Keystore，并保持恢复密钥回退。
+
+### 4.9 构建、供应链与测试
+
+- **工作流权限拆分**：Android `build` 仅 `contents: read`；`attest` 仅在非 PR 事件授予 `id-token: write`/`attestations: write` 与 `actions: read`；`release` 仅在手动发布时授予 `contents: write` 与 `actions: read`。Windows `windows.yml` 的普通构建仅 `contents: read`，手动签名发布 job 才授予 `contents: write`。
+- **签名与发布**：发布签名 Secrets 仅手动 `workflow_dispatch` release 读取；Android keystore 解码后 `chmod 600`，结束时删除；签名 APK 用 `apksigner verify --print-certs` 校验；Windows PFX 仅发布运行解码到 `RUNNER_TEMP`，结束时删除，签名 MSIX 用 `signtool verify /pa /v` 校验并由发布 job 再次检查 Authenticode 状态；草稿 Release 说明包含产物 SHA-256、签名证书 SHA-256、提交/运行链接和验证命令。
 - **供应链**：第三方 Action 按完整 commit SHA 固定并附版本注释；`.github/dependabot.yml` 每周检查 GitHub Actions（含固定 SHA 更新）与 NuGet 依赖；Dependabot alerts 与 automated security fixes 已启用。
 - **Attestation**：Debug/Release APK 生成 GitHub Artifact Attestation（SLSA build provenance），可用 `gh attestation verify <apk> -R WinFunan/ShotNoTrack` 验证；它证明来源与构建链，不替代 Android APK 签名校验。
 - **测试**：Core xUnit 集成/故障注入/确定性模糊测试（manifest、恢复码、随机/变异容器、分片索引、JPEG 清洗器；`SHOTNOTRACK_FUZZ_SCALE` 可放大）；每周模拟器冒烟测试在 API 29 x86_64 模拟器验证 OOBE 合法警告/隐私门禁/布局折叠展开，并在宿主机运行 10 倍 fuzz；无资产上传、只读权限。
@@ -235,6 +244,7 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 18. **便捷自动解锁是明确的安全妥协。** 开启后 `auto_unlock.key` 与 Auto-unlock wrap 可绕过恢复密钥解锁头密钥；任何能读取应用私有数据或控制设备的对手等同获得头部访问权。不替代 Base 密码；卸载/清数据丢失本地密钥时只能用外部恢复密钥兜底；Danger Mode 缓存吊销无法阻止便捷自动解锁（用户确认后自担风险）；与 Keystore 互斥。
 19. **无障碍屏蔽是 Android 标准机制上的 best-effort 防护，不是强制隔离。** 开启屏蔽后设置页对无障碍服务同样不可读，只能由视力正常用户点击关闭或在 OOBE 取消；系统 IME、系统权限/安装器/导出界面、Toast、Root/特权或屏幕录制工具不在控制范围，应用内敏感输入建议同时启用安全键盘。
 20. **合法使用警告是展示型提示。** OOBE 顶部警告用于提醒用户遵守所在地区法律法规，当前不是强制勾选确认门禁，也不构成法律合规保证。
+21. **Windows 桌面版是功能受限的 MVP。** 暂未接入相机拍摄、CNG/Windows Hello 平台密钥保护、息屏/锁屏自动退出与强晃动应激；窗口捕获排除为 best-effort；MSIX `runFullTrust` 不是沙箱；默认 Vault/配置/可选 `auto_unlock.key` 位于 `%LOCALAPPDATA%\ShotNoTrack\`，卸载 MSIX 不保证删除，且便捷自动解锁同 Android 一样是可绕过恢复密钥的本地安全妥协；详见 [WINDOWS.md](WINDOWS.md)。
 
 ---
 
@@ -304,4 +314,5 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 - [README](README.md) — 项目定位、核心创新点、构建与使用入口
 - [SECURITY.md](SECURITY.md) — 漏洞报告、支持范围与安全边界
 - [PRIVACY.md](PRIVACY.md) — 隐私政策
+- [WINDOWS.md](WINDOWS.md) — Windows 桌面 MVP、MSIX 打包/签名与 CNG/Windows Hello 路线
 - [LICENSING.md](LICENSING.md) / [NOTICE](NOTICE) — 分层许可、第三方组件与 LGPL/GPL Google Play 附加许可

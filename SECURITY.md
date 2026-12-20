@@ -2,9 +2,9 @@
 
 ## 支持版本 / Supported versions
 
-Shot No Track 已进行多轮代码自我审查和模糊测试，但目前仍是**尚未经过独立安全审计的 Android 原型**。项目当前的宏观目标是发展到拥有足够资源以获得独立安全审计的程度。您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。安全修复只针对最新 `main` 分支和最新发布的测试/候选构建；旧的开发提交、旧开发版 Vault 文件和自行修改的构建不在支持范围内。
+Shot No Track 已进行多轮代码自我审查和模糊测试，但目前仍是**尚未经过独立安全审计的 Android 原型与 Windows 桌面/MSIX 预览**。项目当前的宏观目标是发展到拥有足够资源以获得独立安全审计的程度。您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。安全修复只针对最新 `main` 分支和最新发布的测试/候选构建；旧的开发提交、旧开发版 Vault 文件和自行修改的构建不在支持范围内。
 
-Shot No Track has undergone multiple rounds of code self-review and fuzzing, but it is still an **Android prototype that has not been independently security-audited**. The project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage. Security fixes target the latest `main` branch and the latest pre-release/candidate build only; old development commits, old development-format vault files, and locally modified builds are unsupported.
+Shot No Track has undergone multiple rounds of code self-review and fuzzing, but it is still an **Android prototype and Windows desktop/MSIX preview that has not been independently security-audited**. The project's current high-level goal is to reach a stage where it has enough resources to obtain an independent security audit. You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage. Security fixes target the latest `main` branch and the latest pre-release/candidate build only; old development commits, old development-format vault files, and locally modified builds are unsupported.
 
 ## 报告安全漏洞 / Reporting a vulnerability
 
@@ -17,15 +17,15 @@ Please **do not** report security vulnerabilities through public issues. Prefer 
 
 请尽量提供：
 
-- 受影响的提交、版本或 APK SHA-256；
-- Android 版本、设备型号/ABI，以及是否启用 Keystore、便捷自动解锁、危险模式等；
+- 受影响的提交、版本、APK/MSIX SHA-256 与平台（Android 或 Windows）；
+- Android 版本、设备型号/ABI，或 Windows 版本/MSIX 版本，以及是否启用 Keystore/平台密钥保护、便捷自动解锁、危险模式等；
 - 复现步骤、预期结果与实际影响，可附最小 PoC；
 - 必要的日志或崩溃信息（请先移除恢复密钥、密码、Vault 文件、媒体内容、设备序列号等敏感信息）。
 
 Please include as much as possible of:
 
-- Affected commit, version, or APK SHA-256;
-- Android version, device model/ABI, and whether Keystore, convenience auto-unlock, Danger Mode, etc. were enabled;
+- Affected commit, version, APK/MSIX SHA-256, and platform (Android or Windows);
+- Android version, device model/ABI, or Windows version/MSIX version, and whether Keystore/platform key protection, convenience auto-unlock, Danger Mode, etc. were enabled;
 - Reproduction steps, expected vs. actual impact, and a minimal proof of concept if available;
 - Relevant logs or crash details after removing recovery keys, passwords, vault files, media content, device serial numbers, and other sensitive data.
 
@@ -45,7 +45,8 @@ This is a volunteer project without a bug bounty or a formal response/fix SLA, b
 - 密钥管理：密码/恢复密钥处理、Android Keystore/BiometricPrompt 绑定、便捷自动解锁、密钥升级与回退；
 - 明文临时文件清理：视频临时 MP4、自动解锁 `.tmp`、启动清扫、危险模式退出时序；
 - Android 权限、Activity 导出、`FLAG_SECURE`、无障碍屏蔽与 OOBE/设置边界；
-- 构建与发布链路：GitHub Actions 最小权限、Action SHA 固定、Artifact Attestation、签名密钥处理。
+- Windows 桌面/MSIX：`runFullTrust` 清单与无网络能力校验、窗口捕获排除（`SetWindowDisplayAffinity`）、文件导入/导出内存处理、恢复密钥/便捷自动解锁、外部链接白名单与窗口生命周期；
+- 构建与发布链路：GitHub Actions 最小权限、Action SHA 固定、Artifact Attestation、签名密钥处理（Android keystore 与 Windows PFX）。
 
 We welcome reports in these areas:
 
@@ -53,7 +54,8 @@ We welcome reports in these areas:
 - Key management: password/recovery-key handling, Android Keystore/BiometricPrompt binding, convenience auto-unlock, key upgrade and fallback paths;
 - Plaintext temporary-file cleanup: temporary MP4 video, auto-unlock `.tmp` files, startup sweep, and Danger Mode exit timing;
 - Android permissions, exported Activities, `FLAG_SECURE`, accessibility blocking, and OOBE/Settings boundaries;
-- Build and release pipeline: GitHub Actions least privilege, pinned action SHAs, Artifact Attestation, and signing-key handling.
+- Windows desktop/MSIX: `runFullTrust` manifest and no-network-capability checks, window capture exclusion (`SetWindowDisplayAffinity`), file import/export memory handling, recovery-key/convenience auto-unlock, external-link allowlist, and window lifecycle;
+- Build and release pipeline: GitHub Actions least privilege, pinned action SHAs, Artifact Attestation, and signing-key handling (Android keystore and Windows PFX).
 
 以下内容已在 [威胁模型与应对](THREAT_MODEL.md) 的“已知限制与残余风险”中披露，通常不属于新的漏洞报告；如果发现绕过已披露缓解措施的新路径，仍然欢迎报告：
 
@@ -78,9 +80,9 @@ The following are already documented in the "Known Limitations and Residual Risk
 - 第三方 GitHub Actions 在工作流中按完整 commit SHA 固定，并附带版本注释；
 - `.github/dependabot.yml` 每周检查 GitHub Actions 与 NuGet 依赖更新（含固定 Action SHA 的更新）；
 - 工作流按事件拆分权限：普通构建/PR 仅 `contents: read`，Artifact Attestation 仅在受信任事件授予 `id-token`/`attestations: write`，发布仅手动触发并授予 `contents: write`；
-- 发布 APK 附带 GitHub Artifact Attestation（SLSA build provenance）与 SHA-256/签名证书指纹。Attestation 验证方法见 README；它不能替代 Android APK 签名校验。
+- 发布 APK 附带 GitHub Artifact Attestation（SLSA build provenance）与 SHA-256/签名证书指纹。Attestation 验证方法见 README；它不能替代 Android APK 签名校验。Windows CI 普通构建只生成未签名 MSIX 用于验证；手动发布模式读取 PFX Secrets、校验签名并生成带 SHA-256/签名证书指纹的草稿 Release，PFX 临时文件在结束时删除。
 
 - Third-party GitHub Actions are pinned to full commit SHAs with version comments;
 - `.github/dependabot.yml` checks for GitHub Actions and NuGet dependency updates weekly (including updates to pinned action SHAs);
 - Workflow permissions are scoped by event: ordinary builds/PRs only get `contents: read`, Artifact Attestation receives `id-token`/`attestations: write` only on trusted events, and releases run only on manual dispatch with `contents: write`;
-- Release APKs carry GitHub Artifact Attestation (SLSA build provenance) plus SHA-256/signing-certificate fingerprints. See the README for verification; attestation does not replace Android APK signature verification.
+- Release APKs carry GitHub Artifact Attestation (SLSA build provenance) plus SHA-256/signing-certificate fingerprints. See the README for verification; attestation does not replace Android APK signature verification. Windows CI regular builds only produce an unsigned MSIX for validation; manual release dispatch reads PFX secrets, verifies the signature and creates a draft Release with SHA-256/signing-certificate fingerprint; the temporary PFX is deleted at the end.

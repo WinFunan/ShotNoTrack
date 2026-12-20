@@ -2,9 +2,13 @@
 namespace ShotNoTrack.Services;
 
 /// <summary>
-/// Platform Keystore wrapper for the vault header key. The Android
+/// Platform key-protection wrapper for the vault header key. The Android
 /// implementation uses a non-exportable, user-authentication-required AES-GCM
-/// key and prompts BiometricPrompt before every wrap/unwrap operation.
+/// key in Android Keystore and prompts BiometricPrompt before every wrap/unwrap
+/// operation. A future Windows implementation is planned to use Windows CNG /
+/// TPM (with Windows Hello user confirmation) behind this same interface and
+/// fall back to the recovery key; callers must not assume Android-only
+/// semantics beyond the members below.
 /// </summary>
 public interface IVaultHeaderKeyProtector
 {
@@ -21,8 +25,12 @@ public interface IVaultHeaderKeyProtector
     bool NeedsKeyUpgrade { get; }
 
     /// <summary>
-    /// Wraps the 32-byte header key with the Keystore key after user
-    /// authentication. Returns a 60-byte blob (12-byte IV + 48-byte GCM output).
+    /// Wraps the 32-byte header key with the platform key after user
+    /// authentication. Returns the wrapped header-key blob expected by the
+    /// vault envelope. The current vault layout reserves 60 bytes (12-byte IV +
+    /// 48-byte GCM output, used by the Android Keystore implementation); a
+    /// Windows CNG adapter must either keep that format or be paired with a
+    /// vault wrap-format upgrade.
     /// </summary>
     Task<byte[]> WrapHeaderKeyAsync(byte[] headerKey);
 

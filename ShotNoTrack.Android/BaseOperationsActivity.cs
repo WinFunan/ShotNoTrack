@@ -66,6 +66,7 @@ public class BaseOperationsActivity : AvaloniaMainActivity
                 _viewModel = null;
             });
         PlatformServices.DangerStressTrigger = _dangerStressTrigger;
+        _viewModel?.RefreshPlatformCapabilities();
         AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToNonOobeActivity(this);
         AndroidTapjackingProtection.ApplyCurrentPreferenceToActivity(this);
         _shakeMonitor = new AndroidShakeMonitor(this, HandleDangerShake);

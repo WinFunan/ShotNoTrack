@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1
+using Avalonia.Controls;
+using ShotNoTrack.Core;
+using ShotNoTrack.Services;
+using ShotNoTrack.ViewModels;
+using ShotNoTrack.Views;
+
+namespace ShotNoTrack.Desktop;
+
+/// <summary>
+/// Opens Base operations in a modal desktop window owned by the main window.
+/// The main view model hands over Vault/VaultSession ownership through the
+/// BaseOperationsContext, mirroring the Android child Activity flow.
+/// </summary>
+public sealed class DesktopBaseOperationsLauncher : IBaseOperationsLauncher
+{
+    private readonly DesktopRuntime _runtime;
+    private readonly Dictionary<Window, BaseOperationsViewModel> _trackedWindows = new();
+    private Window? _currentWindow;
+
+    public DesktopBaseOperationsLauncher(DesktopRuntime runtime)
+    {
+        _runtime = runtime;
+    }
+
+    public bool IsSupported => true;
+
+    public Window? CurrentWindow => _currentWindow;
+
+    public void Open(BaseOperationsContext context)
+    {
+        if (_currentWindow is not null)
+        {
+            context.Dispose();
+            throw new InvalidOperationException("Base operations are already open.");
+        }
+
+        var owner = _runtime.MainWindow;
+        if (owner is null)
+        {
+            context.Dispose();
+            throw new InvalidOperationException("The main window is not available.");
+        }
+
+        Window? window = null;
+        var viewModel = new BaseOperationsViewModel(context, () => window?.Close());
+        var view = new BaseOperationsView
+        {
+            DataContext = viewModel,
+        };
+
+        window = new Window
+        {
+            Title = Localization.Current.BaseOperationsTitle,
+            Content = view,
+            Width = 540,
+            Height = 900,
+            MinWidth = 420,
+            MinHeight = 620,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false,
+            Icon = owner.Icon,
+        };
+
+        var openedWindow = window;
+        _currentWindow = openedWindow;
+        _trackedWindows.Add(openedWindow, viewModel);
+
+        openedWindow.Deactivated += OnBaseWindowDeactivated;
+        openedWindow.Closed += (_, _) => HandleWindowClosed(openedWindow, viewModel);
+        DesktopWindowSecurity.ProtectFromCapture(openedWindow);
+
+        _ = ShowDialogSafeAsync(openedWindow, owner, viewModel);
+    }
+
+    private static void OnBaseWindowDeactivated(object? sender, EventArgs e)
+    {
+        if (DangerModeState.IsEnabled)
+        {
+            VaultHeaderSession.Clear();
+        }
+    }
+
+    private async Task ShowDialogSafeAsync(
+        Window window,
+        Window owner,
+        BaseOperationsViewModel viewModel)
+    {
+        try
+        {
+            await window.ShowDialog(owner);
+        }
+        catch
+        {
+            // If showing the dialog failed before Closed was raised, make sure
+            // the unlocked session and sensitive UI state are still released.
+            if (window.IsVisible)
+            {
+                try
+                {
+                    window.Close();
+                }
+                catch
+                {
+                    // Best-effort cleanup of a failed dialog.
+                }
+            }
+
+            HandleWindowClosed(window, viewModel);
+        }
+    }
+
+    private void HandleWindowClosed(Window window, BaseOperationsViewModel viewModel)
+    {
+        // Guard against both ShowDialog failure handling and the Closed event
+        // trying to finish the same window.
+        if (!_trackedWindows.Remove(window))
+        {
+            return;
+        }
+
+        window.Deactivated -= OnBaseWindowDeactivated;
+        if (ReferenceEquals(_currentWindow, window))
+        {
+            _currentWindow = null;
+        }
+
+        viewModel.Dispose();
+        BaseOperationsEvents.RaiseClosed();
+    }
+
+    public void CloseCurrentWindow()
+    {
+        var window = _currentWindow;
+        if (window is null)
+        {
+            return;
+        }
+
+        try
+        {
+            window.Close();
+        }
+        catch
+        {
+            // Window may already be closing as part of owner teardown; make
+            // sure a still-tracked session is not leaked if Close fails.
+            if (_trackedWindows.TryGetValue(window, out var viewModel))
+            {
+                HandleWindowClosed(window, viewModel);
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        CloseCurrentWindow();
+
+        // Defensive cleanup for any tracked window that could not be closed.
+        if (_trackedWindows.Count > 0)
+        {
+            foreach (var pair in _trackedWindows.ToArray())
+            {
+                HandleWindowClosed(pair.Key, pair.Value);
+            }
+        }
+    }
+}

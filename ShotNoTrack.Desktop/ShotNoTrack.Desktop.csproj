@@ -1,0 +1,28 @@
+<!-- SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>ShotNoTrack.Desktop</AssemblyName>
+    <RootNamespace>ShotNoTrack.Desktop</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\ShotNoTrack\Assets\AppIcon.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <Platforms>AnyCPU;x64;ARM64</Platforms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ShotNoTrack\ShotNoTrack.csproj" />
+    <ProjectReference Include="..\ShotNoTrack.Core\ShotNoTrack.Core.csproj" />
+  </ItemGroup>
+</Project>

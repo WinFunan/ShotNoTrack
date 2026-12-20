@@ -13,20 +13,21 @@
   <a href="LICENSING.md">License</a>
 </p>
 
-> **A local-first, plausible-deniability storage camera dedicated to leaving no trace of the photos you take — currently an Android prototype.**
+> **A local-first, plausible-deniability storage camera dedicated to leaving no trace of the photos you take — currently an Android prototype plus a Windows desktop/MSIX preview.**
 
-Shot No Track is a privacy-camera prototype built with **.NET 10 + Avalonia + Android**. Photos and videos go directly into a single-file encrypted container with multiple password-protected Bases and Slots. The container is designed to look like random data and to hide layout, keys, and write locations as much as possible.
+Shot No Track is a privacy-camera and local encrypted-storage prototype built with **.NET 10 + Avalonia + Android / Windows**. Photos and videos go directly into a single-file encrypted container with multiple password-protected Bases and Slots. The container is designed to look like random data and to hide layout, keys, and write locations as much as possible. The Windows desktop build provides vault creation/unlock, Base operations, file import/export and MSIX packaging (camera capture and platform-key protection are not yet included).
 
-> **Important:** Shot No Track has undergone multiple rounds of code self-review and fuzzing, but it is still an Android prototype and has not yet undergone an independent security audit. The project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. **You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage.** It is not a forensic-level "leave no trace" tool. Use it only in compliance with the laws and regulations of your country or region; do not use it for unlawful purposes.
+> **Important:** Shot No Track has undergone multiple rounds of code self-review and fuzzing, but it is still an Android prototype and Windows desktop preview that has not yet undergone an independent security audit. The project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. **You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage.** It is not a forensic-level "leave no trace" tool. Use it only in compliance with the laws and regulations of your country or region; do not use it for unlawful purposes.
 
 ## Positioning and goals
 
 - **Local-first**: no servers, accounts, cloud sync, or network upload; encryption and storage happen on-device.
 - **Plausible deniability**: the vault does not rely on hidden files or plaintext structure; without keys it is indistinguishable from random data, and write locations (which Base/Slot) are hidden where possible.
 - **A usable Android prototype**: capture, encrypted storage, sharding, unlock, preview/export, Keystore binding, and Danger Mode emergency flows are implemented, not just a cryptography demo.
+- **Windows desktop/MSIX preview**: shares the same Core and Avalonia UI, provides vault creation/unlock, Base operations, file import/export, recovery-key and optional convenience auto-unlock, and builds MSIX packages through Windows Desktop CI.
 - **Verification-driven engineering**: integration tests, fault injection, deterministic fuzzing, weekly emulator smoke tests, Artifact Attestation, and least-privilege CI.
 
-Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, multi-Slot sharding, encrypted indexes, Keystore/recovery-key unlock, Danger Mode, OOBE/Settings, and CI are implemented. See the feature overview below and the [Threat Model & Mitigations](THREAT_MODEL.en.md) for details.
+Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, multi-Slot sharding, encrypted indexes, Keystore/recovery-key unlock, Danger Mode, OOBE/Settings, and CI are implemented on Android. The Windows desktop MVP implements vault/Base operations, file import/export and MSIX building; camera capture and CNG/Windows Hello header-key protection are planned. See the feature overview below, the [Threat Model & Mitigations](THREAT_MODEL.en.md), and the [Windows desktop/MSIX guide](WINDOWS.md) for details.
 
 ## Core innovations
 
@@ -48,7 +49,8 @@ Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, 
 | Unlock & viewing | independent Base passwords; separate child Activity after unlock; single-Slot file import (JPEG sanitized automatically, other files encrypted as-is), Slot clearing (index Slots clear their shards too via random overwrite), only-write-empty-Slot protection; Photo/Video capture automatically uses free Slots in the current Base; photo preview/full-screen viewer; controlled export with JPEG re-sanitization |
 | Danger Mode | session-only; clears sensitive UI/revokes caches; screen-off, strong shake, or releasing hold-to-enable triggers stress exit and removes app tasks |
 | Privacy & accessibility | OOBE legal-use warning, privacy policy gate, Keystore recommendation, accessibility blocking by default (OOBE accessible), tapjacking protection by default (configurable in OOBE/Settings), secure keyboard, `FLAG_SECURE` |
-| Build & verification | GitHub Actions APK, Artifact Attestation, weekly emulator smoke, Dependabot, 69 Core tests and deterministic fuzzing |
+| Windows desktop/MSIX | `ShotNoTrack.Desktop` Windows host; vault creation/unlock, Base operations, file import/export (JPEG sanitized automatically), recovery-key/convenience auto-unlock, window capture exclusion; declares only `runFullTrust`, no network capabilities; camera and CNG/Windows Hello protection are planned; see [WINDOWS.md](WINDOWS.md) |
+| Build & verification | GitHub Actions APK / Windows MSIX, Artifact Attestation, weekly emulator smoke, Dependabot, 69 Core tests and deterministic fuzzing |
 
 ## Building and APK
 
@@ -74,6 +76,21 @@ The Debug APK is written to `ShotNoTrack.Android/bin/Debug/net10.0-android/` (CI
 - **Scheduled emulator smoke**: `.github/workflows/android-emulator.yml` runs weekly on Monday at 03:00 UTC on an API 29 emulator to verify the OOBE legal warning/privacy gate/layout collapse-expand and runs 10x fuzzing on the host; read-only permissions and no uploaded assets.
 - **Supply chain**: workflows split permissions by event, pin third-party actions to full commit SHAs, and Dependabot checks Actions/NuGet weekly. See [SECURITY.md](SECURITY.md).
 
+### Building the Windows desktop app / MSIX
+
+The Windows desktop host does not need the Android workload; it needs the .NET 10 SDK, and packaging needs the Windows SDK `makeappx`/`signtool`:
+
+```powershell
+# Run/build the desktop host
+dotnet run --project ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Debug
+
+# Build an MSIX (unsigned; pass a code-signing certificate for release)
+powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_windows_msix.ps1 -Runtime win-x64
+```
+
+- Regular CI uploads the `ShotNoTrack-windows-msix-unsigned` artifact; manual **Windows Desktop CI** release dispatch reads `WINDOWS_MSIX_CERTIFICATE_BASE64`, `WINDOWS_MSIX_CERTIFICATE_PASSWORD` and `WINDOWS_MSIX_PUBLISHER`, builds/verifies a signed MSIX and creates a draft Release.
+- See [WINDOWS.md](WINDOWS.md) for the desktop MVP scope, limitations, Publisher/Identity configuration, signing and installation instructions.
+
 ## Documentation
 
 - [Threat Model & Mitigations](THREAT_MODEL.en.md) — assets/threat actors, threat matrix, detailed container/WAL/key/camera design, and known limitations (technical details moved from README)
@@ -82,6 +99,7 @@ The Debug APK is written to `ShotNoTrack.Android/bin/Debug/net10.0-android/` (CI
 - [LICENSING.md](LICENSING.md), [LICENSE](LICENSE), [COPYING.LESSER](COPYING.LESSER), [COPYING](COPYING), [NOTICE](NOTICE) — split licensing and third-party components
 - [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md) — LGPL/GPLv3 section 7 additional permission for Google Play distribution
 - [CLA.md](CLA.md) — contributor license agreement for the LGPL core
+- [Windows desktop & MSIX](WINDOWS.md) — desktop MVP scope, limitations, build/sign/install and the CNG/Windows Hello roadmap
 - [Roadmap and future design](THREAT_MODEL.en.md#6-future-work-and-technical-design) — KeySlot, slot-level steganography, floating-window capture, etc.
 
 ## License
@@ -91,7 +109,7 @@ This project uses **split licensing**; see [LICENSING.md](LICENSING.md) for deta
 | Part | License |
 |---|---|
 | `ShotNoTrack.Core/` and `ShotNoTrack.Core.Tests/` | **LGPL-3.0-or-later**, full text in [COPYING.LESSER](COPYING.LESSER) (incorporating GPLv3 terms in [COPYING](COPYING)) |
-| `ShotNoTrack/` (Avalonia UI), `ShotNoTrack.Android/` (Android host/platform glue) | **WinFunan Partial Licence v1.1**, full text in [LICENSE](LICENSE) |
+| `ShotNoTrack/` (Avalonia UI), `ShotNoTrack.Android/` (Android host/platform glue), `ShotNoTrack.Desktop/` (Windows host and MSIX packaging assets) | **WinFunan Partial Licence v1.1**, full text in [LICENSE](LICENSE) |
 | Documentation, build/CI configuration | WinFunan Partial Licence v1.1 unless otherwise stated |
 | "Shot No Track", "WinFunan", icons, trademarks, trade dress | Trademark rights reserved by WinFunan; no trademark license granted |
 | Third-party components | Their respective licenses; see [NOTICE](NOTICE) |
@@ -99,5 +117,5 @@ This project uses **split licensing**; see [LICENSING.md](LICENSING.md) for deta
 - **The core is LGPL-3.0-or-later**: new versions use LGPL from 2026-12-19 (previously distributed versions remain GPL-3.0-or-later). You may freely use, modify, and redistribute it; proprietary apps may link it under LGPL conditions (source/license notices, replace/relink ability, reverse engineering for debugging, etc.), and distributions must comply with LGPL/GPLv3 obligations.
 - **Additional permission for Google Play**: under GPLv3 section 7 (as incorporated by LGPLv3), distribution of the core or a combined package containing it (APK/AAB) through Google Play is permitted while complying with LGPL/GPL source, notice, relinking and other obligations; it does not apply to third-party GPL/LGPL code and does not alter WFPL shell or trademark terms. Full text: [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md).
 - **The shell/UI is not under an open-source license**: commercial use, modification, and distribution of modified versions require prior explicit written permission.
-- **LGPL copyleft note**: the UI references the LGPL core, so combined distribution must comply with the LGPL for the core (verify relinking obligations when embedding/trimming/single-file publishing Android APKs); separate authorization for WinFunan's official builds does not automatically apply to third parties.
+- **LGPL copyleft note**: the UI references the LGPL core, so combined distribution must comply with the LGPL for the core (verify source/license notice and relinking obligations when embedding/trimming/single-file publishing Android APKs or self-contained Windows MSIX packages); separate authorization for WinFunan's official builds does not automatically apply to third parties.
 - Third-party components remain under their own licenses.

@@ -1,0 +1,274 @@
+name: Windows Desktop CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: '发布签名 MSIX（从 Secrets 读取代码签名证书并创建草稿 Release）'
+        type: boolean
+        required: false
+        default: false
+      release_tag:
+        description: '草稿 Release 的 tag（例如 v0.1.0-win；留空自动生成 v<版本>-win-run<run_number>）'
+        type: string
+        required: false
+        default: ''
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run core tests
+        run: dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj -c Release
+
+      - name: Build desktop host
+        run: dotnet build ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Release
+
+      - name: Validate MSIX signing secrets
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true
+        env:
+          WINDOWS_MSIX_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_MSIX_CERTIFICATE_BASE64 }}
+          WINDOWS_MSIX_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_MSIX_CERTIFICATE_PASSWORD }}
+          WINDOWS_MSIX_PUBLISHER: ${{ secrets.WINDOWS_MSIX_PUBLISHER }}
+        shell: pwsh
+        run: |
+          $missing = 0
+          foreach ($name in 'WINDOWS_MSIX_CERTIFICATE_BASE64', 'WINDOWS_MSIX_CERTIFICATE_PASSWORD', 'WINDOWS_MSIX_PUBLISHER') {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              Write-Host "::error::Missing repository secret: $name"
+              $missing = 1
+            }
+          }
+          exit $missing
+
+      - name: Prepare MSIX signing certificate
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true
+        env:
+          WINDOWS_MSIX_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_MSIX_CERTIFICATE_BASE64 }}
+        shell: pwsh
+        run: |
+          $bytes = [Convert]::FromBase64String($env:WINDOWS_MSIX_CERTIFICATE_BASE64)
+          $path = Join-Path $env:RUNNER_TEMP 'shotnotrack-msix.pfx'
+          [IO.File]::WriteAllBytes($path, $bytes)
+          Write-Host "Signing certificate staged at $path"
+
+      - name: Build unsigned MSIX (validation artifact)
+        if: github.event_name != 'workflow_dispatch' || inputs.release != true
+        shell: powershell
+        run: >
+          .\.github\scripts\build_windows_msix.ps1
+          -Runtime win-x64
+          -OutputDirectory "$env:GITHUB_WORKSPACE\artifacts\windows"
+
+      - name: Build signed MSIX
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true
+        shell: powershell
+        env:
+          WINDOWS_MSIX_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_MSIX_CERTIFICATE_PASSWORD }}
+          WINDOWS_MSIX_PUBLISHER: ${{ secrets.WINDOWS_MSIX_PUBLISHER }}
+        run: >
+          .\.github\scripts\build_windows_msix.ps1
+          -Runtime win-x64
+          -Publisher "$env:WINDOWS_MSIX_PUBLISHER"
+          -OutputDirectory "$env:GITHUB_WORKSPACE\artifacts\windows"
+          -CertificatePath "$env:RUNNER_TEMP\shotnotrack-msix.pfx"
+          -CertificatePassword "$env:WINDOWS_MSIX_CERTIFICATE_PASSWORD"
+          -VerifySignature
+
+      - name: Validate MSIX contents and capabilities
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msix = Get-ChildItem 'artifacts/windows/packages/*.msix' | Select-Object -First 1
+          if (-not $msix) { throw 'No MSIX package was produced.' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead($msix.FullName)
+          try {
+            $manifestEntry = $zip.Entries | Where-Object { $_.FullName -eq 'AppxManifest.xml' } | Select-Object -First 1
+            if (-not $manifestEntry) { throw 'AppxManifest.xml is missing from the MSIX.' }
+            $reader = New-Object IO.StreamReader($manifestEntry.Open())
+            try { $manifest = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            if ($manifest -match 'internetClient|internetClientServer|privateNetworkClientServer') {
+              throw 'Forbidden network capability found in the packaged manifest.'
+            }
+            foreach ($required in 'ShotNoTrack.Desktop.exe', 'ShotNoTrack.Desktop.dll', 'ShotNoTrack.dll', 'ShotNoTrack.Core.dll') {
+              if (-not ($zip.Entries | Where-Object { $_.FullName -eq $required })) {
+                throw "Required payload missing from MSIX: $required"
+              }
+            }
+            foreach ($asset in 'Assets/StoreLogo.png', 'Assets/Square44x44Logo.png', 'Assets/Square150x150Logo.png', 'Assets/Wide310x150Logo.png') {
+              if (-not ($zip.Entries | Where-Object { $_.FullName -eq $asset })) {
+                throw "Packaging asset missing from MSIX: $asset"
+              }
+            }
+          } finally {
+            $zip.Dispose()
+          }
+          Write-Host "MSIX validation passed: $($msix.Name)"
+
+      - name: Upload unsigned MSIX
+        if: github.event_name != 'workflow_dispatch' || inputs.release != true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ShotNoTrack-windows-msix-unsigned
+          path: artifacts/windows/packages/*.msix
+          if-no-files-found: error
+
+      - name: Upload signed MSIX
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true
+        uses: actions/upload-artifact@ea165f8d65e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ShotNoTrack-windows-msix-signed
+          path: artifacts/windows/packages/*.msix
+          if-no-files-found: error
+
+      - name: Remove signing certificate
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.release == true
+        shell: pwsh
+        run: Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'shotnotrack-msix.pfx') -Force -ErrorAction SilentlyContinue
+
+  release:
+    needs: build
+    runs-on: windows-latest
+    if: github.event_name == 'workflow_dispatch' && inputs.release == true
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Download signed MSIX artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ShotNoTrack-windows-msix-signed
+          path: release-msix
+
+      - name: Create draft GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msix = Get-ChildItem 'release-msix/*.msix' | Select-Object -First 1
+          if (-not $msix) { throw 'No signed MSIX artifact was downloaded.' }
+
+          # Verify the APPX/MSIX signature with signtool; Get-AuthenticodeSignature
+          # is only used opportunistically for signer metadata because support
+          # for MSIX signatures varies across PowerShell/.NET versions.
+          $signTool = (Get-Command 'signtool.exe' -ErrorAction SilentlyContinue).Source
+          if (-not $signTool) {
+            $sdkRoots = @(
+              (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'),
+              (Join-Path $env:ProgramFiles 'Windows Kits\10\bin')
+            ) | Where-Object { $_ -and (Test-Path $_) }
+            foreach ($sdkRoot in $sdkRoots) {
+              $sdkVersions = Get-ChildItem -LiteralPath $sdkRoot -Directory -ErrorAction SilentlyContinue | Sort-Object {
+                try { [version]$_.Name } catch { [version]'0.0' }
+              } -Descending
+              foreach ($sdkVersion in $sdkVersions) {
+                foreach ($toolArch in @('x64', 'x86')) {
+                  $candidate = Join-Path $sdkVersion.FullName "$toolArch\signtool.exe"
+                  if (-not $signTool -and (Test-Path -LiteralPath $candidate)) { $signTool = $candidate }
+                }
+              }
+            }
+          }
+          if (-not $signTool) { throw 'signtool.exe was not found.' }
+          & $signTool verify /pa /v $msix.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'signtool verify failed for the signed MSIX.' }
+
+          $signerSubject = 'unavailable'
+          $certSha256 = 'unavailable'
+          try {
+            $signature = Get-AuthenticodeSignature -LiteralPath $msix.FullName
+            if ($signature.SignerCertificate) {
+              $signer = $signature.SignerCertificate
+              $signerSubject = $signer.Subject
+              $certSha256 = ([Security.Cryptography.SHA256]::Create().ComputeHash($signer.RawData) | ForEach-Object { $_.ToString('x2') }) -join ''
+            }
+          } catch {
+            Write-Host "Get-AuthenticodeSignature metadata unavailable: $($_.Exception.Message)"
+          }
+
+          [xml]$project = Get-Content 'ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj' -Raw
+          $version = [string]$project.Project.PropertyGroup.Version | Select-Object -First 1
+          if ([string]::IsNullOrWhiteSpace($version)) { throw 'Could not read desktop project version.' }
+
+          $tag = "$env:RELEASE_TAG_INPUT".Trim()
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+            $tag = "v$version-win-run$env:GITHUB_RUN_NUMBER"
+          }
+          if ($tag -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') {
+            throw "Invalid release tag '$tag'. Use letters, digits, '.', '_' and '-' only."
+          }
+
+          $assetName = "ShotNoTrack-$tag-win-x64.msix"
+          $asset = Join-Path $env:RUNNER_TEMP $assetName
+          Copy-Item -LiteralPath $msix.FullName -Destination $asset -Force
+          $hash = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+          $shortSha = $env:GITHUB_SHA.Substring(0, 7)
+          $notesPath = Join-Path $env:RUNNER_TEMP 'shotnotrack-windows-release-notes.md'
+
+          @"
+          # Shot No Track $tag (Windows MSIX)
+
+          > 这是由 Windows Desktop CI 自动创建的**草稿 Release**。请检查说明、签名与附件后再手动发布。
+          > This is a **draft release** created automatically by Windows Desktop CI. Review the notes, signature and assets before publishing.
+
+          ## 中文
+
+          - 版本：``$tag``（桌面工程版本 ``$version``）
+          - 提交：[``$shortSha``]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/commit/$env:GITHUB_SHA)
+          - 构建工作流：[运行 #$env:GITHUB_RUN_NUMBER]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID)
+          - 签名 MSIX：``$assetName``
+          - MSIX SHA-256：``$hash``
+          - 签名证书 Subject：``$signerSubject``
+          - 签名证书 SHA-256：``$certSha256``
+          - 安装要求：Windows 10 1809 (build 17763) 或更高版本，x64；需要信任签名证书。公开分发前请确认证书链可信，否则 SmartScreen/安装可能提示警告。
+          - 当前桌面版能力：Vault 创建/解锁、Base 操作（读取/写入空 Slot/清空/导入/导出）、OOBE/设置、恢复密钥、便捷自动解锁；相机拍摄和 Android Keystore 等价保护暂未提供，后续计划接入 Windows CNG/Windows Hello。
+          - 文档：[README]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/README.md) · [隐私政策]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/PRIVACY.md) · [许可说明]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/LICENSING.md)
+
+          > 当前版本是已进行多轮代码自我审查和模糊测试的原型，尚未经过独立安全审计；项目当前宏观目标是发展到拥有足够资源以获得独立安全审计的程度。您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。安装前请核对 MSIX 的 SHA-256 与签名证书指纹。
+
+          ## English
+
+          - Version: ``$tag`` (desktop project version ``$version``)
+          - Commit: [``$shortSha``]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/commit/$env:GITHUB_SHA)
+          - Workflow run: [#$env:GITHUB_RUN_NUMBER]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID)
+          - Signed MSIX: ``$assetName``
+          - MSIX SHA-256: ``$hash``
+          - Signing certificate subject: ``$signerSubject``
+          - Signing certificate SHA-256: ``$certSha256``
+          - Requirements: Windows 10 1809 (build 17763) or later, x64; the signing certificate must be trusted. Confirm the certificate chain before public distribution, otherwise SmartScreen/install may warn.
+          - Desktop MVP scope: vault creation/unlock, Base operations (read/write empty slot/clear/import/export), OOBE/Settings, recovery key and optional convenience auto-unlock. Camera capture and an Android-Keystore-equivalent protector are not yet included; Windows CNG/Windows Hello protection is planned.
+          - Docs: [README]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/README.en.md) · [Privacy policy]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/PRIVACY.en.md) · [Licensing]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/LICENSING.md)
+
+          > This is a prototype that has undergone multiple rounds of code self-review and fuzzing but has not yet undergone an independent security audit. The project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage. Verify the MSIX SHA-256 and signing certificate fingerprint before installing.
+          "@ | Set-Content -LiteralPath $notesPath -Encoding utf8
+
+          $releaseUrl = & gh release create $tag $asset `
+            --draft `
+            --target $env:GITHUB_SHA `
+            --title "Shot No Track $tag" `
+            --notes-file $notesPath
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE." }
+          Write-Host "Draft release created: $releaseUrl"
+          Write-Host "- [``$tag``]($releaseUrl) — draft release created" >> $env:GITHUB_STEP_SUMMARY

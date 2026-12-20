@@ -30,6 +30,8 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
     public bool IsDangerHoldRequired { get; }
 
+    public bool IsCaptureSupported => PlatformServices.BaseOperationsCamera is { IsSupported: true };
+
     public bool IsSlotContentEnabled => !IsDangerHoldRequired || IsHoldRequirementSatisfied;
 
     public string HoldBarText => IsHoldRequirementSatisfied
@@ -119,6 +121,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
         _closeAction = closeAction;
         IsDangerHoldRequired = context is not null &&
             DangerModeState.IsEnabled &&
+            !PlatformServices.IsDesktopPlatform &&
             AppPreferences.DangerEnhancedStressEnabled;
         _isHoldRequirementSatisfied = !IsDangerHoldRequired;
         Localization.Current.PropertyChanged += OnLocalizationChanged;
@@ -132,6 +135,19 @@ public partial class BaseOperationsViewModel : ViewModelBase
         }
 
         _ = InitializeAsync();
+    }
+
+    /// <summary>
+    /// Called by platform hosts after wiring per-screen services so controls
+    /// bound to optional capabilities (for example Base operations camera)
+    /// refresh without recreating the view model.
+    /// </summary>
+    public void RefreshPlatformCapabilities()
+    {
+        if (!_disposed)
+        {
+            OnPropertyChanged(nameof(IsCaptureSupported));
+        }
     }
 
     public void BeginDangerHold()

@@ -17,20 +17,21 @@
 
 ## 简体中文
 
-> **“致力于让您拍摄的照片无迹可寻”的本地优先、可否认存储相机 —— 当前为 Android 原型。**
+> **“致力于让您拍摄的照片无迹可寻”的本地优先、可否认存储相机 —— 当前为 Android 原型 + Windows 桌面/MSIX 预览。**
 
-Shot No Track 是一个基于 **.NET 10 + Avalonia + Android** 的隐私相机原型：照片/视频直接进入单文件加密容器，支持多个独立密码的 Base 与 Slot，容器外观接近随机数据，并尽量隐藏布局、密钥与写入位置。
+Shot No Track 是一个基于 **.NET 10 + Avalonia + Android / Windows** 的隐私相机与本地加密存储原型：照片/视频直接进入单文件加密容器，支持多个独立密码的 Base 与 Slot，容器外观接近随机数据，并尽量隐藏布局、密钥与写入位置。Windows 桌面版提供 Vault、Base 操作、文件导入/导出与 MSIX 打包（当前不含相机拍摄与平台密钥保护）。
 
-> **重要提示：** 本项目已进行多轮代码自我审查和模糊测试，但目前仍是 Android 原型，尚未经过独立安全审计。项目当前的宏观目标是发展到拥有足够资源以获得独立安全审计的程度。**您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。** 它不是取证级“无迹可寻”工具。请在遵守所在国家或地区法律法规的前提下使用，不得用于任何违法事项。
+> **重要提示：** 本项目已进行多轮代码自我审查和模糊测试，但目前仍是 Android 原型与 Windows 桌面预览，尚未经过独立安全审计。项目当前的宏观目标是发展到拥有足够资源以获得独立安全审计的程度。**您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。** 它不是取证级“无迹可寻”工具。请在遵守所在国家或地区法律法规的前提下使用，不得用于任何违法事项。
 
 ### 项目定位与目标
 
 - **本地优先**：无服务器、无账号、无云同步、无网络上传；所有加密与存储都在设备本地完成。
 - **合理推诿（plausible deniability）**：不依赖隐藏文件或明文结构，而是让 Vault 文件在没有密钥时与随机数据不可区分，并尽量隐藏“哪个 Base / Slot 被写过”。
 - **真实可用的 Android 原型**：在 Android 上完成拍摄、加密入库、分片、解锁、预览/导出、Keystore 绑定与 Danger Mode 应急流程，而不是只有密码学演示。
+- **Windows 桌面/MSIX 预览**：共享同一 Core 与 Avalonia UI，支持 Vault 创建/解锁、Base 操作、文件导入/导出、恢复密钥与可选便捷自动解锁，并通过 Windows Desktop CI 生成 MSIX。
 - **验证驱动的工程化**：集成测试、故障注入、确定性模糊测试、每周模拟器冒烟、Artifact Attestation 与最小权限 CI。
 
-当前状态：照片/无声视频采集、JPEG 元数据清洗、多媒体分片、加密索引、Keystore/恢复密钥解锁、Danger Mode、OOBE/设置与 CI 均已实现；详细能力见下方“功能概览”与 [威胁模型与应对](THREAT_MODEL.md)。
+当前状态：Android 端的照片/无声视频采集、JPEG 元数据清洗、多媒体分片、加密索引、Keystore/恢复密钥解锁、Danger Mode、OOBE/设置与 CI 均已实现；Windows 桌面端的 Vault/Base 操作、文件导入/导出与 MSIX 构建已实现，相机拍摄与 CNG/Windows Hello 头密钥保护待后续接入。详细能力见下方“功能概览”、[威胁模型与应对](THREAT_MODEL.md) 与 [Windows 桌面版说明](WINDOWS.md)。
 
 ### 核心创新点
 
@@ -52,7 +53,8 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia + Android** 的隐私相机�
 | 解锁与查看 | Base 独立密码；解密后进入独立操作 Activity；单 Slot 文件导入（JPEG 自动清洗，其他按原样加密）、清空 Slot（索引槽连同分片一起随机覆写）、仅写入空 Slot；Photo/Video 拍摄自动使用当前 Base 空闲 Slot；照片预览/全屏查看；受控导出并再次清洗 JPEG |
 | Danger Mode | 仅本次运行；清空敏感 UI/吊销缓存；息屏、强晃动或松开按住使能区触发应激退出并移出最近任务 |
 | 隐私与无障碍 | OOBE 合法使用警告、隐私政策门禁、Keystore 推荐、默认无障碍屏蔽（OOBE 可访问）、默认防点击劫持（可在 OOBE/设置关闭）、安全键盘、`FLAG_SECURE` |
-| 构建与验证 | GitHub Actions APK、Artifact Attestation、每周模拟器冒烟、Dependabot、69 项 Core 测试与确定性模糊测试 |
+| Windows 桌面/MSIX | `ShotNoTrack.Desktop` Windows 宿主；Vault 创建/解锁、Base 操作、文件导入/导出（JPEG 自动清洗）、恢复密钥/便捷自动解锁、窗口捕获排除；仅声明 `runFullTrust`，不含网络能力；相机与 CNG/Windows Hello 保护待后续接入；详见 [WINDOWS.md](WINDOWS.md) |
+| 构建与验证 | GitHub Actions APK / Windows MSIX、Artifact Attestation、每周模拟器冒烟、Dependabot、69 项 Core 测试与确定性模糊测试 |
 
 ### 构建与获取 APK
 
@@ -78,6 +80,21 @@ Debug APK 输出在 `ShotNoTrack.Android/bin/Debug/net10.0-android/`（CI 产物
 - **定时模拟器冒烟**：`.github/workflows/android-emulator.yml` 每周一 03:00 UTC 在 API 29 模拟器验证 OOBE 合法警告/隐私门禁/布局折叠展开，并在宿主机运行 10 倍模糊测试；仅 `contents: read` 权限，不上传资产。
 - **供应链**：工作流按事件拆分最小权限；第三方 Action 按完整 commit SHA 固定；Dependabot 每周检查 Actions/NuGet；详情与漏洞报告见 [SECURITY.md](SECURITY.md)。
 
+### 构建 Windows 桌面版 / MSIX
+
+Windows 桌面宿主不需要 Android workload，需要 .NET 10 SDK；打包需要 Windows SDK 的 `makeappx`/`signtool`：
+
+```powershell
+# 运行/构建桌面版
+dotnet run --project ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Debug
+
+# 生成 MSIX（未签名；正式发布请传入代码签名证书）
+powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_windows_msix.ps1 -Runtime win-x64
+```
+
+- 普通 CI 生成 `ShotNoTrack-windows-msix-unsigned` artifact；手动触发 **Windows Desktop CI** 的发布签名模式会读取 `WINDOWS_MSIX_CERTIFICATE_BASE64`、`WINDOWS_MSIX_CERTIFICATE_PASSWORD`、`WINDOWS_MSIX_PUBLISHER`，生成签名 MSIX 与草稿 Release。
+- 当前桌面 MVP 的范围、限制、Publisher/Identity 配置、证书与安装说明见 [WINDOWS.md](WINDOWS.md)。
+
 ### 文档
 
 - [威胁模型与应对](THREAT_MODEL.md) — 资产/威胁主体、威胁矩阵、容器/WAL/密钥/相机等详细设计与已知限制（从 README 迁移的技术细节）
@@ -86,6 +103,7 @@ Debug APK 输出在 `ShotNoTrack.Android/bin/Debug/net10.0-android/`（CI 产物
 - [LICENSING.md](LICENSING.md)、[LICENSE](LICENSE)、[COPYING.LESSER](COPYING.LESSER)、[COPYING](COPYING)、[NOTICE](NOTICE) — 分层许可与第三方组件
 - [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md) — LGPL/GPLv3 第 7 条 Google Play 分发附加许可
 - [CLA.md](CLA.md) — 核心贡献者许可协议
+- [Windows 桌面版与 MSIX](WINDOWS.md) — Windows MVP 范围、限制、构建/签名/安装与 CNG/Windows Hello 路线
 - [路线图与后续设计](THREAT_MODEL.md#6-后续路线与技术设计) — KeySlot、槽级隐写、悬浮窗拍摄等设计目标
 
 ### 许可
@@ -95,7 +113,7 @@ Debug APK 输出在 `ShotNoTrack.Android/bin/Debug/net10.0-android/`（CI 产物
 | 部分 | 许可证 |
 |---|---|
 | `ShotNoTrack.Core/` 与 `ShotNoTrack.Core.Tests/` | **LGPL-3.0-or-later**，全文见 [COPYING.LESSER](COPYING.LESSER)（并入 [COPYING](COPYING) 的 GPLv3 条款） |
-| `ShotNoTrack/`（Avalonia UI）、`ShotNoTrack.Android/`（Android 宿主与平台胶水） | **WinFunan Partial Licence v1.1**，全文见 [LICENSE](LICENSE) |
+| `ShotNoTrack/`（Avalonia UI）、`ShotNoTrack.Android/`（Android 宿主与平台胶水）、`ShotNoTrack.Desktop/`（Windows 宿主与 MSIX 打包资源） | **WinFunan Partial Licence v1.1**，全文见 [LICENSE](LICENSE) |
 | 文档、构建/CI 配置 | WinFunan Partial Licence v1.1，除非另有说明 |
 | “Shot No Track”“WinFunan”、图标、商标与商业外观 | WinFunan 保留商标权，不授予商标许可 |
 | 第三方组件 | 各自许可证，见 [NOTICE](NOTICE) |
@@ -103,7 +121,7 @@ Debug APK 输出在 `ShotNoTrack.Android/bin/Debug/net10.0-android/`（CI 产物
 - **核心是 LGPL-3.0-or-later**：新版本自 2026-12-19 起改为 LGPL（此前已分发版本仍为 GPL-3.0-or-later）；可自由使用、修改、再分发，允许闭源应用在履行 LGPL 条件（源码/许可声明、可替换/重新链接、调试反向工程等）的前提下链接，但分发时须遵守 LGPL/GPLv3 义务。
 - **附加许可：Google Play 分发**：依据 GPLv3 第 7 条（经 LGPLv3 并入），允许在满足 LGPL/GPL 源码、声明与可重新链接等义务的前提下通过 Google Play 分发核心或包含它的组合软件包（APK/AAB）；不适用于第三方 GPL/LGPL 代码，也不改变 WFPL 外壳或商标条款。全文见 [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md)。
 - **外壳/UI 不是开源许可证**：商业性使用、修改以及修改版本的分发需要事先取得书面明确许可。
-- **LGPL copyleft 注意**：UI 引用了 LGPL 核心，组合分发须对核心遵守 LGPL（Android APK 内嵌、裁剪或单文件发布时请确认可重新链接义务）；WinFunan 官方构建的单独授权不自动适用于第三方。
+- **LGPL copyleft 注意**：UI 引用了 LGPL 核心，组合分发须对核心遵守 LGPL（Android APK 内嵌、裁剪、单文件发布或 Windows MSIX 自包含发布时请确认提供核心源码/许可声明及可重新链接等义务）；WinFunan 官方构建的单独授权不自动适用于第三方。
 - 第三方组件不适用上述许可证，仍受各自许可证约束。
 
 ---

@@ -82,6 +82,19 @@ public interface ITapjackingProtectionController
 
 public static class PlatformServices
 {
+    /// <summary>
+    /// True when the shared UI is hosted by the Windows desktop shell. Used only
+    /// to hide Android-only controls and adjust platform-specific wording; the
+    /// core vault and shared UI do not branch on this for cryptographic policy.
+    /// </summary>
+    public static bool IsDesktopPlatform { get; set; }
+
+    /// <summary>
+    /// Human-readable host name shown in the subtitle. Android keeps the
+    /// default; the desktop shell sets this to "Windows" before startup.
+    /// </summary>
+    public static string PlatformDisplayName { get; set; } = "Android";
+
     public static ICameraCaptureLauncher? Camera { get; set; }
     public static IExternalBrowserLauncher? Browser { get; set; }
     public static IBaseOperationsLauncher? BaseOperations { get; set; }

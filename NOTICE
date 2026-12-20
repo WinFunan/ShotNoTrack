@@ -22,12 +22,13 @@ Shot No Track uses split licensing:
   obligations or the licensing of non-core parts.
 
 - ShotNoTrack/ (the Avalonia shared UI), ShotNoTrack.Android/ (the Android
-  host and platform glue), documentation, assets and the "Shot No Track" /
-  "WinFunan" names, logos and trade dress are licensed or reserved under
-  the WinFunan Partial Licence v1.1, unless otherwise stated. See LICENSE.
-  This is not an OSI-approved open-source licence. It restricts commercial
-  use and restricts modification and distribution of modified versions
-  without prior written explicit permission.
+  host and platform glue), ShotNoTrack.Desktop/ (the Windows host, platform
+  glue and MSIX packaging assets), documentation, assets and the "Shot No
+  Track" / "WinFunan" names, logos and trade dress are licensed or reserved
+  under the WinFunan Partial Licence v1.1, unless otherwise stated. See
+  LICENSE. This is not an OSI-approved open-source licence. It restricts
+  commercial use and restricts modification and distribution of modified
+  versions without prior written explicit permission.
 
 - Third-party components remain under their own licences.
 
@@ -50,8 +51,8 @@ governs for that component. Third-party components are not part of the
 Direct dependencies (see NuGet package metadata and upstream projects for
 the exact terms and full licence texts):
 
-- Avalonia UI, Avalonia.Android, Avalonia.Themes.Fluent2,
-  Avalonia.Fonts.Inter - MIT
+- Avalonia UI, Avalonia.Android, Avalonia.Desktop, Avalonia.Win32,
+  Avalonia.Themes.Fluent2, Avalonia.Fonts.Inter - MIT
 - Inter font (bundled via Avalonia.Fonts.Inter) - SIL Open Font License 1.1
 - SkiaSharp, HarfBuzzSharp (via Avalonia) - MIT
 - BouncyCastle.Cryptography - MIT

@@ -5,9 +5,14 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:views="using:ShotNoTrack.Views"
-        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        mc:Ignorable="d" d:DesignWidth="480" d:DesignHeight="900"
         x:Class="ShotNoTrack.Views.MainWindow"
-        Icon="/Assets/avalonia-logo.ico"
-        Title="ShotNoTrack">
+        Icon="/Assets/AppIcon.ico"
+        Title="Shot No Track"
+        Width="500"
+        Height="900"
+        MinWidth="420"
+        MinHeight="640"
+        WindowStartupLocation="CenterScreen">
         <views:MainView />
 </Window>

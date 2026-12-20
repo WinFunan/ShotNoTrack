@@ -126,6 +126,24 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isCreateRangeWarningVisible;
 
+    public bool IsCameraAvailable => PlatformServices.Camera is { IsSupported: true };
+
+    public bool IsAccessibilityBlockAvailable =>
+        PlatformServices.AccessibilityPrivacy is { IsSupported: true };
+
+    public bool IsTapjackingProtectionAvailable =>
+        PlatformServices.TapjackingProtection is { IsSupported: true };
+
+    public bool IsAndroidPrivacyControlsAvailable =>
+        IsAccessibilityBlockAvailable || IsTapjackingProtectionAvailable;
+
+    public bool IsScreenOffMaintenanceAvailable => !PlatformServices.IsDesktopPlatform;
+
+    public bool IsDangerEnhancedStressAvailable => !PlatformServices.IsDesktopPlatform;
+
+    public bool IsDangerEnhancedStressOptionVisible =>
+        IsDangerModeEnabled && IsDangerEnhancedStressAvailable;
+
     [RelayCommand]
     private void ToggleVaultLayout()
     {
@@ -139,6 +157,7 @@ public partial class MainViewModel : ViewModelBase
     private bool _isBusy;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDangerEnhancedStressOptionVisible))]
     private bool _isDangerModeEnabled;
 
     partial void OnIsDangerModeEnabledChanged(bool value)
@@ -523,6 +542,13 @@ public partial class MainViewModel : ViewModelBase
     public void RefreshPlatformCapabilities()
     {
         RefreshKeystoreProperties();
+        OnPropertyChanged(nameof(IsCameraAvailable));
+        OnPropertyChanged(nameof(IsAccessibilityBlockAvailable));
+        OnPropertyChanged(nameof(IsTapjackingProtectionAvailable));
+        OnPropertyChanged(nameof(IsAndroidPrivacyControlsAvailable));
+        OnPropertyChanged(nameof(IsScreenOffMaintenanceAvailable));
+        OnPropertyChanged(nameof(IsDangerEnhancedStressAvailable));
+        OnPropertyChanged(nameof(IsDangerEnhancedStressOptionVisible));
     }
 
     private void RefreshLocalAutoUnlockProperties()
