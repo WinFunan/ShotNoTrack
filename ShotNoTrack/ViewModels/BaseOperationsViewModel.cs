@@ -1065,15 +1065,17 @@ public partial class BaseOperationsViewModel : ViewModelBase
             }
 
             var bytes = mediaBytes;
-            var mediaType = requestedMode == CameraCaptureMode.Video
+            var capturedMode = result.Mode;
+            var isVideo = capturedMode == CameraCaptureMode.Video;
+            var mediaType = isVideo
                 ? SlotMediaType.Video
                 : SlotMediaType.Photo;
             var fitsSingleSlot = bytes.Length <= config.SlotBodySize;
             var requiredSlots = MediaSlotSizing.GetRequiredSlots(bytes.Length, config.SlotBodySize);
-            var videoCandidates = requestedMode == CameraCaptureMode.Video
+            var videoCandidates = isVideo
                 ? result.ShardSlotCandidates
                 : null;
-            if (requestedMode == CameraCaptureMode.Video)
+            if (isVideo)
             {
                 if (result.MaxSlots < 1 || result.MaxSlots > freeSlots.Count)
                 {
@@ -1185,7 +1187,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
                 ClearLoadedSlot();
                 if (fitsSingleSlot)
                 {
-                    Status = requestedMode == CameraCaptureMode.Video
+                    Status = isVideo
                         ? L.VideoCaptured(bytes.Length, context.BaseIndex, result.SlotIndex)
                         : L.PhotoCaptured(bytes.Length, context.BaseIndex, result.SlotIndex);
                 }

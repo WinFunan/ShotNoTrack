@@ -58,6 +58,26 @@ jobs:
           }
           Write-Host 'CNG integration self-test passed.'
 
+      - name: Camera codec and AVI self-test
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:GITHUB_WORKSPACE 'ShotNoTrack.Desktop/bin/Release/net10.0/ShotNoTrack.Desktop.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw 'Desktop executable was not produced.' }
+          $stdout = Join-Path $env:RUNNER_TEMP 'camera-selftest-out.txt'
+          $stderr = Join-Path $env:RUNNER_TEMP 'camera-selftest-err.txt'
+          $process = Start-Process -FilePath $exe -ArgumentList '--self-test-camera' -PassThru `
+            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if (-not $process.WaitForExit(60000)) {
+            try { $process.Kill() } catch {}
+            throw 'Camera codec self-test timed out.'
+          }
+          if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout | ForEach-Object { Write-Host $_ } }
+          if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr | ForEach-Object { Write-Host $_ } }
+          if ($process.ExitCode -ne 0) {
+            throw "Camera codec self-test failed with exit code $($process.ExitCode)."
+          }
+          Write-Host 'Camera codec and AVI self-test passed.'
+
       - name: Validate MSIX signing secrets
         if: github.event_name == 'workflow_dispatch' && inputs.release == true
         env:
@@ -125,9 +145,9 @@ jobs:
             if ($manifest -match 'internetClient|internetClientServer|privateNetworkClientServer') {
               throw 'Forbidden network capability found in the packaged manifest.'
             }
-            foreach ($required in 'ShotNoTrack.Desktop.exe', 'ShotNoTrack.Desktop.dll', 'ShotNoTrack.dll', 'ShotNoTrack.Core.dll') {
+            foreach ($required in 'ShotNoTrack.Desktop.exe', 'ShotNoTrack.Desktop.dll', 'ShotNoTrack.dll', 'ShotNoTrack.Core.dll', 'NOTICE', 'licenses/COPYING.LESSER', 'licenses/secile/UsbCamera.LICENSE.txt', 'licenses/secile/MotionJPEGWriter.LICENSE.txt') {
               if (-not ($zip.Entries | Where-Object { $_.FullName -eq $required })) {
-                throw "Required payload missing from MSIX: $required"
+                throw "Required payload/license missing from MSIX: $required"
               }
             }
             foreach ($asset in 'Assets/StoreLogo.png', 'Assets/Square44x44Logo.png', 'Assets/Square150x150Logo.png', 'Assets/Wide310x150Logo.png') {

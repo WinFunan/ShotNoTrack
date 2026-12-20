@@ -30,7 +30,9 @@ Shot No Track uses split licensing:
   commercial use and restricts modification and distribution of modified
   versions without prior written explicit permission.
 
-- Third-party components remain under their own licences.
+- Third-party components remain under their own licences. Vendored files
+  under ShotNoTrack.Desktop/ThirdParty/secile/ (UsbCamera.cs, AviWriter.cs,
+  RiffFile.cs) are MIT-licensed by secile and retain their upstream notices.
 
 The NuGet package `ShotNoTrack.Core` contains only `ShotNoTrack.Core/` and
 the bundled licence/notice files under `licenses/`.
@@ -54,7 +56,12 @@ the exact terms and full licence texts):
 - Avalonia UI, Avalonia.Android, Avalonia.Desktop, Avalonia.Win32,
   Avalonia.Themes.Fluent2, Avalonia.Fonts.Inter - MIT
 - Inter font (bundled via Avalonia.Fonts.Inter) - SIL Open Font License 1.1
-- SkiaSharp, HarfBuzzSharp (via Avalonia) - MIT
+- SkiaSharp (used directly by the Windows desktop camera JPEG encoder and
+  transitively via Avalonia), HarfBuzzSharp - MIT
+- UsbCamera.cs (vendored in ShotNoTrack.Desktop/ThirdParty/secile) -
+  Copyright (c) 2019 secile, MIT
+- AviWriter.cs and RiffFile.cs from MotionJPEGWriter (vendored in
+  ShotNoTrack.Desktop/ThirdParty/secile) - Copyright (c) 2017 secile, MIT
 - BouncyCastle.Cryptography - MIT
 - Konscious.Security.Cryptography.Argon2 - MIT
 - CommunityToolkit.Mvvm - MIT

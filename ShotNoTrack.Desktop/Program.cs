@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1
 using System.Security.Cryptography;
+using System.Text;
 using Avalonia;
+using GitHub.secile.Avi;
 using ShotNoTrack.Core;
 using ShotNoTrack.Services;
 
@@ -14,6 +16,11 @@ internal static class Program
         if (args.Contains("--self-test-cng", StringComparer.Ordinal))
         {
             return RunCngSelfTest();
+        }
+
+        if (args.Contains("--self-test-camera", StringComparer.Ordinal))
+        {
+            return RunCameraSelfTest();
         }
 
         PlatformServices.IsDesktopPlatform = true;
@@ -149,5 +156,109 @@ internal static class Program
                 // Best-effort cleanup of the isolated test wrap file.
             }
         }
+    }
+
+    /// <summary>
+    /// Hardware-free self-test for the desktop camera pipeline: synthetic
+    /// BGR24 frame -> SkiaSharp JPEG -> JpegSanitizer and MJPEG AVI container.
+    /// DirectShow hardware capture itself still needs a physical webcam.
+    /// </summary>
+    private static int RunCameraSelfTest()
+    {
+        const int width = 160;
+        const int height = 120;
+        byte[]? frame = null;
+        byte[]? jpeg = null;
+        byte[]? sanitized = null;
+        byte[]? avi = null;
+        NonClosingMemoryStream? stream = null;
+        AviWriter? writer = null;
+        try
+        {
+            frame = new byte[width * height * 3];
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    var offset = y * width * 3 + x * 3;
+                    frame[offset + 0] = (byte)(x % 256);
+                    frame[offset + 1] = (byte)(y % 256);
+                    frame[offset + 2] = (byte)((x + y) % 256);
+                }
+            }
+
+            jpeg = CameraFrameCodec.EncodeJpeg(frame, width, height, 85);
+            if (jpeg is null || jpeg.Length < 4 ||
+                jpeg[0] != 0xFF || jpeg[1] != 0xD8 || jpeg[2] != 0xFF)
+            {
+                Console.Error.WriteLine("Camera self-test failed: JPEG encoding did not produce JPEG data.");
+                return 3;
+            }
+
+            sanitized = JpegSanitizer.Sanitize(jpeg);
+            if (sanitized.Length < 4 ||
+                sanitized[0] != 0xFF || sanitized[1] != 0xD8 || sanitized[2] != 0xFF ||
+                sanitized[^2] != 0xFF || sanitized[^1] != 0xD9)
+            {
+                Console.Error.WriteLine("Camera self-test failed: sanitized JPEG markers are invalid.");
+                return 4;
+            }
+
+            stream = new NonClosingMemoryStream();
+            writer = new AviWriter(stream, "MJPG", width, height, 10f);
+            for (var i = 0; i < 3; i++)
+            {
+                frame[0] = (byte)(0x20 + i);
+                var videoFrame = CameraFrameCodec.EncodeJpeg(frame, width, height, 70);
+                if (videoFrame is null || videoFrame.Length == 0)
+                {
+                    Console.Error.WriteLine("Camera self-test failed: video frame JPEG encoding failed.");
+                    return 5;
+                }
+
+                writer.AddImage(videoFrame);
+                CryptographicOperations.ZeroMemory(videoFrame);
+            }
+
+            writer.Close();
+            writer = null;
+            avi = stream.ToArray();
+            if (avi.Length < 1024 ||
+                !avi.AsSpan(0, 4).SequenceEqual("RIFF"u8) ||
+                !avi.AsSpan(8, 4).SequenceEqual("AVI "u8) ||
+                !ContainsAscii(avi, "movi") ||
+                !ContainsAscii(avi, "idx1"))
+            {
+                Console.Error.WriteLine("Camera self-test failed: generated AVI container is invalid.");
+                return 6;
+            }
+
+            Console.WriteLine("Camera self-test passed: JPEG encode/sanitize and MJPEG AVI container succeeded.");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("Camera self-test threw: " + ex);
+            return 10;
+        }
+        finally
+        {
+            if (writer is not null)
+            {
+                try { writer.Close(); } catch { }
+            }
+
+            stream?.CloseUnderlying();
+            if (frame is not null) CryptographicOperations.ZeroMemory(frame);
+            if (jpeg is not null) CryptographicOperations.ZeroMemory(jpeg);
+            if (sanitized is not null) CryptographicOperations.ZeroMemory(sanitized);
+            if (avi is not null) CryptographicOperations.ZeroMemory(avi);
+        }
+    }
+
+    private static bool ContainsAscii(byte[] data, string needle)
+    {
+        var pattern = Encoding.ASCII.GetBytes(needle);
+        return data.AsSpan().IndexOf(pattern) >= 0;
     }
 }

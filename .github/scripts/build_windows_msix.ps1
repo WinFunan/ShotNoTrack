@@ -135,6 +135,31 @@ Get-ChildItem -LiteralPath $packagingAssets -Filter '*.png' -File | ForEach-Obje
     Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $layoutAssets $_.Name) -Force
 }
 
+# Bundle project licence/notice texts and vendored MIT notices inside the MSIX
+# so LGPL source/notice obligations and third-party attributions travel with the binary.
+$layoutLicenses = Join-Path $layout 'licenses'
+New-Item -ItemType Directory -Force -Path $layoutLicenses | Out-Null
+foreach ($licenseFile in 'LICENSE', 'COPYING', 'COPYING.LESSER', 'NOTICE', 'LICENSING.md', 'GPL-ADDITIONAL-PERMISSIONS.md') {
+    $sourceLicense = Join-Path $repoRoot $licenseFile
+    if (Test-Path -LiteralPath $sourceLicense) {
+        Copy-Item -LiteralPath $sourceLicense -Destination (Join-Path $layoutLicenses $licenseFile) -Force
+    }
+}
+foreach ($rootLegalFile in 'NOTICE', 'LICENSE') {
+    $sourceLegal = Join-Path $repoRoot $rootLegalFile
+    if (Test-Path -LiteralPath $sourceLegal) {
+        Copy-Item -LiteralPath $sourceLegal -Destination (Join-Path $layout $rootLegalFile) -Force
+    }
+}
+$secileDir = Join-Path $repoRoot 'ShotNoTrack.Desktop\ThirdParty\secile'
+if (Test-Path -LiteralPath $secileDir) {
+    $secileLicenseDir = Join-Path $layoutLicenses 'secile'
+    New-Item -ItemType Directory -Force -Path $secileLicenseDir | Out-Null
+    Get-ChildItem -LiteralPath $secileDir -File | Where-Object { $_.Name -match 'LICENSE|README' } | ForEach-Object {
+        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $secileLicenseDir $_.Name) -Force
+    }
+}
+
 $manifest = Get-Content -LiteralPath $templatePath -Raw
 $replacements = @{
     '__IDENTITY_NAME__'         = ConvertTo-XmlText $PackageName

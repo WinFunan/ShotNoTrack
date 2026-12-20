@@ -303,10 +303,10 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string PrototypeNotes => IsDesktopHost
         ? Pick(
-            "原型说明：ML-KEM-768 + AES-256-GCM + Argon2id。Windows 桌面版当前支持 Vault 创建/解锁、Base 操作、文件导入与导出；相机拍摄在 Android 版提供。" +
+            "原型说明：ML-KEM-768 + AES-256-GCM + Argon2id。Windows 桌面版当前支持 Vault 创建/解锁、Base 操作、文件导入与导出，以及基于 MIT UsbCamera 的 USB 摄像头拍照/无声 MJPEG AVI 录像。" +
             "写入只需要 Base 公钥，因此写入从未激活的 Base 会静默丢失数据。激活会重新生成密钥并清空该 Base。" +
             "这还不是可用于生产环境的可否认存储；威胁模型请参阅 README。",
-            "Prototype notes: ML-KEM-768 + AES-256-GCM + Argon2id. The Windows desktop build currently supports vault creation/unlock, Base operations, file import and export; camera capture is available in the Android build. " +
+            "Prototype notes: ML-KEM-768 + AES-256-GCM + Argon2id. The Windows desktop build currently supports vault creation/unlock, Base operations, file import/export, and USB camera photo/silent MJPEG AVI capture via MIT UsbCamera. " +
             "Writing only needs the base public key, so writing to a never-activated base silently loses the data. " +
             "Activation is a re-key and wipes the base. This is not yet production deniable storage; see README for the threat model.")
         : Pick(
@@ -785,6 +785,73 @@ public sealed class Localization : INotifyPropertyChanged
     public string PrivacyPolicyUrl => IsChinese
         ? AppInfo.PrivacyPolicyUrlZh
         : AppInfo.PrivacyPolicyUrlEn;
+
+    // Desktop camera window.
+    public string DesktopCameraTitle => Pick("Shot No Track 相机（Windows）", "Shot No Track Camera (Windows)");
+
+    public string DesktopCameraDeviceLabel => Pick("摄像头", "Camera");
+
+    public string DesktopCameraFormatLabel => Pick("格式/分辨率", "Format / resolution");
+
+    public string DesktopCameraTargetBaseLabel => Pick("目标 Base", "Target Base");
+
+    public string DesktopCameraStartSlotLabel => Pick("起始 Slot", "Start slot");
+
+    public string DesktopCameraMaxSlotsLabel => Pick("最大 Slot 数（含索引 Slot）", "Max slots (including index slot)");
+
+    public string DesktopCameraSwitchToVideo => Pick("切换到视频模式", "Switch to video mode");
+
+    public string DesktopCameraSwitchToPhoto => Pick("切换到照片模式", "Switch to photo mode");
+
+    public string DesktopCameraVideoFormatNote => Pick(
+        "桌面版照片会清洗 JPEG 元数据后保存；视频为无声 MJPEG AVI（保存在内存中，不写明文临时文件），导出时自动使用 .avi。",
+        "Desktop photos are sanitized JPEGs; videos are silent MJPEG AVI kept in memory (no plaintext temp file) and exported with the .avi extension.");
+
+    public string DesktopCameraStarting => Pick("正在启动摄像头…", "Starting camera…");
+
+    public string DesktopCameraReady => Pick("摄像头已就绪。", "Camera ready.");
+
+    public string DesktopCameraNoCamera => Pick(
+        "未检测到可用摄像头（DirectShow/UVC）。可关闭窗口后使用“导入文件”。",
+        "No usable camera detected (DirectShow/UVC). Close this window and use Import file instead.");
+
+    public string DesktopCameraOpenFailed => Pick(
+        "无法打开摄像头（可能被其他程序占用或设备不受支持）。",
+        "Could not open the camera (busy or unsupported).");
+
+    public string DesktopCameraDefaultFormat => Pick("默认格式", "Default format");
+
+    public string DesktopCameraMaxSlotsHint(int maxSlots) => Pick(
+        $"允许 1–{maxSlots}；视频大小受所选 Slot 预算限制（桌面版上限 64 MiB）。",
+        $"Allowed 1–{maxSlots}; video size is bounded by the selected slot budget (desktop cap 64 MiB).");
+
+    public string DesktopCameraVideoMaxSlotsInvalid(int maxSlots) => Pick(
+        $"请输入 1 到 {maxSlots} 之间的整数。",
+        $"Enter an integer between 1 and {maxSlots}.");
+
+    public string DesktopCameraNoFreeSlot => Pick(
+        "当前 Base 没有可用的空闲 Slot。",
+        "There is no free Slot available in the current Base.");
+
+    public string DesktopCameraFrameNotReady => Pick(
+        "摄像头画面尚未就绪，请稍候重试。",
+        "Camera frame is not ready yet; wait a moment and try again.");
+
+    public string DesktopCameraJpegFailed => Pick(
+        "JPEG 编码或元数据清洗失败，未保存照片。",
+        "JPEG encoding or metadata sanitization failed; the photo was not saved.");
+
+    public string DesktopCameraRecordingBudgetTooSmall => Pick(
+        "所选 Slot 预算太小，无法写入视频容器；请增大最大 Slot 数或更换更大的 Slot。",
+        "The selected slot budget is too small for a video container; increase the max slots or use a larger slot.");
+
+    public string DesktopCameraRecordingFailed => Pick(
+        "视频录制失败，未保存。",
+        "Video recording failed; nothing was saved.");
+
+    public string DesktopCameraRecordingLimitReached => Pick(
+        "已达到所选 Slot 预算，自动停止并保存视频。",
+        "The selected slot budget was reached; recording stopped and the video was saved.");
 
     // Android camera activity.
     public string CameraTitle => Pick("Shot No Track 相机", "Shot No Track Camera");

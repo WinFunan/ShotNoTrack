@@ -14,7 +14,7 @@ location in the repository.
 | `ShotNoTrack.Desktop/` (Windows host, desktop platform glue, MSIX assets) | WinFunan Partial Licence v1.1 | `LicenseRef-WinFunan-Partial-1.1` |
 | Documentation, README, NOTICE, LICENSING, project and CI configuration | WinFunan Partial Licence v1.1, unless a third-party licence applies | `LicenseRef-WinFunan-Partial-1.1` |
 | "Shot No Track", "WinFunan", logos, icons, trade dress | Reserved by WinFunan; no trademark licence is granted | — |
-| Third-party packages and components | Their own licences; see `NOTICE` | various |
+| Third-party packages and components, including vendored files under `ShotNoTrack.Desktop/ThirdParty/secile/` | Their own licences; see `NOTICE` and the license files in that directory (UsbCamera and MotionJPEGWriter are MIT) | various |
 
 Full texts:
 

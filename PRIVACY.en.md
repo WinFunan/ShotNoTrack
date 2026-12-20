@@ -12,7 +12,7 @@ The current version is a local-first prototype. It does not create accounts and 
 
 ## 2. Camera and Photos
 
-On Android, the App requests and uses the camera permission only when you actively initiate capture. Captured JPEGs are encrypted in memory and written to a vault in the App's private directory; the App does not upload photos to any server and does not automatically write them to the system gallery. Only when you explicitly tap "Export" on the unlocked base operations screen is decrypted content written to the system gallery (`Pictures/ShotNoTrack`) or downloads (`Download/ShotNoTrack`); exported files are no longer protected by the vault. The Windows desktop build currently requests no camera permission; you may pick a file through the system file picker, which is read into memory (JPEGs are metadata-sanitized first) and encrypted into the vault. Export uses a system Save dialog to choose the destination; exported files are likewise no longer protected by the vault.
+On Android, the App requests and uses the camera permission only when you actively initiate capture. Captured JPEGs are encrypted in memory and written to a vault in the App's private directory; the App does not upload photos to any server and does not automatically write them to the system gallery. Only when you explicitly tap "Export" on the unlocked base operations screen is decrypted content written to the system gallery (`Pictures/ShotNoTrack`) or downloads (`Download/ShotNoTrack`); exported files are no longer protected by the vault. When you actively open the camera window in the Windows desktop build, it accesses the camera through the Windows DirectShow/UVC interface (MIT UsbCamera) to show a local preview. Photos are JPEG-encoded in the app, metadata-sanitized and encrypted into the vault; video is recorded as silent MJPEG AVI kept only in memory (no plaintext temporary video file) and stops automatically at the Slot budget or 64 MiB cap. You may also pick a file through the system file picker, which is read into memory (JPEGs are metadata-sanitized first) and encrypted into the vault. Export uses a system Save dialog to choose the destination; exported files are likewise no longer protected by the vault.
 
 ## 3. Local Storage
 
@@ -26,7 +26,7 @@ When you tap "Privacy policy" and confirm, the App opens this file's language ve
 
 ## 5. Permissions
 
-- Camera (Android `CAMERA`): used only for capture that you actively initiate; the Windows desktop build currently requests no camera.
+- Camera (Android `CAMERA`): used only for capture that you actively initiate; the Windows desktop build accesses the camera through the system DirectShow/UVC interface only while you have the camera window open, subject to the Windows "Let desktop apps access your camera" privacy setting.
 - Biometrics (Android `USE_BIOMETRIC`): used only when you explicitly enable Keystore header protection unlock in Settings, to invoke system biometric/lockscreen authentication; no biometric data is collected or uploaded. The Windows build currently requests no Windows Hello/biometrics.
 - Accelerometer (Android): read locally in memory only while Danger Mode and its enhanced sub-option are enabled to detect strong shaking; sensor data is never stored, shared, or uploaded, and the Windows desktop build reads no sensors.
 - Network-related permissions: Android strips network permissions; Windows MSIX declares no network capabilities; see Section 4.

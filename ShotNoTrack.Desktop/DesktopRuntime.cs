@@ -26,6 +26,7 @@ public sealed class DesktopRuntime : IDisposable
     private DesktopBrowserLauncher? _browserLauncher;
     private DesktopDangerStressTrigger? _dangerStressTrigger;
     private WindowsCngHeaderKeyProtector? _headerKeyProtector;
+    private WindowsCameraCaptureLauncher? _cameraLauncher;
     private bool _servicesRegistered;
     private bool _disposed;
 
@@ -55,9 +56,10 @@ public sealed class DesktopRuntime : IDisposable
         _browserLauncher = new DesktopBrowserLauncher();
         _dangerStressTrigger = new DesktopDangerStressTrigger(TriggerDangerExit);
         _headerKeyProtector = new WindowsCngHeaderKeyProtector();
+        _cameraLauncher = new WindowsCameraCaptureLauncher(() => ActiveWindow);
 
-        PlatformServices.Camera = null;
-        PlatformServices.BaseOperationsCamera = null;
+        PlatformServices.Camera = _cameraLauncher;
+        PlatformServices.BaseOperationsCamera = _cameraLauncher;
         PlatformServices.AccessibilityPrivacy = null;
         PlatformServices.TapjackingProtection = null;
         PlatformServices.ToastNotifier = null;
@@ -201,6 +203,16 @@ public sealed class DesktopRuntime : IDisposable
         if (ReferenceEquals(PlatformServices.HeaderKeyProtector, _headerKeyProtector))
         {
             PlatformServices.HeaderKeyProtector = null;
+        }
+
+        if (ReferenceEquals(PlatformServices.Camera, _cameraLauncher))
+        {
+            PlatformServices.Camera = null;
+        }
+
+        if (ReferenceEquals(PlatformServices.BaseOperationsCamera, _cameraLauncher))
+        {
+            PlatformServices.BaseOperationsCamera = null;
         }
     }
 

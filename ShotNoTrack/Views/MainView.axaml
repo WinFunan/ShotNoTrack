@@ -507,7 +507,7 @@
                                 Foreground="White"
                                 HorizontalAlignment="Left" />
                         <StackPanel Spacing="4"
-                                    IsVisible="{Binding IsCameraAvailable}">
+                                    IsVisible="{Binding IsVideoOverflowPickerAvailable}">
                             <TextBlock Text="{Binding L.VideoOverflowSlotPickerLabel}"
                                        FontWeight="SemiBold"
                                        Foreground="White"

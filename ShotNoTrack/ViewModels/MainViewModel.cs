@@ -128,6 +128,9 @@ public partial class MainViewModel : ViewModelBase
 
     public bool IsCameraAvailable => PlatformServices.Camera is { IsSupported: true };
 
+    public bool IsVideoOverflowPickerAvailable =>
+        IsCameraAvailable && !PlatformServices.IsDesktopPlatform;
+
     public bool IsAccessibilityBlockAvailable =>
         PlatformServices.AccessibilityPrivacy is { IsSupported: true };
 
@@ -543,6 +546,7 @@ public partial class MainViewModel : ViewModelBase
     {
         RefreshKeystoreProperties();
         OnPropertyChanged(nameof(IsCameraAvailable));
+        OnPropertyChanged(nameof(IsVideoOverflowPickerAvailable));
         OnPropertyChanged(nameof(IsAccessibilityBlockAvailable));
         OnPropertyChanged(nameof(IsTapjackingProtectionAvailable));
         OnPropertyChanged(nameof(IsAndroidPrivacyControlsAvailable));

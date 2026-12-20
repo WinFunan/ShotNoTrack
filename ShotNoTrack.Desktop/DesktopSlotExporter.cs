@@ -28,6 +28,7 @@ public sealed class DesktopSlotExporter : ISlotExporter
         var window = _windowProvider()
             ?? throw new InvalidOperationException("No active window for the export dialog.");
 
+        var isAviVideo = type == SlotMediaType.Video && IsRiffAvi(data);
         var (extension, defaultExtension, fileType) = type switch
         {
             SlotMediaType.Photo => (
@@ -37,6 +38,14 @@ public sealed class DesktopSlotExporter : ISlotExporter
                 {
                     Patterns = new[] { "*.jpg", "*.jpeg" },
                     MimeTypes = new[] { "image/jpeg" },
+                }),
+            SlotMediaType.Video when isAviVideo => (
+                ".avi",
+                "avi",
+                new FilePickerFileType("AVI video")
+                {
+                    Patterns = new[] { "*.avi" },
+                    MimeTypes = new[] { "video/x-msvideo" },
                 }),
             SlotMediaType.Video => (
                 ".mp4",
@@ -119,4 +128,15 @@ public sealed class DesktopSlotExporter : ISlotExporter
             }
         }
     }
+
+    private static bool IsRiffAvi(byte[] data)
+        => data.Length >= 12 &&
+           data[0] == (byte)'R' &&
+           data[1] == (byte)'I' &&
+           data[2] == (byte)'F' &&
+           data[3] == (byte)'F' &&
+           data[8] == (byte)'A' &&
+           data[9] == (byte)'V' &&
+           data[10] == (byte)'I' &&
+           data[11] == (byte)' ';
 }
