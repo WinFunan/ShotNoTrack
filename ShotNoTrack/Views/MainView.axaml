@@ -210,6 +210,10 @@
         <Border IsVisible="{Binding IsOobeVisible}" Background="#FA141414">
             <ScrollViewer>
                 <StackPanel Margin="24" Spacing="14" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding L.OobeAsIsDisclaimer}"
+                               Foreground="#B0B0B0"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
                     <TextBlock Text="SHOT NO TRACK"
                                FontSize="32"
                                FontWeight="Bold"

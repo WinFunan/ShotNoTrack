@@ -242,6 +242,10 @@ public sealed class Localization : INotifyPropertyChanged
         "Activation is a re-key and wipes the base. This is not yet production deniable storage; see README for the threat model.");
 
     // OOBE.
+    public string OobeAsIsDisclaimer => Pick(
+        "本应用按“现状”（AS IS）提供，不附带任何明示或默示担保，使用风险自负。",
+        "This app is provided \"AS IS\", without warranties of any kind, express or implied; use at your own risk.");
+
     public string OobeSubtitle => Pick(
         "本地优先的可否认存储相机",
         "Local-first deniable storage camera");
