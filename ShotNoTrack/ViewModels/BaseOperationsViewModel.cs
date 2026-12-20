@@ -20,6 +20,9 @@ public partial class BaseOperationsViewModel : ViewModelBase
     private byte[]? _loadedSlotBytes;
     private SlotMediaType _loadedSlotType;
     private int _loadedSlotIndex = -1;
+    private int _freeSlotCount;
+    private int _pendingClearSlotIndex = -1;
+    private SlotClearPlan? _pendingClearPlan;
     private Func<Task>? _screenOffMaintenanceHandler;
     private bool _holdStressTriggered;
 
@@ -90,6 +93,16 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
     [ObservableProperty]
     private bool _isExportConfirmVisible;
+
+    [ObservableProperty]
+    private bool _isClearConfirmVisible;
+
+    [ObservableProperty]
+    private string _clearConfirmMessage = string.Empty;
+
+    public string FreeSlotsSummary => _context is null
+        ? string.Empty
+        : L.FreeSlotsSummary(_freeSlotCount, _context.Vault.Config.SlotsPerBase);
 
     [ObservableProperty]
     private bool _isHoldRequirementSatisfied;
@@ -215,6 +228,10 @@ public partial class BaseOperationsViewModel : ViewModelBase
         SelectedSlotListIndex = -1;
         _slotIndices.Clear();
         Slots.Clear();
+        _freeSlotCount = _context is null
+            ? 0
+            : Math.Max(0, _context.Vault.Config.SlotsPerBase - found.Count);
+        OnPropertyChanged(nameof(FreeSlotsSummary));
         foreach (var slot in found)
         {
             // Shards are internal parts of media referenced by an Index slot;
@@ -526,28 +543,22 @@ public partial class BaseOperationsViewModel : ViewModelBase
             try
             {
                 var existing = await Task.Run(() => context.Session.TryGetSlotInfo(slotIndex));
-                if (existing is { Type: SlotMediaType.Index })
+                if (existing is not null)
                 {
                     if (!_disposed)
                     {
-                        Status = L.WriteBlockedIndexSlot(slotIndex);
+                        Status = existing.Type switch
+                        {
+                            SlotMediaType.Index => L.WriteBlockedIndexSlot(slotIndex),
+                            SlotMediaType.Shard => L.WriteBlockedShardSlot(slotIndex),
+                            _ => L.WriteBlockedOccupiedSlot(slotIndex),
+                        };
                     }
 
                     return;
                 }
 
-                if (existing is { Type: SlotMediaType.Shard })
-                {
-                    if (!_disposed)
-                    {
-                        Status = L.WriteBlockedShardSlot(slotIndex);
-                    }
-
-                    return;
-                }
-
-                var baseIndex = context.BaseIndex;
-                await Task.Run(() => context.Vault.SaveSlot(baseIndex, slotIndex, bytes, SlotMediaType.Text));
+                await Task.Run(() => context.Session.SaveSlotIfFree(slotIndex, bytes, SlotMediaType.Text));
                 var found = await Task.Run(() => context.Session.ScanSlots());
                 if (_disposed)
                 {
@@ -571,6 +582,13 @@ public partial class BaseOperationsViewModel : ViewModelBase
                 Status = L.BaseOperationsNoSession;
             }
         }
+        catch (InvalidOperationException)
+        {
+            if (!_disposed)
+            {
+                Status = L.WriteBlockedOccupiedSlot(slotIndex);
+            }
+        }
         catch
         {
             if (!_disposed)
@@ -586,6 +604,190 @@ public partial class BaseOperationsViewModel : ViewModelBase
             }
         }
     }
+
+    [RelayCommand]
+    private async Task ClearSlotAsync()
+    {
+        var context = _context;
+        if (context is null)
+        {
+            Status = L.BaseOperationsNoSession;
+            return;
+        }
+
+        if (IsBusy || !EnsureSlotOperationsEnabled())
+        {
+            return;
+        }
+
+        if (!int.TryParse(SlotIndexText, out var slotIndex) ||
+            slotIndex < 0 ||
+            slotIndex >= context.Vault.Config.SlotsPerBase)
+        {
+            Status = L.SlotIndexRange(context.Vault.Config.SlotsPerBase - 1);
+            return;
+        }
+
+        IsClearConfirmVisible = false;
+        _pendingClearPlan = null;
+        _pendingClearSlotIndex = -1;
+        IsBusy = true;
+        try
+        {
+            await _gate.WaitAsync();
+            try
+            {
+                var plan = await Task.Run(() => context.Session.GetSlotClearPlan(slotIndex));
+                if (_disposed)
+                {
+                    return;
+                }
+
+                if (plan is null)
+                {
+                    Status = L.SlotAlreadyEmpty(slotIndex);
+                    return;
+                }
+
+                if (plan.Type == SlotMediaType.Shard)
+                {
+                    Status = L.ClearBlockedShardSlot(slotIndex);
+                    return;
+                }
+
+                _pendingClearSlotIndex = slotIndex;
+                _pendingClearPlan = plan;
+                ClearConfirmMessage = plan.Type == SlotMediaType.Index
+                    ? L.ClearIndexConfirmMessage(
+                        slotIndex,
+                        plan.ShardSlots.Count,
+                        FormatSlotList(plan.ShardSlots))
+                    : L.ClearSlotConfirmMessage(slotIndex, L.SlotTypeName(plan.Type));
+                IsClearConfirmVisible = true;
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            if (!_disposed)
+            {
+                Status = L.BaseOperationsNoSession;
+            }
+        }
+        catch
+        {
+            if (!_disposed)
+            {
+                Status = L.ClearSlotFailed;
+            }
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                IsBusy = false;
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void CancelClearSlot()
+    {
+        IsClearConfirmVisible = false;
+        _pendingClearPlan = null;
+        _pendingClearSlotIndex = -1;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmClearSlotAsync()
+    {
+        var context = _context;
+        var plan = _pendingClearPlan;
+        var slotIndex = _pendingClearSlotIndex;
+        _pendingClearPlan = null;
+        _pendingClearSlotIndex = -1;
+        IsClearConfirmVisible = false;
+
+        if (context is null || plan is null)
+        {
+            Status = L.BaseOperationsNoSession;
+            return;
+        }
+
+        if (IsBusy || !EnsureSlotOperationsEnabled())
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            await _gate.WaitAsync();
+            try
+            {
+                var result = await Task.Run(() => context.Session.ClearSlot(slotIndex));
+                if (_disposed)
+                {
+                    return;
+                }
+
+                var found = await Task.Run(context.Session.ScanSlots);
+                if (_disposed)
+                {
+                    return;
+                }
+
+                ApplySlots(found);
+                ClearLoadedSlot();
+                if (result is null)
+                {
+                    Status = L.SlotAlreadyEmpty(slotIndex);
+                }
+                else if (result.Type == SlotMediaType.Index)
+                {
+                    Status = L.ClearedIndexGroup(
+                        slotIndex,
+                        result.ClearedSlots.Count - 1,
+                        result.ClearedSlots.Count);
+                }
+                else
+                {
+                    Status = L.ClearedSlot(slotIndex, L.SlotTypeName(result.Type));
+                }
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            if (!_disposed)
+            {
+                Status = L.BaseOperationsNoSession;
+            }
+        }
+        catch
+        {
+            if (!_disposed)
+            {
+                Status = L.ClearSlotFailed;
+            }
+        }
+        finally
+        {
+            if (!_disposed)
+            {
+                IsBusy = false;
+            }
+        }
+    }
+
+    private static string FormatSlotList(IReadOnlyList<int> slotIndices)
+        => string.Join(", ", slotIndices.OrderBy(index => index).Select(index => $"Slot {index:00}"));
 
     private void SetLoadedSlot(SlotMediaType type, int slotIndex, byte[] bytes)
     {
@@ -615,6 +817,9 @@ public partial class BaseOperationsViewModel : ViewModelBase
     private void ClearLoadedSlot()
     {
         IsExportConfirmVisible = false;
+        IsClearConfirmVisible = false;
+        _pendingClearPlan = null;
+        _pendingClearSlotIndex = -1;
         IsImageViewerVisible = false;
         var image = PreviewImage;
         PreviewImage = null;
@@ -702,6 +907,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
         OnPropertyChanged(nameof(Header));
         OnPropertyChanged(nameof(SlotIndexLabel));
         OnPropertyChanged(nameof(HoldBarText));
+        OnPropertyChanged(nameof(FreeSlotsSummary));
 
         if (_context is null)
         {

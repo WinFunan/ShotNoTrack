@@ -33,7 +33,7 @@ dotnet add package ShotNoTrack.Core --prerelease
 or pin the preview version explicitly:
 
 ```bash
-dotnet add package ShotNoTrack.Core --version 0.1.0-preview.1
+dotnet add package ShotNoTrack.Core --version 0.1.0-preview.2
 ```
 
 ## Quick start

@@ -52,7 +52,7 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia + Android** 的隐私相机�
 | 解锁与查看 | Base 独立密码；解密后进入独立操作 Activity；照片预览/全屏查看；受控导出并再次清洗 JPEG |
 | Danger Mode | 仅本次运行；清空敏感 UI/吊销缓存；息屏、强晃动或松开按住使能区触发应激退出并移出最近任务 |
 | 隐私与无障碍 | OOBE 合法使用警告、隐私政策门禁、Keystore 推荐、默认无障碍屏蔽（OOBE 可访问）、默认防点击劫持（可在 OOBE/设置关闭）、安全键盘、`FLAG_SECURE` |
-| 构建与验证 | GitHub Actions APK、Artifact Attestation、每周模拟器冒烟、Dependabot、62 项 Core 测试与确定性模糊测试 |
+| 构建与验证 | GitHub Actions APK、Artifact Attestation、每周模拟器冒烟、Dependabot、69 项 Core 测试与确定性模糊测试 |
 
 ### 构建与获取 APK
 
@@ -147,7 +147,7 @@ Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, 
 | Unlock & viewing | independent Base passwords; separate child Activity after unlock; photo preview/full-screen viewer; controlled export with JPEG re-sanitization |
 | Danger Mode | session-only; clears sensitive UI/revokes caches; screen-off, strong shake, or releasing hold-to-enable triggers stress exit and removes app tasks |
 | Privacy & accessibility | OOBE legal-use warning, privacy policy gate, Keystore recommendation, accessibility blocking by default (OOBE accessible), tapjacking protection by default (configurable in OOBE/Settings), secure keyboard, `FLAG_SECURE` |
-| Build & verification | GitHub Actions APK, Artifact Attestation, weekly emulator smoke, Dependabot, 62 Core tests and deterministic fuzzing |
+| Build & verification | GitHub Actions APK, Artifact Attestation, weekly emulator smoke, Dependabot, 69 Core tests and deterministic fuzzing |
 
 ### Build and APK
 

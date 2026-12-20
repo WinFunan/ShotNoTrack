@@ -173,13 +173,15 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 
 **逻辑 Slot 与物理 Slot 分离：** 每个 BaseHeader 加密体包含逻辑→物理映射（`SlotMapVersion = 1`，位于预留随机区的每槽 1 字节完整排列）。UI、分片索引、相机确认/溢出选择和 Core 公共 API 全部使用稳定逻辑 Slot 编号 `0..N-1`，Vault/VaultSession 读写时通过映射解析实际物理偏移；映射由 HK 派生的 BaseHeader 密钥 AEAD 加密，无 HK 不可读。当前映射在一次 Base 生命周期内是静态排列；日志结构随机放置/重定位需要可变映射与额外映射更新事务。
 
+**清空 Slot：** `Vault.ClearSlot` 生成 CSPRNG 随机字节的完整 Slot 记录，并复用现有 `SlotWrite` WAL 事务覆写目标逻辑槽（崩溃前保留旧数据，提交后重放得到随机记录）；清空后 `ScanSlots` 不再识别该槽。`VaultSession.ClearSlot` 拒绝单独清空 `Shard`，对 `Index` 先清空其索引引用的所有分片、最后清空索引；UI 展示确认框（索引槽列出分片数量/列表）后才执行。`VaultSession.GetFreeSlots` / `IsSlotFree` 统计所有可读槽（含 Index/Shard）之外的空槽，`SaveSlotIfFree` 只允许写入空槽且拒绝 Index/Shard 类型。清空不等同于闪存物理擦除；索引+分片清空不是单个 WAL 事务，若中途断电，索引保留到分片清完才清，重试清空索引可收敛。
+
 ### 4.6 相机采集、媒体分片与临时文件
 
 - **照片**：CameraX `ImageCapture.OnImageCapturedCallback` 拿到 `ImageProxy`，复制 JPEG 字节；Core `JpegSanitizer` 在字节进入进程内静态桥前重建 JPEG：移除所有 APPn/COM（EXIF/XMP/ICC/IPTC/厂商注释/内嵌缩略图/注释等）与 EOI 后附加数据，写入规范化 JFIF，并仅在需要时重新生成只包含方向标签（2–8）的最小 EXIF 段。原始含 EXIF 缓冲清零；清洗失败则拒绝照片，绝不保存未清洗数据。照片路径不写临时文件。
 - **视频**：录制前确认起始 Base/Slot 并显式输入最大 Slot 数（含索引），警告连续 Slot 可能被覆盖，实时估算拍摄时间（目标约 4 Mbps，实际受场景/编码影响）；上限受确认 Slot 数、10 分钟和 `min(256 MiB, …)` 约束；达到 85% 容量或剩余 30 秒时提示并建议停止。`CameraActivity` 录制无声 MP4 到应用私有 cache 临时文件；等到 CameraX `Finalize` 后先关闭 Recorder，再读取到内存；正常停止/丢弃后擦除并删除临时文件。`Application.OnCreate` 启动时同步清扫残留 `snt-rec-*.mp4`；`OnDestroy` 保留 Finalize 处理并带 2 秒兜底；Danger Mode 退出先停止录制并等待清理完成，仅保留 30 秒安全阀。
 - 设置中可开启（默认关闭）视频达到确认 Slot 上限时暂停并勾选额外 Slot（不要求连续）；未勾选 Slot 不写入；可用 Slot 用尽只能停止/丢弃。
 - 超过单 Slot 的照片/视频自动分片：后续连续 Slot 保存密文分片，起始 Slot 最后写入加密索引（索引内容本身由 Slot AEAD 加密）；索引支持非连续/任意顺序 Shard Slot。多 Slot 集合不是单个 WAL 事务；中途断电可能留下部分分片或被覆盖旧索引（索引最后写入，提交前不被视为完整媒体）。
-- 写入后清零 JPEG/MP4 内存缓冲；Base 页面隐藏分片行，读取索引 Slot 时按索引重组完整媒体，禁止向索引/分片 Slot 写入文本并显示防呆提示；视频保存成功 Toast 告知实际占用 Slot 编号。
+- 写入后清零 JPEG/MP4 内存缓冲；Base 页面隐藏分片行，读取索引 Slot 时按索引重组完整媒体，显示空闲 Slot 数量，文本写入仅允许空 Slot 并禁止覆盖索引/分片/已有内容；清空普通 Slot 前需确认，清空索引 Slot 时确认框会说明并连同其所有分片 Slot 一起随机覆写（分片不能单独清空）；视频保存成功 Toast 告知实际占用 Slot 编号。
 - 导出 JPEG 前再次调用 `JpegSanitizer`；视频/文本导出经确认后写入 MediaStore（Pictures/ShotNoTrack、Movies/ShotNoTrack、Download/ShotNoTrack）。视频暂不支持应用内播放。
 
 ### 4.7 Android 平台与界面隐私控制
@@ -208,7 +210,7 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 ## 5. 已知限制与残余风险
 
 1. **不是取证级“无迹可寻”。** 单文件能消除“哪个 Base 被写过”的 inode 级信号，但 ctime 仍记录写入时间；块级前后镜像仍可定位变化区域；APFS/Btrfs/ZFS 快照、NTFS USN、闪存 FTL 都可能保留旧数据。
-2. **闪存上无法安全删除。** 覆写 Slot 只在逻辑上删除旧数据；物理旧块可能残留。
+2. **闪存上无法安全删除。** 覆写 Slot 只在逻辑上删除旧数据；物理旧块可能残留。清空索引 Slot 会先清分片、最后清索引，每个 Slot 各自走 WAL，但整组不是单个事务；中途断电后索引仍可用于重试清空剩余分片。
 3. **相机支持单张 JPEG 与无声视频，临时文件与多 Slot 写入存在边界。** 照片经 CameraX 直接进入内存；视频经 CameraX `Recorder` 写入应用私有 cache 临时 MP4。应用启动时同步清扫残留 `snt-rec-*.mp4`；正常停止/丢弃在 Finalize 后关闭 Recorder 再读取/覆写/删除；`OnDestroy` 保留 Finalize 处理并带 2 秒兜底；Danger Mode 退出以清理完成为条件，仅保留 30 秒安全阀。安全阀、强杀或清理失败时依赖下次启动清扫；闪存 FTL/文件系统日志仍可能保留旧块。视频无音频；应用内视频播放、连拍、缩略图缓存、前后台切换清屏仍是待办。分片媒体各 Slot 写入分别走 WAL，但“索引 + 分片”不是单个事务；录制确认和最大 Slot 数限制只能限定单次录制可覆盖的连续范围；未解锁 Base 时无法提前判断范围中已有数据，需用户确认可覆盖。CameraX 与系统相机栈仍可能留下临时缓冲/日志；MP4 容器元数据（`moov/mvhd/udta` 等）尚未清洗。
 4. **封面流量仍是基础形态。** 默认息屏随机改写 Slot 元数据随机填充区、Journal 区域（以及加密 BaseHeader 之外的布局）并混淆 mtime；不写入假 Slot 记录，也无法掩盖真实 Slot body 的块级变化。完整使用仍需 cover write、排除备份/索引/快照、避免日志与临时文件。
 5. **断电恢复依赖底层 `fsync` 与存储设备行为。** WAL 非多副本/校验文件系统，无法防御闪存固件忽略 flush、存储介质/文件系统损坏或恶意篡改；空闲 Journal 与随机字节不可区分。

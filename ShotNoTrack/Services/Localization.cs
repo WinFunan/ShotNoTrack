@@ -225,6 +225,20 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string ReadSlotButton => Pick("读取 Slot", "Read slot");
 
+    public string ClearSlotButton => Pick("清空 Slot", "Clear slot");
+
+    public string ClearSlotConfirmTitle => Pick("确认清空 Slot？", "Clear this slot?");
+
+    public string ClearSlotConfirmButton => Pick("确认清空", "Clear");
+
+    public string ClearSlotHint => Pick(
+        "清空会用随机数据覆写整个 Slot；索引 Slot 会在确认后连同其所有分片 Slot 一起清空，分片 Slot 不能单独清空。",
+        "Clearing overwrites the entire slot with random bytes; clearing an index slot also erases all of its shard slots after confirmation, and shard slots cannot be cleared directly.");
+
+    public string FreeSlotsSummary(int free, int total) => Pick(
+        $"空闲 Slot：{free}/{total}",
+        $"Free slots: {free}/{total}");
+
     public string AboutButton => Pick("关于", "About");
 
     public string SettingsButton => Pick("设置", "Settings");
@@ -815,8 +829,8 @@ public sealed class Localization : INotifyPropertyChanged
         $"Payload is too large ({payloadBytes} bytes); this vault's slot capacity is {capacity} bytes.");
 
     public string WriteSlotProtectionHint => Pick(
-        "提示：索引 Slot 和媒体分片 Slot 禁止写入文本，以免破坏已保存的分片图片/视频。",
-        "Note: text writes to index slots and media shard slots are blocked to avoid corrupting sharded photos/videos.");
+        "提示：写入文本仅允许空 Slot；索引 Slot、媒体分片 Slot 和已有内容的 Slot 都不会被覆盖，请先清空或改用空 Slot。",
+        "Note: text writes only go to empty slots; index slots, media shard slots, and occupied slots are never overwritten. Clear a slot or choose an empty one first.");
 
     public string WriteBlockedIndexSlot(int slotIndex) => Pick(
         $"已阻止写入：Slot {slotIndex:00} 是分片媒体的索引 Slot，覆盖它会破坏由它索引的图片/视频。请改用其他 Slot（该媒体的分片 Slot 同样受保护）。",
@@ -825,6 +839,38 @@ public sealed class Localization : INotifyPropertyChanged
     public string WriteBlockedShardSlot(int slotIndex) => Pick(
         $"已阻止写入：Slot {slotIndex:00} 是分片媒体的分片 Slot，覆盖它会破坏完整图片/视频。请读取对应的索引 Slot，或改用其他 Slot。",
         $"Write blocked: slot {slotIndex:00} is a shard slot of sharded media; overwriting it would corrupt the full photo/video. Read its index slot or use another slot.");
+
+    public string WriteBlockedOccupiedSlot(int slotIndex) => Pick(
+        $"已阻止写入：Slot {slotIndex:00} 已有内容。请先清空该 Slot，或改用空 Slot。",
+        $"Write blocked: slot {slotIndex:00} already contains data. Clear it first or choose an empty slot.");
+
+    public string SlotAlreadyEmpty(int slotIndex) => Pick(
+        $"Slot {slotIndex:00} 已经是空的，无需清空。",
+        $"Slot {slotIndex:00} is already empty.");
+
+    public string ClearBlockedShardSlot(int slotIndex) => Pick(
+        $"Slot {slotIndex:00} 是分片 Slot，不能单独清空。请清空对应的索引 Slot，以连同其全部分片一起擦除。",
+        $"Slot {slotIndex:00} is a shard slot and cannot be cleared directly. Clear its index slot to erase the index together with all its shards.");
+
+    public string ClearSlotConfirmMessage(int slotIndex, string typeName) => Pick(
+        $"将用随机数据覆写并清空 Slot {slotIndex:00}（{typeName}）。此操作不可恢复；随机覆写不等同于物理安全擦除，闪存/快照中的旧数据仍可能残留。",
+        $"Slot {slotIndex:00} ({typeName}) will be overwritten with random data and cleared. This cannot be undone; random overwrite is not a physical secure erase and old data may remain in flash or snapshots.");
+
+    public string ClearIndexConfirmMessage(int slotIndex, int shardCount, string shardList) => Pick(
+        $"Slot {slotIndex:00} 是分片媒体的索引 Slot。确认后将同时清空该索引及其 {shardCount} 个分片 Slot（{shardList}），共 {shardCount + 1} 个 Slot。此操作不可恢复；随机覆写不等同于物理安全擦除。",
+        $"Slot {slotIndex:00} is a sharded-media index slot. Confirming will clear the index and its {shardCount} shard slot(s) ({shardList}), {shardCount + 1} slot(s) total. This cannot be undone; random overwrite is not a physical secure erase.");
+
+    public string ClearedSlot(int slotIndex, string typeName) => Pick(
+        $"已清空 Slot {slotIndex:00}（{typeName}）。",
+        $"Cleared slot {slotIndex:00} ({typeName}).");
+
+    public string ClearedIndexGroup(int slotIndex, int shardCount, int totalSlots) => Pick(
+        $"已清空索引 Slot {slotIndex:00} 及其 {shardCount} 个分片 Slot（共 {totalSlots} 个 Slot）。",
+        $"Cleared index slot {slotIndex:00} and its {shardCount} shard slot(s) ({totalSlots} slot(s) total).");
+
+    public string ClearSlotFailed => Pick(
+        "清空 Slot 失败，请重试。",
+        "Clear slot failed; please try again.");
 
     public string VideoSavedSlotRangeToast(int baseIndex, int startSlot, int endSlot, int totalSlots)
     {

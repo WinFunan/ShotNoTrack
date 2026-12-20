@@ -48,7 +48,7 @@ Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, 
 | Unlock & viewing | independent Base passwords; separate child Activity after unlock; photo preview/full-screen viewer; controlled export with JPEG re-sanitization |
 | Danger Mode | session-only; clears sensitive UI/revokes caches; screen-off, strong shake, or releasing hold-to-enable triggers stress exit and removes app tasks |
 | Privacy & accessibility | OOBE legal-use warning, privacy policy gate, Keystore recommendation, accessibility blocking by default (OOBE accessible), tapjacking protection by default (configurable in OOBE/Settings), secure keyboard, `FLAG_SECURE` |
-| Build & verification | GitHub Actions APK, Artifact Attestation, weekly emulator smoke, Dependabot, 62 Core tests and deterministic fuzzing |
+| Build & verification | GitHub Actions APK, Artifact Attestation, weekly emulator smoke, Dependabot, 69 Core tests and deterministic fuzzing |
 
 ## Building and APK
 

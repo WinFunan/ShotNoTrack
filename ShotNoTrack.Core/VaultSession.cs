@@ -74,6 +74,152 @@ public sealed class VaultSession : IDisposable
         return result;
     }
 
+    /// <summary>
+    /// Returns all logical slots that are currently unreadable/empty, in
+    /// ascending logical index order. Any readable slot (including Index and
+    /// Shard slots) is considered occupied.
+    /// </summary>
+    public IReadOnlyList<int> GetFreeSlots()
+    {
+        ThrowIfDisposed();
+        var occupied = new bool[_slotCount];
+        foreach (var slot in ScanSlots())
+        {
+            if (slot.Index >= 0 && slot.Index < _slotCount)
+            {
+                occupied[slot.Index] = true;
+            }
+        }
+
+        var free = new List<int>();
+        for (var slot = 0; slot < _slotCount; slot++)
+        {
+            if (!occupied[slot])
+            {
+                free.Add(slot);
+            }
+        }
+
+        return free;
+    }
+
+    public bool IsSlotFree(int slotIndex)
+    {
+        ThrowIfDisposed();
+        if (slotIndex < 0 || slotIndex >= _slotCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(slotIndex));
+        }
+
+        return TryGetSlotInfo(slotIndex) is null;
+    }
+
+    /// <summary>
+    /// Writes a standalone slot only if it is currently empty. Index and Shard
+    /// slot types must be written through the sharded-media APIs instead.
+    /// </summary>
+    public void SaveSlotIfFree(int slotIndex, byte[] plaintext, SlotMediaType type)
+    {
+        ArgumentNullException.ThrowIfNull(plaintext);
+        SaveSlotIfFree(slotIndex, plaintext.AsSpan(), type);
+    }
+
+    public void SaveSlotIfFree(int slotIndex, ReadOnlySpan<byte> plaintext, SlotMediaType type)
+    {
+        ThrowIfDisposed();
+        if (type is SlotMediaType.Index or SlotMediaType.Shard)
+        {
+            throw new ArgumentException(
+                "Index and Shard slots must be written through the sharded-media APIs.",
+                nameof(type));
+        }
+
+        if (slotIndex < 0 || slotIndex >= _slotCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(slotIndex));
+        }
+
+        if (TryGetSlotInfo(slotIndex) is not null)
+        {
+            throw new InvalidOperationException($"Slot {slotIndex} is already occupied.");
+        }
+
+        _vault.SaveSlot(BaseIndex, slotIndex, plaintext, type);
+    }
+
+    /// <summary>
+    /// Inspects a slot and returns which slots would be cleared. Returns null
+    /// for an empty slot. For an Index slot, the plan includes all shard slots
+    /// referenced by the encrypted index.
+    /// </summary>
+    public SlotClearPlan? GetSlotClearPlan(int slotIndex)
+    {
+        ThrowIfDisposed();
+        if (slotIndex < 0 || slotIndex >= _slotCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(slotIndex));
+        }
+
+        var info = TryGetSlotInfo(slotIndex);
+        if (info is null)
+        {
+            return null;
+        }
+
+        if (info.Type != SlotMediaType.Index)
+        {
+            return new SlotClearPlan(slotIndex, info.Type, Array.Empty<int>());
+        }
+
+        var indexResult = ReadSlotWithInfo(slotIndex);
+        try
+        {
+            var parsed = ShardedMediaFormat.Parse(
+                indexResult.Data,
+                _slotCount,
+                _slotSize,
+                slotIndex);
+            return new SlotClearPlan(slotIndex, info.Type, parsed.ShardSlots);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(indexResult.Data);
+        }
+    }
+
+    /// <summary>
+    /// Clears a standalone slot, or clears an Index slot together with all of
+    /// its shard slots (shards first, index last so a retry after interruption
+    /// can still discover the shard list from the index). Returns null when the
+    /// slot is already empty. Direct clearing of a Shard slot is rejected.
+    /// </summary>
+    public SlotClearResult? ClearSlot(int slotIndex)
+    {
+        ThrowIfDisposed();
+        var plan = GetSlotClearPlan(slotIndex);
+        if (plan is null)
+        {
+            return null;
+        }
+
+        if (plan.Type == SlotMediaType.Shard)
+        {
+            throw new InvalidOperationException(
+                "Shard slots must be cleared through their Index slot.");
+        }
+
+        var cleared = new List<int>(1 + plan.ShardSlots.Count);
+        foreach (var shardSlot in plan.ShardSlots)
+        {
+            _vault.ClearSlot(BaseIndex, shardSlot);
+            cleared.Add(shardSlot);
+        }
+
+        _vault.ClearSlot(BaseIndex, plan.SlotIndex);
+        cleared.Add(plan.SlotIndex);
+        return new SlotClearResult(plan.SlotIndex, plan.Type, cleared);
+    }
+
     public byte[] ReadSlot(int slotIndex) => ReadSlotWithInfo(slotIndex).Data;
 
     public SlotReadResult ReadSlotWithInfo(int slotIndex)

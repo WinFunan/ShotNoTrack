@@ -36,6 +36,27 @@ public sealed record ShardedMediaReadResult(
     IReadOnlyList<int> ShardSlots,
     byte[] Data);
 
+/// <summary>
+/// Describes what clearing a slot will erase. For an Index slot,
+/// <see cref="ShardSlots"/> lists the shard slots referenced by its encrypted
+/// index; clearing the index therefore clears the whole media group.
+/// </summary>
+public sealed record SlotClearPlan(
+    int SlotIndex,
+    SlotMediaType Type,
+    IReadOnlyList<int> ShardSlots)
+{
+    public int TotalSlotCount => 1 + ShardSlots.Count;
+}
+
+/// <summary>
+/// Result of clearing one standalone slot or an index plus all its shards.
+/// </summary>
+public sealed record SlotClearResult(
+    int SlotIndex,
+    SlotMediaType Type,
+    IReadOnlyList<int> ClearedSlots);
+
 public sealed class InvalidPasswordException : Exception
 {
     public InvalidPasswordException(string message) : base(message)

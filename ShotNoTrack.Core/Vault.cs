@@ -605,6 +605,31 @@ public sealed class Vault : IDisposable
     }
 
     /// <summary>
+    /// Overwrites one logical slot's complete encrypted record with fresh
+    /// random bytes using the WAL-backed slot transaction, so the slot becomes
+    /// indistinguishable from an unused random slot. This low-level method does
+    /// not inspect slot types; callers should use <see cref="VaultSession.ClearSlot"/>
+    /// when clearing an Index slot so its shard slots are cleared together.
+    /// </summary>
+    public void ClearSlot(int baseIndex, int slotIndex)
+    {
+        ThrowIfDisposed();
+        ValidateBaseIndex(baseIndex);
+        ValidateSlotIndex(slotIndex);
+
+        var randomRecord = new byte[Config.SlotRecordSize];
+        try
+        {
+            RandomNumberGenerator.Fill(randomRecord);
+            CommitJournalTransaction(JournalTransactionType.SlotWrite, baseIndex, slotIndex, randomRecord);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(randomRecord);
+        }
+    }
+
+    /// <summary>
     /// Splits a Photo/Video payload into consecutive slots starting at
     /// <paramref name="startSlotIndex"/>: the starting slot stores an encrypted
     /// index, and the following slots store encrypted shards. Slots are written
