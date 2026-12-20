@@ -20,7 +20,7 @@ The vault, configuration, and key derivation data are stored in the App's privat
 
 ## 4. Network
 
-The business logic of the current version does not include any functionality to upload photos, keys, or usage data. The installed package may contain `INTERNET` / `ACCESS_NETWORK_STATE` permission declarations merged in by third-party frameworks, but the App does not use these permissions to transmit your photos or keys.
+The business logic of the current version does not include any functionality to upload photos, keys, or usage data; the build explicitly strips `INTERNET` / `ACCESS_NETWORK_STATE` permissions merged by third-party frameworks, and the installed package declares no network permissions.
 
 When you tap "Privacy policy" and confirm, the App opens this file's language version on GitHub in the system browser. That page is provided by GitHub and is subject to GitHub's own privacy policy. If future versions add network functionality, we will update this policy.
 

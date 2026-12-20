@@ -188,7 +188,7 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 
 ### 4.7 Android 平台与界面隐私控制
 
-- **权限与组件**：仅相机与生物识别权限；`allowBackup=false`、`usesCleartextTraffic=false`、Activity 未导出；不请求存储/FGS 权限。
+- **权限与组件**：仅相机与生物识别权限；通过 Manifest Merger `tools:node="remove"` 显式移除第三方框架合并的 `INTERNET` / `ACCESS_NETWORK_STATE` 权限，CI 用 `aapt2 dump permissions` 验证 APK 不含网络权限；`allowBackup=false`、`usesCleartextTraffic=false`、Activity 未导出；不请求存储/FGS 权限。
 - **FLAG_SECURE**：主界面、Base 页面、相机界面及相机确认/溢出对话框设置 Secure，避免截图/最近任务缩略图；视频/预览路径与相机 Activity 同样设置。
 - **无障碍屏蔽**：默认对 DecorView/content 设置 `NoHideDescendants`，覆盖主界面、Base 页面、拍摄界面和相机对话框；OOBE 始终允许无障碍访问，方便屏幕阅读器用户取消；设置中可关闭。属于 Android 标准机制上的 best-effort，系统 IME、系统权限/安装器/导出界面、Toast、Root/特权或屏幕录制工具不在控制范围内。
 - **防点击劫持（tapjacking）**：默认开启（文件 `tapjacking_protection.txt`，缺省为真）。对主界面、Base 页面、拍摄界面、OOBE 和相机确认/溢出对话框的 DecorView/content 设置 `FilterTouchesWhenObscured = true`（Java `setFilterTouchesWhenObscured(true)`），被其他应用悬浮窗/遮挡窗口覆盖时丢弃触摸事件；可在 OOBE 或设置中关闭，关闭后设为 `false` 恢复系统默认行为。属于 best-effort 触摸过滤，不隐藏其他应用悬浮窗，也不改变系统 IME/可信无障碍窗口等平台可信窗口的处理。
