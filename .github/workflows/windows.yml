@@ -130,7 +130,7 @@ jobs:
 
       - name: Upload signed MSIX
         if: github.event_name == 'workflow_dispatch' && inputs.release == true
-        uses: actions/upload-artifact@ea165f8d65e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ShotNoTrack-windows-msix-signed
           path: artifacts/windows/packages/*.msix
