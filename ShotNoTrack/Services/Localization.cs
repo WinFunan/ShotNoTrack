@@ -239,6 +239,50 @@ public sealed class Localization : INotifyPropertyChanged
         $"空闲 Slot：{free}/{total}",
         $"Free slots: {free}/{total}");
 
+    public string ImportFileButton => Pick("导入文件", "Import file");
+
+    public string ImportHint => Pick(
+        "仅支持不超过单个 Slot 容量的文件并自动写入空闲 Slot；JPEG 会先清洗元数据后保存为照片，其他文件按原样加密保存（不保证清除文件自身元数据）。",
+        "Only files that fit in one Slot are supported and are written to a free Slot automatically; JPEG files are metadata-sanitized and stored as photos, other files are encrypted as-is (their embedded metadata is not guaranteed to be removed).");
+
+    public string AutoCaptureHint => Pick(
+        "拍摄仅使用当前 Base 的空闲 Slot，自动避开已占用 Slot 和分片；空间不足时会拒绝保存。",
+        "Capture uses only free Slots in the current Base and automatically avoids occupied Slots and shards; saving is refused if space is insufficient.");
+
+    public string ImportUnavailable => Pick(
+        "当前平台不支持文件导入。",
+        "File import is not available on this platform.");
+
+    public string ImportNoFreeSlot => Pick(
+        "没有空闲 Slot，无法导入文件；请先清空一个 Slot。",
+        "There is no free Slot to import into; clear a Slot first.");
+
+    public string ImportCancelled => Pick("已取消导入。", "Import cancelled.");
+
+    public string ImportTooLarge(int maxBytes) => Pick(
+        $"文件超过单个 Slot 容量（{maxBytes} 字节）；当前版本仅支持导入可放入单个 Slot 的文件。",
+        $"The file exceeds the single-Slot capacity ({maxBytes} bytes); this version only imports files that fit in one Slot.");
+
+    public string ImportJpegSanitizeFailed => Pick(
+        "JPEG 元数据清洗失败，已拒绝导入。",
+        "JPEG metadata sanitization failed; the import was rejected.");
+
+    public string ImportSucceeded(int length, int slotIndex, string typeName) => Pick(
+        $"已导入 {length} 字节到 Slot {slotIndex:00}（{typeName}）。",
+        $"Imported {length} bytes into slot {slotIndex:00} ({typeName}).");
+
+    public string ImportFailed => Pick(
+        "导入失败，请重试。",
+        "Import failed; please try again.");
+
+    public string NoFreeSlotsForCapture => Pick(
+        "没有空闲 Slot，无法拍摄；请先清空至少一个 Slot。",
+        "There is no free Slot to capture into; clear at least one Slot first.");
+
+    public string NotEnoughFreeSlotsForCapture(int requiredSlots, int availableSlots) => Pick(
+        $"本次拍摄需要 {requiredSlots} 个空闲 Slot，但当前只有 {availableSlots} 个；未保存任何内容。",
+        $"This capture needs {requiredSlots} free Slot(s), but only {availableSlots} are available; nothing was saved.");
+
     public string AboutButton => Pick("关于", "About");
 
     public string SettingsButton => Pick("设置", "Settings");
@@ -989,6 +1033,7 @@ public sealed class Localization : INotifyPropertyChanged
             SlotMediaType.Text => "文本",
             SlotMediaType.Index => "索引",
             SlotMediaType.Shard => "分片",
+            SlotMediaType.File => "文件",
             _ => "未知",
         };
     }

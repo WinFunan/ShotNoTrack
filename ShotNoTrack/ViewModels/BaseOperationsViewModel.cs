@@ -789,6 +789,466 @@ public partial class BaseOperationsViewModel : ViewModelBase
     private static string FormatSlotList(IReadOnlyList<int> slotIndices)
         => string.Join(", ", slotIndices.OrderBy(index => index).Select(index => $"Slot {index:00}"));
 
+    [RelayCommand]
+    private async Task ImportFileAsync()
+    {
+        var context = _context;
+        if (context is null)
+        {
+            Status = L.BaseOperationsNoSession;
+            return;
+        }
+
+        if (IsBusy || !EnsureSlotOperationsEnabled())
+        {
+            return;
+        }
+
+        if (PlatformServices.FileImport is not { IsSupported: true } importer)
+        {
+            Status = L.ImportUnavailable;
+            return;
+        }
+
+        var config = context.Vault.Config;
+        IsBusy = true;
+        byte[]? picked = null;
+        byte[]? sanitized = null;
+        try
+        {
+            var freeSlots = await Task.Run(() => context.Session.GetFreeSlots());
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (freeSlots.Count == 0)
+            {
+                Status = L.ImportNoFreeSlot;
+                return;
+            }
+
+            var pickedFile = await importer.PickFileAsync(config.SlotBodySize);
+            if (_disposed || _context is null)
+            {
+                if (pickedFile?.Data is { } discarded)
+                {
+                    CryptographicOperations.ZeroMemory(discarded);
+                }
+
+                return;
+            }
+
+            if (pickedFile is null)
+            {
+                Status = L.ImportCancelled;
+                return;
+            }
+
+            if (pickedFile.TooLarge || pickedFile.Data is null)
+            {
+                Status = L.ImportTooLarge(config.SlotBodySize);
+                return;
+            }
+
+            picked = pickedFile.Data;
+            byte[] payload;
+            SlotMediaType mediaType;
+            if (LooksLikeJpeg(picked))
+            {
+                try
+                {
+                    sanitized = await Task.Run(() => JpegSanitizer.Sanitize(picked));
+                }
+                catch
+                {
+                    if (!_disposed)
+                    {
+                        Status = L.ImportJpegSanitizeFailed;
+                    }
+
+                    return;
+                }
+
+                CryptographicOperations.ZeroMemory(picked);
+                picked = null;
+                payload = sanitized;
+                mediaType = SlotMediaType.Photo;
+            }
+            else
+            {
+                payload = picked;
+                mediaType = SlotMediaType.File;
+            }
+
+            if (payload.Length > config.SlotBodySize)
+            {
+                Status = L.ImportTooLarge(config.SlotBodySize);
+                return;
+            }
+
+            await _gate.WaitAsync();
+            try
+            {
+                var latestFree = await Task.Run(() => context.Session.GetFreeSlots());
+                if (_disposed)
+                {
+                    return;
+                }
+
+                if (latestFree.Count == 0)
+                {
+                    Status = L.ImportNoFreeSlot;
+                    return;
+                }
+
+                var targetSlot = latestFree[0];
+                await Task.Run(() => context.Session.SaveSlotIfFree(targetSlot, payload, mediaType));
+                var found = await Task.Run(context.Session.ScanSlots);
+                if (_disposed)
+                {
+                    return;
+                }
+
+                ApplySlots(found);
+                ClearLoadedSlot();
+                Status = L.ImportSucceeded(payload.Length, targetSlot, L.SlotTypeName(mediaType));
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            if (!_disposed)
+            {
+                Status = L.BaseOperationsNoSession;
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            if (!_disposed)
+            {
+                Status = L.ImportFailed;
+            }
+        }
+        catch
+        {
+            if (!_disposed)
+            {
+                Status = L.ImportFailed;
+            }
+        }
+        finally
+        {
+            if (picked is not null)
+            {
+                CryptographicOperations.ZeroMemory(picked);
+            }
+
+            if (sanitized is not null)
+            {
+                CryptographicOperations.ZeroMemory(sanitized);
+            }
+
+            if (!_disposed)
+            {
+                IsBusy = false;
+            }
+        }
+    }
+
+    [RelayCommand]
+    private Task CapturePhotoAsync() => CaptureMediaAsync(CameraCaptureMode.Photo);
+
+    [RelayCommand]
+    private Task CaptureVideoAsync() => CaptureMediaAsync(CameraCaptureMode.Video);
+
+    private async Task CaptureMediaAsync(CameraCaptureMode requestedMode)
+    {
+        var context = _context;
+        if (context is null)
+        {
+            Status = L.BaseOperationsNoSession;
+            return;
+        }
+
+        if (IsBusy || !EnsureSlotOperationsEnabled())
+        {
+            return;
+        }
+
+        if (PlatformServices.BaseOperationsCamera is not { IsSupported: true } camera)
+        {
+            Status = L.CameraUnavailable;
+            return;
+        }
+
+        var config = context.Vault.Config;
+        IsBusy = true;
+        byte[]? mediaBytes = null;
+        try
+        {
+            IReadOnlyList<int> freeSlots;
+            await _gate.WaitAsync();
+            try
+            {
+                freeSlots = await Task.Run(() => context.Session.GetFreeSlots());
+            }
+            finally
+            {
+                _gate.Release();
+            }
+
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (freeSlots.Count == 0)
+            {
+                Status = L.NoFreeSlotsForCapture;
+                return;
+            }
+
+            var options = new CameraCaptureOptions(
+                config.BaseCount,
+                config.SlotsPerBase,
+                config.SlotBodySize,
+                context.BaseIndex,
+                freeSlots[0],
+                requestedMode,
+                LockBase: true,
+                AllowedSlotIndices: freeSlots);
+            var result = await camera.CaptureAsync(options);
+            if (_disposed || _context is null)
+            {
+                if (result?.Data is { } discarded)
+                {
+                    CryptographicOperations.ZeroMemory(discarded);
+                }
+
+                return;
+            }
+
+            mediaBytes = result?.Data;
+            if (result is null || mediaBytes is null || mediaBytes.Length == 0)
+            {
+                Status = L.MediaCaptureCancelled;
+                return;
+            }
+
+            if (result.BaseIndex != context.BaseIndex ||
+                result.SlotIndex < 0 ||
+                result.SlotIndex >= config.SlotsPerBase ||
+                !freeSlots.Contains(result.SlotIndex))
+            {
+                Status = L.InvalidCaptureTarget;
+                return;
+            }
+
+            var bytes = mediaBytes;
+            var mediaType = requestedMode == CameraCaptureMode.Video
+                ? SlotMediaType.Video
+                : SlotMediaType.Photo;
+            var fitsSingleSlot = bytes.Length <= config.SlotBodySize;
+            var requiredSlots = MediaSlotSizing.GetRequiredSlots(bytes.Length, config.SlotBodySize);
+            var videoCandidates = requestedMode == CameraCaptureMode.Video
+                ? result.ShardSlotCandidates
+                : null;
+            if (requestedMode == CameraCaptureMode.Video)
+            {
+                if (result.MaxSlots < 1 || result.MaxSlots > freeSlots.Count)
+                {
+                    Status = L.InvalidCaptureTarget;
+                    return;
+                }
+
+                if (videoCandidates is not null &&
+                    (result.MaxSlots != 1 + videoCandidates.Length ||
+                     !AreValidAutoShardCandidates(
+                         videoCandidates,
+                         result.SlotIndex,
+                         config.SlotsPerBase,
+                         freeSlots)))
+                {
+                    Status = L.InvalidCaptureTarget;
+                    return;
+                }
+
+                if (requiredSlots > result.MaxSlots)
+                {
+                    Status = L.MediaExceedsConfirmedSlots(requiredSlots, result.MaxSlots);
+                    return;
+                }
+            }
+
+            if (!fitsSingleSlot && requiredSlots > freeSlots.Count)
+            {
+                Status = L.NotEnoughFreeSlotsForCapture(requiredSlots, freeSlots.Count);
+                return;
+            }
+
+            List<int>? shardSlots = null;
+            if (!fitsSingleSlot)
+            {
+                var neededShards = requiredSlots - 1;
+                var candidates = new List<int>();
+                if (videoCandidates is not null)
+                {
+                    candidates.AddRange(videoCandidates);
+                }
+                else
+                {
+                    candidates.AddRange(freeSlots.Where(slot => slot != result.SlotIndex));
+                }
+
+                var seen = new HashSet<int> { result.SlotIndex };
+                var picked = new List<int>(neededShards);
+                foreach (var slot in candidates)
+                {
+                    if (freeSlots.Contains(slot) && seen.Add(slot))
+                    {
+                        picked.Add(slot);
+                        if (picked.Count == neededShards)
+                        {
+                            break;
+                        }
+                    }
+                }
+
+                if (picked.Count != neededShards)
+                {
+                    Status = L.NotEnoughFreeSlotsForCapture(requiredSlots, freeSlots.Count);
+                    return;
+                }
+
+                shardSlots = picked;
+            }
+
+            await _gate.WaitAsync();
+            try
+            {
+                var latestFree = await Task.Run(() => context.Session.GetFreeSlots());
+                if (_disposed)
+                {
+                    return;
+                }
+
+                if (!latestFree.Contains(result.SlotIndex) ||
+                    (shardSlots is not null && shardSlots.Any(slot => !latestFree.Contains(slot))))
+                {
+                    Status = L.InvalidCaptureTarget;
+                    return;
+                }
+
+                if (fitsSingleSlot)
+                {
+                    await Task.Run(
+                        () => context.Session.SaveSlotIfFree(result.SlotIndex, bytes, mediaType));
+                }
+                else
+                {
+                    await Task.Run(
+                        () => context.Vault.SaveShardedMedia(
+                            context.BaseIndex,
+                            result.SlotIndex,
+                            mediaType,
+                            bytes,
+                            shardSlots!));
+                }
+
+                var found = await Task.Run(context.Session.ScanSlots);
+                if (_disposed)
+                {
+                    return;
+                }
+
+                ApplySlots(found);
+                ClearLoadedSlot();
+                if (fitsSingleSlot)
+                {
+                    Status = requestedMode == CameraCaptureMode.Video
+                        ? L.VideoCaptured(bytes.Length, context.BaseIndex, result.SlotIndex)
+                        : L.PhotoCaptured(bytes.Length, context.BaseIndex, result.SlotIndex);
+                }
+                else
+                {
+                    Status = L.MediaSharded(
+                        bytes.Length,
+                        mediaType,
+                        context.BaseIndex,
+                        result.SlotIndex,
+                        shardSlots!.Count,
+                        shardSlots.Count + 1);
+                }
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            if (!_disposed)
+            {
+                Status = L.BaseOperationsNoSession;
+            }
+        }
+        catch
+        {
+            if (!_disposed)
+            {
+                Status = L.CaptureFailed;
+            }
+        }
+        finally
+        {
+            if (mediaBytes is not null)
+            {
+                CryptographicOperations.ZeroMemory(mediaBytes);
+            }
+
+            if (!_disposed)
+            {
+                IsBusy = false;
+            }
+        }
+    }
+
+    private static bool LooksLikeJpeg(ReadOnlySpan<byte> data)
+        => data.Length >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF;
+
+    private static bool AreValidAutoShardCandidates(
+        int[] candidates,
+        int indexSlot,
+        int slotsPerBase,
+        IReadOnlyList<int> freeSlots)
+    {
+        if (indexSlot < 0 || indexSlot >= slotsPerBase)
+        {
+            return false;
+        }
+
+        var allowed = new HashSet<int>(freeSlots);
+        if (!allowed.Contains(indexSlot))
+        {
+            return false;
+        }
+
+        var seen = new HashSet<int> { indexSlot };
+        foreach (var slot in candidates)
+        {
+            if (slot < 0 || slot >= slotsPerBase || !allowed.Contains(slot) || !seen.Add(slot))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private void SetLoadedSlot(SlotMediaType type, int slotIndex, byte[] bytes)
     {
         _loadedSlotBytes = bytes;

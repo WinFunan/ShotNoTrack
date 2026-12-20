@@ -54,6 +54,14 @@
                            FontSize="11"
                            Opacity="0.7"
                            TextWrapping="Wrap" />
+                <TextBlock Text="{Binding L.ImportHint}"
+                           FontSize="11"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{Binding L.AutoCaptureHint}"
+                           FontSize="11"
+                           Opacity="0.7"
+                           TextWrapping="Wrap" />
 
                 <WrapPanel>
                     <Button Content="{Binding L.ReadSlotButton}"
@@ -64,6 +72,15 @@
                             Margin="0,0,8,8" />
                     <Button Content="{Binding L.ClearSlotButton}"
                             Command="{Binding ClearSlotCommand}"
+                            Margin="0,0,8,8" />
+                    <Button Content="{Binding L.ImportFileButton}"
+                            Command="{Binding ImportFileCommand}"
+                            Margin="0,0,8,8" />
+                    <Button Content="{Binding L.CapturePhotoButton}"
+                            Command="{Binding CapturePhotoCommand}"
+                            Margin="0,0,8,8" />
+                    <Button Content="{Binding L.CaptureVideoButton}"
+                            Command="{Binding CaptureVideoCommand}"
                             Margin="0,0,8,8" />
                     <Button Content="{Binding L.ViewImageButton}"
                             Command="{Binding OpenImageViewerCommand}"

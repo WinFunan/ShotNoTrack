@@ -11,6 +11,7 @@ public enum SlotMediaType : uint
     Text = 4,
     Index = 5,
     Shard = 6,
+    File = 7,
 }
 
 public sealed record SlotInfo(int Index, SlotMediaType Type, int Length);

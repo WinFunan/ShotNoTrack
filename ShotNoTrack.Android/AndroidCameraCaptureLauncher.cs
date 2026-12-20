@@ -40,6 +40,14 @@ public sealed class AndroidCameraCaptureLauncher : ICameraCaptureLauncher
             intent.PutExtra(
                 CameraActivity.ExtraInitialVideoMode,
                 options.InitialMode == CameraCaptureMode.Video);
+            intent.PutExtra(CameraActivity.ExtraLockBase, options.LockBase);
+            if (options.AllowedSlotIndices is not null)
+            {
+                intent.PutExtra(
+                    CameraActivity.ExtraAllowedSlots,
+                    options.AllowedSlotIndices.ToArray());
+            }
+
             _activity.StartActivityForResult(intent, RequestCode);
             return _pending.Task;
         }

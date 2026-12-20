@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1
 using Android.App;
+using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Views;
@@ -20,6 +21,8 @@ public class BaseOperationsActivity : AvaloniaMainActivity
     private const string LogTag = "ShotNoTrack";
     private BaseOperationsViewModel? _viewModel;
     private AndroidSlotExporter? _slotExporter;
+    private AndroidFileImportLauncher? _fileImporter;
+    private AndroidCameraCaptureLauncher? _baseCameraLauncher;
     private AndroidDangerStressTrigger? _dangerStressTrigger;
     private AndroidShakeMonitor? _shakeMonitor;
     private bool _closedRaised;
@@ -51,6 +54,10 @@ public class BaseOperationsActivity : AvaloniaMainActivity
         Title = Localization.Current.BaseOperationsTitle;
         _slotExporter = new AndroidSlotExporter(this);
         PlatformServices.SlotExporter = _slotExporter;
+        _fileImporter = new AndroidFileImportLauncher(this);
+        PlatformServices.FileImport = _fileImporter;
+        _baseCameraLauncher = new AndroidCameraCaptureLauncher(this);
+        PlatformServices.BaseOperationsCamera = _baseCameraLauncher;
         _dangerStressTrigger = new AndroidDangerStressTrigger(
             this,
             () =>
@@ -116,6 +123,13 @@ public class BaseOperationsActivity : AvaloniaMainActivity
         });
     }
 
+    protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+        _fileImporter?.HandleActivityResult(requestCode, resultCode, data);
+        _baseCameraLauncher?.HandleActivityResult(requestCode, resultCode, data);
+    }
+
     protected override void OnDestroy()
     {
         base.OnDestroy();
@@ -125,6 +139,16 @@ public class BaseOperationsActivity : AvaloniaMainActivity
         if (ReferenceEquals(PlatformServices.SlotExporter, _slotExporter))
         {
             PlatformServices.SlotExporter = null;
+        }
+
+        if (ReferenceEquals(PlatformServices.FileImport, _fileImporter))
+        {
+            PlatformServices.FileImport = null;
+        }
+
+        if (ReferenceEquals(PlatformServices.BaseOperationsCamera, _baseCameraLauncher))
+        {
+            PlatformServices.BaseOperationsCamera = null;
         }
 
         if (ReferenceEquals(PlatformServices.DangerStressTrigger, _dangerStressTrigger))

@@ -33,6 +33,8 @@ public class CameraActivity : AppCompatActivity
     public const string ExtraBaseIndex = "shotnotrack.camera.base_index";
     public const string ExtraSlotIndex = "shotnotrack.camera.slot_index";
     public const string ExtraInitialVideoMode = "shotnotrack.camera.initial_video_mode";
+    public const string ExtraLockBase = "shotnotrack.camera.lock_base";
+    public const string ExtraAllowedSlots = "shotnotrack.camera.allowed_slots";
 
     private const int CameraPermissionRequest = 1001;
     private const long MaxVideoBytesCap = 256L * 1024 * 1024;
@@ -77,6 +79,9 @@ public class CameraActivity : AppCompatActivity
     private long _recordingFileSizeLimit = MaxVideoBytesCap;
     private int _slotsPerBase = 1;
     private int _slotBodySize = 2 * 1024 * 1024;
+    private bool _lockBase;
+    private HashSet<int>? _allowedSlots;
+    private int[] _slotChoices = Array.Empty<int>();
     private int _pendingBaseIndex;
     private int _pendingSlotIndex;
     private int _pendingMaxSlots;
@@ -112,6 +117,42 @@ public class CameraActivity : AppCompatActivity
         var initialBase = Math.Clamp(intent?.GetIntExtra(ExtraBaseIndex, 0) ?? 0, 0, baseCount - 1);
         var initialSlot = Math.Clamp(intent?.GetIntExtra(ExtraSlotIndex, 0) ?? 0, 0, slotsPerBase - 1);
         _videoMode = intent?.GetBooleanExtra(ExtraInitialVideoMode, false) ?? false;
+        _lockBase = intent?.GetBooleanExtra(ExtraLockBase, false) ?? false;
+        var allowedExtra = intent?.GetIntArrayExtra(ExtraAllowedSlots);
+        if (allowedExtra is not null)
+        {
+            _allowedSlots = new HashSet<int>();
+            foreach (var slot in allowedExtra)
+            {
+                if (slot >= 0 && slot < slotsPerBase)
+                {
+                    _allowedSlots.Add(slot);
+                }
+            }
+        }
+
+        var slotChoices = new List<int>();
+        for (var slot = 0; slot < slotsPerBase; slot++)
+        {
+            if (_allowedSlots is null || _allowedSlots.Contains(slot))
+            {
+                slotChoices.Add(slot);
+            }
+        }
+
+        if (slotChoices.Count == 0)
+        {
+            SetResult(Result.Canceled);
+            Finish();
+            return;
+        }
+
+        _slotChoices = slotChoices.ToArray();
+        if (!_slotChoices.Contains(initialSlot))
+        {
+            initialSlot = _slotChoices[0];
+        }
+
         _maxVideoBytes = Math.Min(
             MaxVideoBytesCap,
             Math.Max(1L, (long)slotBodySize * slotsPerBase));
@@ -143,8 +184,8 @@ public class CameraActivity : AppCompatActivity
         slotLabel.SetPadding(Dp(12), 0, Dp(4), 0);
         selectors.AddView(slotLabel);
         _slotSpinner = CreateSpinner(
-            Enumerable.Range(0, slotsPerBase).Select(i => $"Slot {i:00}").ToList(),
-            initialSlot);
+            _slotChoices.Select(i => $"Slot {i:00}").ToList(),
+            Array.IndexOf(_slotChoices, initialSlot));
         selectors.AddView(_slotSpinner, new LinearLayout.LayoutParams(0, Dp(44), 1f));
 
         topPanel.AddView(selectors);
@@ -389,7 +430,7 @@ public class CameraActivity : AppCompatActivity
 
         if (_baseSpinner is not null)
         {
-            _baseSpinner.Enabled = !_capturing && !_finalizing;
+            _baseSpinner.Enabled = !_lockBase && !_capturing && !_finalizing;
         }
 
         if (_slotSpinner is not null)
@@ -550,7 +591,7 @@ public class CameraActivity : AppCompatActivity
 
         _capturing = true;
         _pendingBaseIndex = _baseSpinner?.SelectedItemPosition ?? 0;
-        _pendingSlotIndex = _slotSpinner?.SelectedItemPosition ?? 0;
+        _pendingSlotIndex = GetSelectedSlotIndex();
         UpdateModeUi();
         try
         {
@@ -618,8 +659,17 @@ public class CameraActivity : AppCompatActivity
         }
 
         var baseIndex = _baseSpinner?.SelectedItemPosition ?? 0;
-        var startSlot = _slotSpinner?.SelectedItemPosition ?? 0;
-        var availableSlots = Math.Max(1, _slotsPerBase - startSlot);
+        var startSlot = GetSelectedSlotIndex();
+        var availableSlots = GetAvailableSlotsFrom(startSlot);
+        if (availableSlots <= 0)
+        {
+            Toast.MakeText(
+                this,
+                Localization.Current.CameraStartFailed,
+                ToastLength.Long)?.Show();
+            return;
+        }
+
         var localization = Localization.Current;
 
         var layout = new LinearLayout(this) { Orientation = Orientation.Vertical };
@@ -743,10 +793,11 @@ public class CameraActivity : AppCompatActivity
             var maxVideoBytes = Math.Min(
                 MaxVideoBytesCap,
                 MediaSlotSizing.GetMaxMediaBytes(maxSlots, _slotBodySize));
+            var allowedSlotCount = _allowedSlots?.Count ?? _slotsPerBase;
             var hardLimit = _overflowPickerEnabled
                 ? Math.Min(
                     MaxVideoBytesCap,
-                    MediaSlotSizing.GetMaxMediaBytes(_slotsPerBase, _slotBodySize))
+                    MediaSlotSizing.GetMaxMediaBytes(allowedSlotCount, _slotBodySize))
                 : maxVideoBytes;
             var directory = CacheDir?.AbsolutePath ?? FilesDir?.AbsolutePath
                 ?? throw new InvalidOperationException("Temporary directory is unavailable.");
@@ -1249,13 +1300,46 @@ public class CameraActivity : AppCompatActivity
         var available = new List<int>();
         for (var slot = 0; slot < _slotsPerBase; slot++)
         {
-            if (!allocated.Contains(slot))
+            if ((_allowedSlots is null || _allowedSlots.Contains(slot)) &&
+                !allocated.Contains(slot))
             {
                 available.Add(slot);
             }
         }
 
         return available;
+    }
+
+    private int GetSelectedSlotIndex()
+    {
+        var position = _slotSpinner?.SelectedItemPosition ?? -1;
+        if (position >= 0 && position < _slotChoices.Length)
+        {
+            return _slotChoices[position];
+        }
+
+        return _slotChoices.Length > 0 ? _slotChoices[0] : 0;
+    }
+
+    private int GetAvailableSlotsFrom(int startSlot)
+    {
+        if (_allowedSlots is null)
+        {
+            return Math.Max(1, _slotsPerBase - startSlot);
+        }
+
+        var count = 0;
+        for (var slot = startSlot; slot < _slotsPerBase; slot++)
+        {
+            if (!_allowedSlots.Contains(slot))
+            {
+                break;
+            }
+
+            count++;
+        }
+
+        return count;
     }
 
     private void AppendExtraSlots(IReadOnlyList<int> selectedSlots)
