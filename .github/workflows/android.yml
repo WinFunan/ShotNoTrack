@@ -98,6 +98,27 @@ jobs:
           -p:AndroidPackageFormat=apk
           -p:EmbedAssembliesIntoApk=true
 
+      - name: Verify debug APK has no network permissions
+        if: github.event_name != 'workflow_dispatch' || inputs.release != true
+        run: |
+          set -euo pipefail
+          APK=$(find ShotNoTrack.Android/bin/Debug/net10.0-android -maxdepth 1 -name '*.apk' | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "::error::No debug APK was produced."
+            exit 1
+          fi
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)
+          if [ -z "$AAPT2" ]; then
+            echo "::error::aapt2 was not found in the Android SDK."
+            exit 1
+          fi
+          PERMISSIONS=$("$AAPT2" dump permissions "$APK")
+          echo "$PERMISSIONS"
+          if echo "$PERMISSIONS" | grep -Eq 'android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)'; then
+            echo "::error::Forbidden network permission found in debug APK."
+            exit 1
+          fi
+
       - name: Build signed release APK
         if: github.event_name == 'workflow_dispatch' && inputs.release == true
         env:
@@ -130,6 +151,17 @@ jobs:
             exit 1
           fi
           "$APKSIGNER" verify --print-certs "$APK" | tee "$RUNNER_TEMP/shotnotrack-apksigner.txt"
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)
+          if [ -z "$AAPT2" ]; then
+            echo "::error::aapt2 was not found in the Android SDK."
+            exit 1
+          fi
+          PERMISSIONS=$("$AAPT2" dump permissions "$APK")
+          echo "$PERMISSIONS"
+          if echo "$PERMISSIONS" | grep -Eq 'android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)'; then
+            echo "::error::Forbidden network permission found in signed release APK."
+            exit 1
+          fi
 
       - name: Upload debug APK
         if: github.event_name != 'workflow_dispatch' || inputs.release != true
