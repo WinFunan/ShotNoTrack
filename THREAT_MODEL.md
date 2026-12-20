@@ -182,6 +182,8 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 - 设置中可开启（默认关闭）视频达到确认 Slot 上限时暂停并勾选额外 Slot（不要求连续）；未勾选 Slot 不写入；可用 Slot 用尽只能停止/丢弃。
 - 超过单 Slot 的照片/视频自动分片：后续连续 Slot 保存密文分片，起始 Slot 最后写入加密索引（索引内容本身由 Slot AEAD 加密）；索引支持非连续/任意顺序 Shard Slot。多 Slot 集合不是单个 WAL 事务；中途断电可能留下部分分片或被覆盖旧索引（索引最后写入，提交前不被视为完整媒体）。
 - 写入后清零 JPEG/MP4 内存缓冲；Base 页面隐藏分片行，读取索引 Slot 时按索引重组完整媒体，显示空闲 Slot 数量，文本写入仅允许空 Slot 并禁止覆盖索引/分片/已有内容；清空普通 Slot 前需确认，清空索引 Slot 时确认框会说明并连同其所有分片 Slot 一起随机覆写（分片不能单独清空）；视频保存成功 Toast 告知实际占用 Slot 编号。
+- Base 页面支持导入不超过单个 Slot 容量的文件并自动写入空闲 Slot：JPEG（魔数 `FF D8 FF`）经 `JpegSanitizer` 清洗后保存为 Photo，其他内容保存为 File（按原样加密，不保证清除文件内嵌元数据）；不保存原文件名/路径，也不写明文临时文件；读取流最多保留 `SlotBodySize` 字节，超限拒绝。导入源文件仍留在原位置，应用无法清除。
+- 解锁 Base 后可直接在该 Base 内拍摄：锁定当前 Base，仅把当前空闲 Slot 传给 CameraActivity；照片可选空闲起始 Slot，视频限制在起始 Slot 起的连续空闲区，溢出选择器也只列出空闲 Slot；保存前重新检查空闲集合，单 Slot 使用 `SaveSlotIfFree`，分片媒体只使用仍为空的 Slot，空间不足/目标不再空闲则拒绝保存。已占用 Slot（含 Index/Shard）不会被自动拍摄覆盖。
 - 导出 JPEG 前再次调用 `JpegSanitizer`；视频/文本导出经确认后写入 MediaStore（Pictures/ShotNoTrack、Movies/ShotNoTrack、Download/ShotNoTrack）。视频暂不支持应用内播放。
 
 ### 4.7 Android 平台与界面隐私控制

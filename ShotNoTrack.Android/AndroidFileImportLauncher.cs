@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1
 using Android.App;
 using Android.Content;
-using Android.OS;
 using ShotNoTrack.Services;
 
 namespace ShotNoTrack.Android;
@@ -86,7 +85,7 @@ public sealed class AndroidFileImportLauncher : IFileImportLauncher
         });
     }
 
-    private PickedImportFile ReadSelectedFile(Android.Net.Uri uri, int maxBytes)
+    private PickedImportFile ReadSelectedFile(global::Android.Net.Uri uri, int maxBytes)
     {
         var resolver = _activity.ContentResolver
             ?? throw new InvalidOperationException("Content resolver is unavailable.");
