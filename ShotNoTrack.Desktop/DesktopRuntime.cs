@@ -96,7 +96,8 @@ public sealed class DesktopRuntime : IDisposable
 
         _mainWindow = window;
         _mainViewModel = viewModel;
-        DesktopWindowSecurity.ProtectFromCapture(window);
+        DesktopWindowLayout.FitToWorkingArea(window);
+        DesktopWindowSecurity.ConfigureWindow(window);
         window.Deactivated += OnMainWindowDeactivated;
         window.Closed += OnMainWindowClosed;
         return window;

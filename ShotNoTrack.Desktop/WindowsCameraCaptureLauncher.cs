@@ -39,7 +39,8 @@ public sealed class WindowsCameraCaptureLauncher : ICameraCaptureLauncher
         try
         {
             window = new WindowsCameraWindow(options, owner.Icon);
-            DesktopWindowSecurity.ProtectFromCapture(window);
+            DesktopWindowLayout.FitToWorkingArea(window, owner);
+            DesktopWindowSecurity.ConfigureWindow(window);
             await window.ShowDialog(owner);
             return await window.Result;
         }

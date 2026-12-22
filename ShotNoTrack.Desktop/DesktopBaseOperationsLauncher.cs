@@ -68,7 +68,8 @@ public sealed class DesktopBaseOperationsLauncher : IBaseOperationsLauncher
 
         openedWindow.Deactivated += OnBaseWindowDeactivated;
         openedWindow.Closed += (_, _) => HandleWindowClosed(openedWindow, viewModel);
-        DesktopWindowSecurity.ProtectFromCapture(openedWindow);
+        DesktopWindowLayout.FitToWorkingArea(openedWindow, owner);
+        DesktopWindowSecurity.ConfigureWindow(openedWindow);
 
         _ = ShowDialogSafeAsync(openedWindow, owner, viewModel);
     }
