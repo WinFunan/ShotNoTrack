@@ -102,7 +102,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\sign_windows
 
 打包脚本会生成并校验 `AppxManifest.xml`（XML allowlist 仅允许一个 `runFullTrust` 能力），并在 MSIX `licenses/` 目录附带许可证与 `licenses/SOURCE-OFFER.txt` 对应源码提供说明。
 
-输出位置：`artifacts/windows/packages/ShotNoTrack-<version>-<runtime>.msix`。
+输出位置：`artifacts/windows/packages/ShotNoTrack-<version>-<runtime>.msix`。该目录同时包含 `SelfSignAndInstallMsix.bat`。
 
 ### 安装测试
 
@@ -112,13 +112,33 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\sign_windows
 Add-AppxPackage -Path .\artifacts\windows\packages\ShotNoTrack-0.1.0-win-x64.msix
 ```
 
+#### 未签名 CI artifact 的一键自签名与安装
+
+CI 上传的 `ShotNoTrack-windows-msix-unsigned` artifact 解压后，会在同一目录中包含 `.msix` 与 `SelfSignAndInstallMsix.bat`。双击或运行该 `.bat`，在 UAC 提示中允许管理员权限后，脚本会：
+
+1. 在脚本所在目录查找唯一的 `.msix`，并从其 `AppxManifest.xml` 读取 `Publisher`；
+2. 生成与 `Publisher` 匹配的临时 RSA-2048 代码签名证书（`CN=WinFunan` 等），将公钥证书导入 `Cert:\LocalMachine\Root`；
+3. 使用本机 Windows SDK 的 `signtool.exe` 对同目录的 `.msix` 自签名并校验签名；
+4. 调用 `Add-AppxPackage` 为当前用户安装，并清理当前用户证书存储中的临时私钥证书（保留受信任根中的公钥证书）。
+
+注意事项：
+
+- 需要 Windows 10 2004+，以及 Windows SDK 的 `signtool.exe`（PATH 或 `Windows Kits\10\bin` 下）；脚本不会自动下载或安装 SDK；
+- 目录中必须恰好有一个 `.msix`；脚本不会修改其他文件；
+- 若包已经带有有效且受信任的签名，脚本会跳过自签名，直接验证并安装；若已有无效/不受信任签名，则会拒绝并提示重新下载未签名 artifact；
+- 自签名证书会保留在 `LocalMachine\Root` 中，脚本结束时会打印其 thumbprint。不再需要时，可用管理员 PowerShell 执行：
+  ```powershell
+  Remove-Item -LiteralPath 'Cert:\LocalMachine\Root\<thumbprint>' -Force
+  ```
+- 自签名仅适合本地测试，不能替代公开分发的可信代码签名；不要将自签名安装包作为公开受信任版本分发。
+
 如果使用 Microsoft Store，Identity/Publisher 需改为 Partner Center 分配的值，并使用对应的签名/提交流程；当前模板默认值是开发占位值。
 
 ## GitHub Actions
 
 `.github/workflows/windows.yml`：
 
-- 普通 push 到 `main` / pull request：运行 Core 测试、构建桌面宿主、运行 `--self-test-cng`（软件回退隔离诊断）与 `--self-test-camera`、生成**未签名** MSIX、通过 XML 解析/allowlist 验证包内 manifest 仅含 `runFullTrust`/资产/许可证/`SOURCE-OFFER.txt`，并上传 `ShotNoTrack-windows-msix-unsigned` artifact；
+- 普通 push 到 `main` / pull request：运行 Core 测试、构建桌面宿主、运行 `--self-test-cng`（软件回退隔离诊断）与 `--self-test-camera`、生成**未签名** MSIX、通过 XML 解析/allowlist 验证包内 manifest 仅含 `runFullTrust`/资产/许可证/`SOURCE-OFFER.txt`，并上传 `ShotNoTrack-windows-msix-unsigned` artifact（包含 `.msix` 与同目录的 `SelfSignAndInstallMsix.bat` 自签名安装脚本）；
 - 签名发布仅允许从 `refs/heads/main` 手动触发 `Windows Desktop CI` 并勾选“发布签名 MSIX”，且必须通过名为 `release` 的受保护 GitHub Environment 审批。请在仓库 Settings → Environments 创建 `release`，配置 required reviewers 并把 deployment branches 限制为 `main`；建议将以下 Secrets 存在该环境中：
   - `WINDOWS_MSIX_CERTIFICATE_BASE64`：PFX 的 Base64；
   - `WINDOWS_MSIX_CERTIFICATE_PASSWORD`：PFX 密码；
@@ -236,13 +256,33 @@ Options:
 
 The packaging script generates and validates `AppxManifest.xml` (XML allowlist permits only one `runFullTrust` capability) and includes license notices plus `licenses/SOURCE-OFFER.txt` (corresponding-source notice) in the MSIX.
 
-Output: `artifacts/windows/packages/ShotNoTrack-<version>-<runtime>.msix`.
+Output: `artifacts/windows/packages/ShotNoTrack-<version>-<runtime>.msix`. The same directory also contains `SelfSignAndInstallMsix.bat`.
 
 Use `Add-AppxPackage -Path .\artifacts\windows\packages\ShotNoTrack-0.1.0-win-x64.msix` only after the signing certificate is trusted. For Microsoft Store distribution, replace the Identity/Publisher placeholders with values assigned by Partner Center and follow its signing/submission flow.
 
+#### Self-sign and install the unsigned CI artifact
+
+The `ShotNoTrack-windows-msix-unsigned` CI artifact contains the `.msix` and `SelfSignAndInstallMsix.bat` in the same extracted folder. Double-click or run the `.bat` and allow the User Account Control prompt; the script will:
+
+1. find the single `.msix` next to itself and read `Publisher` from its `AppxManifest.xml`;
+2. create a temporary RSA-2048 code-signing certificate matching that publisher (for example `CN=WinFunan`) and add the public certificate to `Cert:\LocalMachine\Root`;
+3. sign the MSIX in that folder with the local Windows SDK `signtool.exe` and verify the signature;
+4. install it for the current user with `Add-AppxPackage`, then remove the temporary private-key certificate from `Cert:\CurrentUser\My` while keeping the public certificate in the trusted root.
+
+Notes:
+
+- Requires Windows 10 2004+ and `signtool.exe` from the Windows SDK (on `PATH` or under `Windows Kits\10\bin`); the script does not download or install the SDK;
+- Exactly one `.msix` must be next to the script; no other files are modified;
+- If the package already has a valid, trusted signature, the script verifies it and skips self-signing; an existing invalid/untrusted signature is rejected and you should download a fresh unsigned artifact;
+- The self-signed certificate remains in `LocalMachine\Root`; the script prints its thumbprint. To remove the trust later, run as administrator:
+  ```powershell
+  Remove-Item -LiteralPath 'Cert:\LocalMachine\Root\<thumbprint>' -Force
+  ```
+- Self-signing is for local testing only and does not replace a trusted code-signing certificate for public distribution; do not distribute the self-signed package as a publicly trusted release.
+
 ### GitHub Actions
 
-`.github/workflows/windows.yml` runs Core tests, builds the desktop host, runs the isolated CNG diagnostic self-test (`--self-test-cng`) and camera codec/AVI self-test (`--self-test-camera`), creates an **unsigned** MSIX for regular pushes/PRs, and validates the manifest via XML parse/allowlist (only `runFullTrust`), payload/assets/license/`SOURCE-OFFER.txt` content. Signed release dispatch is accepted only from `refs/heads/main` and requires approval through a protected GitHub Environment named `release`; configure required reviewers and restrict deployment branches to `main` in repository settings, and preferably store `WINDOWS_MSIX_*` secrets in that environment. After approval, the release job reads the secrets, imports the PFX into a temporary current-user certificate store using SecureString, deletes the PFX immediately, signs with the certificate thumbprint (no password on the command line), verifies with `signtool verify /pa /v`, removes the certificate and leftover PFX in `always()` cleanup, and creates a **GitHub Draft Release** directly without uploading a signed artifact. Normal builds never read signing secrets; timestamp URLs must be HTTPS; the Windows MSIX has no SLSA Artifact Attestation.
+`.github/workflows/windows.yml` runs Core tests, builds the desktop host, runs the isolated CNG diagnostic self-test (`--self-test-cng`) and camera codec/AVI self-test (`--self-test-camera`), creates an **unsigned** MSIX for regular pushes/PRs, and validates the manifest via XML parse/allowlist (only `runFullTrust`), payload/assets/license/`SOURCE-OFFER.txt` content. The unsigned artifact includes the `.msix` and the companion `SelfSignAndInstallMsix.bat` in the same folder for local self-signing, trusted-root import and per-user installation. Signed release dispatch is accepted only from `refs/heads/main` and requires approval through a protected GitHub Environment named `release`; configure required reviewers and restrict deployment branches to `main` in repository settings, and preferably store `WINDOWS_MSIX_*` secrets in that environment. After approval, the release job reads the secrets, imports the PFX into a temporary current-user certificate store using SecureString, deletes the PFX immediately, signs with the certificate thumbprint (no password on the command line), verifies with `signtool verify /pa /v`, removes the certificate and leftover PFX in `always()` cleanup, and creates a **GitHub Draft Release** directly without uploading a signed artifact. Normal builds never read signing secrets; timestamp URLs must be HTTPS; the Windows MSIX has no SLSA Artifact Attestation.
 
 ### Desktop roadmap
 

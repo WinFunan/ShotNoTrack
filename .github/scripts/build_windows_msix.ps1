@@ -118,6 +118,15 @@ $layout = Join-Path $OutputDirectory "layout-$Runtime"
 $packagesDir = Join-Path $OutputDirectory 'packages'
 New-Item -ItemType Directory -Force -Path $packagesDir | Out-Null
 
+# Ship the self-sign/install helper next to the package in the unsigned CI
+# artifact. It self-signs only the .msix in its own extracted artifact folder,
+# trusts the generated certificate in LocalMachine\Root and installs the MSIX.
+$installerScriptSource = Join-Path $repoRoot 'ShotNoTrack.Desktop\Packaging\SelfSignAndInstallMsix.bat'
+if (-not (Test-Path -LiteralPath $installerScriptSource -PathType Leaf)) {
+    throw "Desktop MSIX installer helper not found: $installerScriptSource"
+}
+Copy-Item -LiteralPath $installerScriptSource -Destination (Join-Path $packagesDir 'SelfSignAndInstallMsix.bat') -Force
+
 if (-not $SkipPublish) {
     if (Test-Path -LiteralPath $layout) {
         Remove-Item -LiteralPath $layout -Recurse -Force

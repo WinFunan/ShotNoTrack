@@ -92,7 +92,7 @@ dotnet run --project ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Debug
 powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_windows_msix.ps1 -Runtime win-x64
 ```
 
-- 普通 CI 生成未签名的 `ShotNoTrack-windows-msix-unsigned` artifact；只有从 `main` 手动触发 **Windows Desktop CI** 并勾选发布签名、且通过受保护的 `release` GitHub Environment 审批后，才读取 `WINDOWS_MSIX_CERTIFICATE_BASE64`、`WINDOWS_MSIX_CERTIFICATE_PASSWORD`、`WINDOWS_MSIX_PUBLISHER`：证书通过 SecureString 导入临时用户证书存储，PFX 立即删除，使用证书 thumbprint 签名（不在命令行传密码），签名后移除证书并直接创建草稿 Release（不上传已签名 artifact）。其他分支/手动派发会被拒绝。
+- 普通 CI 生成未签名的 `ShotNoTrack-windows-msix-unsigned` artifact（同一压缩包/目录内附带 `SelfSignAndInstallMsix.bat`，允许管理员权限后可对同目录 `.msix` 自签名、导入本机受信任根并安装；详见 [WINDOWS.md](WINDOWS.md)）；只有从 `main` 手动触发 **Windows Desktop CI** 并勾选发布签名、且通过受保护的 `release` GitHub Environment 审批后，才读取 `WINDOWS_MSIX_CERTIFICATE_BASE64`、`WINDOWS_MSIX_CERTIFICATE_PASSWORD`、`WINDOWS_MSIX_PUBLISHER`：证书通过 SecureString 导入临时用户证书存储，PFX 立即删除，使用证书 thumbprint 签名（不在命令行传密码），签名后移除证书并直接创建草稿 Release（不上传已签名 artifact）。其他分支/手动派发会被拒绝。
 - Windows MSIX 声明 `runFullTrust` 且无网络能力，但**不是 AppContainer 沙箱**，无网络 capability 只是清单声明而非强制网络隔离边界；当前工作流不生成 MSIX Artifact Attestation；MSIX 内附带 `licenses/SOURCE-OFFER.txt` 对应源码提供说明。
 - 当前桌面 MVP 的范围、限制、Publisher/Identity 配置、证书与安装说明见 [WINDOWS.md](WINDOWS.md)。
 

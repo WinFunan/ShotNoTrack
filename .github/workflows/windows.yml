@@ -143,13 +143,22 @@ jobs:
           } finally {
             $zip.Dispose()
           }
+          $installerScript = Join-Path $msix.DirectoryName 'SelfSignAndInstallMsix.bat'
+          if (-not (Test-Path -LiteralPath $installerScript -PathType Leaf)) {
+            throw "Self-sign/install helper missing next to the unsigned MSIX: $installerScript"
+          }
+          if ((Get-Item -LiteralPath $installerScript).Length -le 0) {
+            throw 'Self-sign/install helper is empty.'
+          }
           Write-Host "MSIX validation passed: $($msix.Name)"
 
-      - name: Upload unsigned MSIX
+      - name: Upload unsigned MSIX and self-sign/install helper
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ShotNoTrack-windows-msix-unsigned
-          path: artifacts/windows/packages/*.msix
+          path: |
+            artifacts/windows/packages/*.msix
+            artifacts/windows/packages/SelfSignAndInstallMsix.bat
           if-no-files-found: error
 
   release:
