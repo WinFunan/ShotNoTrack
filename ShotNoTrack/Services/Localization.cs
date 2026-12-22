@@ -412,8 +412,8 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string OobeKeystoreHint => IsDesktopHost
         ? Pick(
-            "默认勾选。创建 Vault 并确认恢复密钥后，会要求 Windows Hello 验证，并用 Windows CNG 的 TPM 密钥存储提供程序（Microsoft Platform Crypto Provider）生成不可导出的 RSA-2048 密钥包装随机 Vault 头密钥；包装密文保存在本机应用数据目录。若 TPM 不可用、Windows Hello 未配置/取消或操作失败，会 fail-closed 并继续使用恢复密钥，不会静默降级到软件 KSP；之后可在设置中重新开启。",
-            "Checked by default. After the vault is created and you confirm the recovery key, Windows Hello verification is required before creating a non-exportable RSA-2048 key with the Windows CNG TPM key storage provider (Microsoft Platform Crypto Provider) to wrap the random vault header key; the wrapped ciphertext is stored in the local app data directory. If TPM is unavailable, Windows Hello is not configured/cancelled, or the operation fails, the app fails closed and keeps using the recovery key without silently falling back to a software KSP; you can retry later in Settings.")
+            "默认勾选。创建 Vault 并确认恢复密钥后，会要求 Windows Hello 验证，并用 Windows CNG 的 TPM 密钥存储提供程序（Microsoft Platform Crypto Provider）生成不可导出的 RSA-2048 密钥包装随机 Vault 头密钥；包装密文和元数据保存在 .sntw 容器头部的 268 字节内联 CNG 槽中，不生成外部 sidecar 包装文件。若 TPM 不可用、Windows Hello 未配置/取消或操作失败，会 fail-closed 并继续使用恢复密钥，不会静默降级到软件 KSP；之后可在设置中重新开启。",
+            "Checked by default. After the vault is created and you confirm the recovery key, Windows Hello verification is required before creating a non-exportable RSA-2048 key with the Windows CNG TPM key storage provider (Microsoft Platform Crypto Provider) to wrap the random vault header key; the wrapped ciphertext and metadata are stored in the 268-byte inline CNG slot of the .sntw container header, with no external sidecar wrap file. If TPM is unavailable, Windows Hello is not configured/cancelled, or the operation fails, the app fails closed and keeps using the recovery key without silently falling back to a software KSP; you can retry later in Settings.")
         : Pick(
             "Android 10+ 且已设置锁屏时可用，默认勾选。创建 Vault 并确认恢复密钥后，会弹出系统认证提示，把随机 Vault 头密钥包装进不可导出的设备 Keystore 密钥；取消或失败时仍可用恢复密钥解锁，之后可在设置中重新开启。",
             "Available on Android 10+ with a secure lockscreen; checked by default. After the vault is created and you confirm the recovery key, a system authentication prompt appears to wrap the random vault header key with a non-exportable device Keystore key. If you cancel or it fails, you can still unlock with the recovery key and turn it on later in Settings.");
@@ -432,8 +432,8 @@ public sealed class Localization : INotifyPropertyChanged
     public string VaultLocationHeading => Pick("容器位置", "Vault location");
 
     public string VaultLocationHint => Pick(
-        "可选择任意文件夹作为容器位置，容器文件名固定为 vault.snt。选择位置使用应用内文件夹浏览器，不调用系统 Shell 文件夹对话框，也不会向系统记录最近打开的文件夹。恢复密钥、偏好设置、可选自动解锁密钥和 Windows CNG 包装文件仍保存在本机应用数据目录。切换容器位置会释放当前已解锁会话，并需要在新位置重新解锁或创建 Vault。",
-        "Choose any folder for the container; the file name is always vault.snt. Folder selection uses the in-app browser, not the Windows Shell folder dialog, so it does not add the container folder to Shell/Common Dialog recent-folder history. The recovery key, preferences, optional auto-unlock key and Windows CNG wrap file remain in the local app data directory. Switching locations releases the currently unlocked session and requires unlocking or creating a vault at the new location.");
+        "可选择任意文件夹作为容器位置，Windows 容器文件名固定为 vault.sntw。选择位置使用应用内文件夹浏览器，不调用系统 Shell 文件夹对话框，也不会向系统记录最近打开的文件夹。恢复密钥、偏好设置和可选自动解锁密钥仍保存在本机应用数据目录；Windows CNG 包装数据内联在 .sntw 容器头中，随容器文件移动。切换容器位置会释放当前已解锁会话，并需要在新位置重新解锁或创建 Vault。",
+        "Choose any folder for the container; on Windows the file name is always vault.sntw. Folder selection uses the in-app browser, not the Windows Shell folder dialog, so it does not add the container folder to Shell/Common Dialog recent-folder history. The recovery key, preferences and optional auto-unlock key remain in the local app data directory; Windows CNG wrap data is inline in the .sntw container header and moves with the container file. Switching locations releases the currently unlocked session and requires unlocking or creating a vault at the new location.");
 
     public string VaultLocationChooseButton => Pick("选择容器文件夹…", "Choose container folder…");
 
@@ -448,8 +448,8 @@ public sealed class Localization : INotifyPropertyChanged
     public string VaultLocationRequiredTitle => Pick("选择 Vault 容器位置", "Choose vault container location");
 
     public string VaultLocationRequiredHint => Pick(
-        "已启用“不在本机持久化记录容器位置”。请选择包含 vault.snt 的文件夹以打开现有 Vault，或选择文件夹创建新 Vault；每次启动都会重新询问。",
-        "Persisting the container location is disabled. Choose the folder containing vault.snt to open an existing vault, or choose a folder to create a new vault. You will be asked again on every launch.");
+        "已启用“不在本机持久化记录容器位置”。请选择包含 vault.sntw 的文件夹以打开现有 Vault，或选择文件夹创建新 Vault；每次启动都会重新询问。",
+        "Persisting the container location is disabled. Choose the folder containing vault.sntw to open an existing vault, or choose a folder to create a new vault. You will be asked again on every launch.");
 
     public string VaultLocationPickerTitle => Pick("选择容器文件夹", "Choose container folder");
 
@@ -540,8 +540,8 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string KeystoreHeaderHint => IsDesktopHost
         ? Pick(
-            "默认关闭，可在设置中主动开启；若在 OOBE 保留“推荐启用”勾选，则会在首次创建 Vault 并确认恢复密钥后自动开启。开启和每次解锁前都会弹出 Windows Hello 验证，通过后使用 Windows CNG 的 TPM 密钥存储提供程序（Microsoft Platform Crypto Provider）生成不可导出的 RSA-2048 持久密钥，并用 RSA-OAEP-SHA256 包装随机 Vault 头密钥（认证数据包含格式版本、provider 和 60 字节令牌）。包装密文保存在本机应用数据目录的 vault_header.cngwrap，Vault 头仅保存随机 60 字节查找令牌。仅支持 TPM；TPM 不可用、密钥创建失败或 Windows Hello 未配置/取消/失败时 fail-closed 并回退恢复密钥输入，不会静默降级到软件 KSP。注意：Windows Hello 门控属于应用级用户存在认证，同用户恶意进程仍可能直接调用 CNG 密钥接口（微软 KSP 不保证跨进程/每次操作的全新授权）；这比恢复密钥离线保存弱。包装文件丢失、被篡改或密钥失效时会回退恢复密钥。关闭设置会删除 CNG 密钥和本地包装文件，之后新进程启动需要恢复密钥。包装文件/令牌写入不是 WAL 事务，异常断电可能损坏包装并需要恢复密钥；当前为单 Vault 设计，固定使用一个 CNG 密钥名和包装文件。",
-            "Disabled by default and can be turned on manually in Settings; if you keep the recommended OOBE option checked, it is enabled automatically after the first vault is created and its recovery key is confirmed. Enabling and every unlock require a Windows Hello verification. After verification, a non-exportable persisted RSA-2048 key is created through the Windows CNG TPM key storage provider (Microsoft Platform Crypto Provider) and wraps the random vault header key with RSA-OAEP-SHA256; the authenticated plaintext includes the format version, provider id and 60-byte lookup token. The wrapped ciphertext is stored at vault_header.cngwrap in the local app data directory, while the vault header holds only the random 60-byte lookup token. Only TPM is supported: if TPM is unavailable, key creation fails, or Windows Hello is not configured/cancelled/fails, the app fails closed to recovery-key entry and does not silently downgrade to a software KSP. Note: the Windows Hello gate is an application-level user-presence check; a malicious same-user process may still call the CNG key APIs directly (Microsoft KSPs do not guarantee fresh cross-process per-operation authorization), so this is weaker than keeping the recovery key offline. A missing/tampered wrap file or invalidated key falls back to recovery-key entry. Turning this off deletes the CNG key and local wrap file, and new process launches then require the recovery key. Writing the wrap file/token is not a WAL transaction; an unexpected power loss may corrupt the wrap and require the recovery key. The current design is single-vault with one fixed CNG key name and wrap file.")
+            "默认关闭，可在设置中主动开启；若在 OOBE 保留“推荐启用”勾选，则会在首次创建 Vault 并确认恢复密钥后自动开启。开启和每次解锁前都会弹出 Windows Hello 验证，通过后使用 Windows CNG 的 TPM 密钥存储提供程序（Microsoft Platform Crypto Provider）生成不可导出的 RSA-2048 持久密钥，并用 RSA-OAEP-SHA256 包装随机 Vault 头密钥：认证明文为 44 字节（载荷版本、provider、10 字节随机令牌、32 字节头密钥）。上述版本、provider、令牌和 256 字节 RSA 密文一起内联保存在 .sntw 容器头的 268 字节 CNG 槽中，不生成外部 vault_header.cngwrap 文件；CNG 非导出私钥本身仍保存在 TPM/CNG 密钥存储中，不能也不会写入容器。仅支持 TPM；TPM 不可用、密钥创建失败或 Windows Hello 未配置/取消/失败时 fail-closed 并回退恢复密钥输入，不会静默降级到软件 KSP。注意：Windows Hello 门控属于应用级用户存在认证，同用户恶意进程仍可能直接调用 CNG 密钥接口（微软 KSP 不保证跨进程/每次操作的全新授权）；这比恢复密钥离线保存弱。CNG 槽被篡改、容器被替换为不匹配的 CNG 槽或密钥失效时会回退恢复密钥。关闭设置会用随机字节覆盖 .sntw 中的 CNG 槽并删除 CNG 密钥，之后新进程启动需要恢复密钥。CNG 槽写入不是 WAL 事务，异常断电可能损坏槽并需要恢复密钥；当前为单 Vault 设计，固定使用一个 CNG 密钥名，但包装数据随 .sntw 容器保存。",
+            "Disabled by default and can be turned on manually in Settings; if you keep the recommended OOBE option checked, it is enabled automatically after the first vault is created and its recovery key is confirmed. Enabling and every unlock require a Windows Hello verification. After verification, a non-exportable persisted RSA-2048 key is created through the Windows CNG TPM key storage provider (Microsoft Platform Crypto Provider) and wraps the random vault header key with RSA-OAEP-SHA256; the authenticated plaintext is 44 bytes (payload version, provider, 10-byte random token and 32-byte header key). That version, provider, token and the 256-byte RSA ciphertext are stored inline together in the 268-byte CNG slot of the .sntw container header, with no external vault_header.cngwrap file; the non-exportable CNG private key itself remains in the TPM/CNG key storage provider and is never written to the container. Only TPM is supported: if TPM is unavailable, key creation fails, or Windows Hello is not configured/cancelled/fails, the app fails closed to recovery-key entry and does not silently downgrade to a software KSP. Note: the Windows Hello gate is an application-level user-presence check; a malicious same-user process may still call the CNG key APIs directly (Microsoft KSPs do not guarantee fresh cross-process per-operation authorization), so this is weaker than keeping the recovery key offline. A tampered CNG slot, a mismatched slot or an invalidated key falls back to recovery-key entry. Turning this off overwrites the .sntw CNG slot with random bytes and deletes the CNG key, and new process launches then require the recovery key. Writing the CNG slot is not a WAL transaction; an unexpected power loss may corrupt the slot and require the recovery key. The current design is single-vault with one fixed CNG key name, while the wrap data travels inside the .sntw container.")
         : Pick(
             "默认关闭，可由你在设置中主动开启；若在 OOBE 保留“推荐启用”勾选，则会在首次创建 Vault 并确认恢复密钥后自动弹出认证并开启。开启后会生成不可导出的设备 Keystore 密钥（要求生物识别或锁屏认证），用它包装随机 Vault 头密钥；严格绑定本机。认证取消、失败或密钥失效时，会回退到恢复密钥输入。关闭设置会删除 Keystore 密钥，之后新进程启动需要输入恢复密钥。注意：这是可用性折中，不是应用内每次操作都重新认证——认证后同一进程 15 分钟内会复用内存中的头密钥缓存；Android 10 使用 30 秒有效期 Keystore 密钥并在认证后立即使用，Android 11+ 才使用按次 CryptoObject 绑定。Keystore 包装槽写入不是 WAL 事务，写入中异常断电可能损坏包装槽并需要恢复密钥。当前为单 Vault 设计，固定使用一个 Keystore 别名。",
             "Disabled by default and can be turned on manually in Settings; if you keep the recommended OOBE option checked, it is enabled automatically with an authentication prompt after the first vault is created and its recovery key is confirmed. When enabled, a non-exportable device Keystore key (requiring biometric or lockscreen authentication) wraps the random vault header key; this is strictly bound to this device. If authentication is cancelled/fails or the key is invalidated, the app falls back to recovery-key entry. Turning this off deletes the Keystore key, and new process launches then require the recovery key. Note: this is an availability trade-off, not per-operation app authentication — after successful auth the in-memory header-key cache is reused for 15 minutes in the same process. Android 10 uses a 30-second auth-validity Keystore key used immediately after auth, while Android 11+ uses per-use CryptoObject binding. Writing the Keystore wrap slot is not a WAL transaction; a power loss during that write may corrupt the slot and require the recovery key. The current design is single-vault with one fixed Keystore alias.");
@@ -596,8 +596,8 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string KeystoreDisabled => IsDesktopHost
         ? Pick(
-            "已关闭 Windows CNG/TPM 密钥保护并删除 CNG 密钥与本地包装文件；后续新进程启动将回退到恢复密钥。",
-            "Windows CNG/TPM key protection disabled and the CNG key and local wrap file were deleted. Future new process launches will fall back to the recovery key.")
+            "已关闭 Windows CNG/TPM 密钥保护，已用随机字节覆盖 .sntw 中的 CNG 槽并删除 CNG 密钥；后续新进程启动将回退到恢复密钥。",
+            "Windows CNG/TPM key protection disabled; the CNG slot in the .sntw container was overwritten with random bytes and the CNG key was deleted. Future new process launches will fall back to the recovery key.")
         : Pick(
             "已关闭 Keystore 解锁并删除设备密钥；后续新进程启动将回退到恢复密钥。",
             "Keystore unlock disabled and the device key was deleted. Future new process launches will fall back to the recovery key.");
@@ -814,8 +814,8 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string RecoveryKeyDialogDescription => IsDesktopHost
         ? Pick(
-            "这是 256 位恢复密钥，仅用于恢复 Vault 头密钥。它不会以明文保存在设备中，请立即手动抄写或打印并保存到外部安全位置，或存入可信的密码管理器。应用不会把恢复密钥放入系统剪贴板；请勿自行复制到剪贴板、截图或上传到不可信位置。如果设备丢失、CNG/TPM 密钥失效或本地包装文件丢失且没有此恢复密钥，Vault 头将无法恢复；即使持有恢复密钥，解锁 Base 仍需要对应密码。",
-            "This is a 256-bit recovery key used only to restore the vault header key. It is not stored in plaintext on the device. Write it down manually or print it now and keep it somewhere safe outside the app, or store it in a trusted password manager. The app never puts the recovery key on the system clipboard; do not copy it to the clipboard yourself, screenshot it, or upload it to an untrusted place. If the device is lost, the CNG/TPM key is invalidated, or the local wrap file is lost and you do not have this key, the vault header cannot be recovered; even with the key, unlocking a base still requires its password.")
+            "这是 256 位恢复密钥，仅用于恢复 Vault 头密钥。它不会以明文保存在设备中，请立即手动抄写或打印并保存到外部安全位置，或存入可信的密码管理器。应用不会把恢复密钥放入系统剪贴板；请勿自行复制到剪贴板、截图或上传到不可信位置。如果设备丢失、CNG/TPM 密钥失效或 .sntw 容器中的 CNG 包装槽损坏且没有此恢复密钥，Vault 头将无法恢复；即使持有恢复密钥，解锁 Base 仍需要对应密码。",
+            "This is a 256-bit recovery key used only to restore the vault header key. It is not stored in plaintext on the device. Write it down manually or print it now and keep it somewhere safe outside the app, or store it in a trusted password manager. The app never puts the recovery key on the system clipboard; do not copy it to the clipboard yourself, screenshot it, or upload it to an untrusted place. If the device is lost, the CNG/TPM key is invalidated, or the CNG wrap slot inside the .sntw container is damaged and you do not have this key, the vault header cannot be recovered; even with the key, unlocking a base still requires its password.")
         : Pick(
             "这是 256 位恢复密钥，仅用于恢复 Vault 头密钥。它不会以明文保存在设备中，请立即手动抄写或打印并保存到外部安全位置，或存入可信的密码管理器。应用不会把恢复密钥放入系统剪贴板；请勿自行复制到剪贴板、截图或上传到不可信位置。如果设备丢失或 Keystore 失效且没有此恢复密钥，Vault 头将无法恢复；即使持有恢复密钥，解锁 Base 仍需要对应密码。",
             "This is a 256-bit recovery key used only to restore the vault header key. It is not stored in plaintext on the device. Write it down manually or print it now and keep it somewhere safe outside the app, or store it in a trusted password manager. The app never puts the recovery key on the system clipboard; do not copy it to the clipboard yourself, screenshot it, or upload it to an untrusted place. If the device is lost or the Keystore entry is invalidated and you do not have this key, the vault header cannot be recovered; even with the key, unlocking a base still requires its password.");
@@ -1448,13 +1448,7 @@ public sealed class Localization : INotifyPropertyChanged
     {
         try
         {
-            var vaultPath = VaultPaths.DefaultVaultPath;
-            if (string.IsNullOrWhiteSpace(vaultPath))
-            {
-                return null;
-            }
-
-            var directory = Path.GetDirectoryName(vaultPath);
+            var directory = VaultPaths.DefaultVaultDirectory;
             return string.IsNullOrEmpty(directory)
                 ? null
                 : Path.Combine(directory, LanguageFileName);

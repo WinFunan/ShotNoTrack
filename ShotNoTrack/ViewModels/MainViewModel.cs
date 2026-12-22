@@ -43,6 +43,11 @@ public partial class MainViewModel : ViewModelBase
     public bool IsVaultLocationControlAvailable =>
         PlatformServices.VaultLocationPicker is { IsSupported: true };
 
+    private static VaultEnvelopeProfile PlatformVaultEnvelopeProfile =>
+        PlatformServices.IsDesktopPlatform
+            ? VaultEnvelopeProfile.Windows
+            : VaultEnvelopeProfile.Standard;
+
     public ObservableCollection<string> Bases { get; } = new();
 
     [ObservableProperty]
@@ -368,6 +373,8 @@ public partial class MainViewModel : ViewModelBase
             Status = L.VaultPathUnavailable;
         }
 
+        SyncBoundHeaderKeyProtectorVaultPath();
+
         // First-run onboarding: show OOBE only when a location is selected but
         // no vault file exists yet. If desktop configured "do not persist
         // location", no path is loaded and the user must choose one first.
@@ -520,6 +527,7 @@ public partial class MainViewModel : ViewModelBase
         IsCreateRangeWarningVisible = false;
         IsVaultLocked = false;
         IsOobeVisible = false;
+        SyncBoundHeaderKeyProtectorVaultPath();
         Status = L.ExistingVaultOpened(
             vault.Config.BaseCount,
             vault.Config.SlotsPerBase,
@@ -616,6 +624,41 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsDangerEnhancedStressOptionVisible));
         OnPropertyChanged(nameof(IsDangerEmergencyExitVisible));
         OnPropertyChanged(nameof(IsVaultLocationControlAvailable));
+        SyncBoundHeaderKeyProtectorVaultPath();
+    }
+
+    private void SyncBoundHeaderKeyProtectorVaultPath()
+    {
+        if (PlatformServices.HeaderKeyProtector is not IVaultBoundHeaderKeyProtector bound)
+        {
+            return;
+        }
+
+        bound.SetActiveVaultPath(string.IsNullOrWhiteSpace(VaultPath) ? null : VaultPath);
+        byte[]? slot = null;
+        try
+        {
+            if (_vault is not null)
+            {
+                try
+                {
+                    slot = _vault.ReadKeystoreWrap();
+                }
+                catch
+                {
+                    slot = null;
+                }
+            }
+
+            bound.SetActiveKeystoreSlot(slot);
+        }
+        finally
+        {
+            if (slot is not null)
+            {
+                CryptographicOperations.ZeroMemory(slot);
+            }
+        }
     }
 
     [RelayCommand]
@@ -722,6 +765,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         VaultPath = newPath;
+        SyncBoundHeaderKeyProtectorVaultPath();
         VaultLocationStore.SaveSelection(newPath, DoNotPersistVaultLocation);
 
         var vaultExists = File.Exists(newPath);
@@ -944,7 +988,7 @@ public partial class MainViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            var blob = Vault.ReadKeystoreWrap(VaultPath);
+            var blob = Vault.ReadKeystoreWrap(VaultPath, PlatformVaultEnvelopeProfile);
             if (blob is null)
             {
                 Status = L.RecoveryUnlockPrompt;
@@ -1025,7 +1069,7 @@ public partial class MainViewModel : ViewModelBase
                 CryptographicOperations.ZeroMemory(headerKeyForPlatform);
             }
 
-            if (wrapped.Length != VaultLayout.EnvelopeKeystoreWrapSize)
+            if (wrapped.Length != vault.KeystoreWrapSize)
             {
                 CryptographicOperations.ZeroMemory(wrapped);
                 throw new CryptographicException("Unexpected Keystore wrap length.");
@@ -1112,12 +1156,13 @@ public partial class MainViewModel : ViewModelBase
                     CryptographicOperations.ZeroMemory(headerKeyForPlatform);
                 }
 
-                if (wrapped.Length != VaultLayout.EnvelopeKeystoreWrapSize)
+                if (wrapped.Length != _vault.KeystoreWrapSize)
                 {
                     throw new CryptographicException("Unexpected Keystore wrap length.");
                 }
 
                 _vault.SetKeystoreWrap(wrapped);
+                SyncBoundHeaderKeyProtectorVaultPath();
                 AppPreferences.KeystoreHeaderEnabled = true;
                 IsKeystoreHeaderEnabled = true;
                 if (IsLocalAutoUnlockEnabled)
@@ -1138,6 +1183,7 @@ public partial class MainViewModel : ViewModelBase
             {
                 protector.DeleteKeystoreKey();
                 _vault.ClearKeystoreWrap();
+                SyncBoundHeaderKeyProtectorVaultPath();
                 AppPreferences.KeystoreHeaderEnabled = false;
                 VaultHeaderSession.Clear();
                 IsKeystoreHeaderEnabled = false;
@@ -1400,10 +1446,16 @@ public partial class MainViewModel : ViewModelBase
             {
                 _vault?.Dispose();
                 _vault = null;
+                SyncBoundHeaderKeyProtectorVaultPath();
 
                 using var passwordSnapshot = _password.Clone();
                 var vault = await Task.Run(
-                    () => Vault.Create(VaultPath, passwordSnapshot.AsReadOnlySpan(), 0, config));
+                    () => Vault.Create(
+                        VaultPath,
+                        passwordSnapshot.AsReadOnlySpan(),
+                        0,
+                        config,
+                        PlatformVaultEnvelopeProfile));
                 _vault = vault;
                 _pendingOobeKeystoreEnable =
                     _oobeWasShown && IsOobeKeystoreRequested && IsKeystoreHeaderAvailable;
@@ -1434,6 +1486,7 @@ public partial class MainViewModel : ViewModelBase
                     VaultHeaderSession.Store(VaultPath, _headerKey.AsReadOnlySpan());
                 }
 
+                SyncBoundHeaderKeyProtectorVaultPath();
                 ApplyVaultConfig(vault.Config);
                 IsVaultLayoutExpanded = false;
                 IsOobeVisible = false;
@@ -2260,6 +2313,7 @@ public partial class MainViewModel : ViewModelBase
         // locked state; recovery/Keystore auth must be repeated to unlock again.
         _headerKey?.Dispose();
         _headerKey = null;
+        SyncBoundHeaderKeyProtectorVaultPath();
         IsVaultLocked = true;
         RefreshKeystoreProperties();
     }

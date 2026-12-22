@@ -33,7 +33,7 @@ dotnet add package ShotNoTrack.Core --prerelease
 or pin the preview version explicitly:
 
 ```bash
-dotnet add package ShotNoTrack.Core --version 0.1.0-preview.2
+dotnet add package ShotNoTrack.Core --version 0.1.0-preview.3
 ```
 
 ## Quick start
@@ -86,6 +86,22 @@ using (var session = reopened.UnlockBase(0, basePassword))
 `Vault.Create` produces the one-time recovery code; the Base password protects
 the Base's ML-KEM private key. Writing to a Base that has never been activated
 is possible with only its public key, but that data is permanently unrecoverable.
+
+### Envelope profiles (`.snt` / `.sntw`)
+
+`Vault.Create(..., envelopeProfile: VaultEnvelopeProfile.Windows)` creates a
+Windows-profile container (conventionally `vault.sntw`) that keeps the same
+512-byte random-looking header and file geometry as the standard `.snt` v4
+layout, but re-lays the header envelope to include a 268-byte inline CNG wrap
+slot (recovery 76 + manifest 92 + auto-unlock 76 + CNG 268 = 512 bytes). The
+non-exportable CNG private key remains in the platform key store; only its
+RSA-2048 OAEP-SHA256 wrapped vault header key, metadata and a 10-byte token are
+stored in the inline slot. `Vault.Open`/`Vault.OpenWithHeaderKey` auto-detect
+the envelope profile from authenticated manifest decryption, and
+`Vault.ReadKeystoreWrap(path, VaultEnvelopeProfile.Windows)` or the instance
+`ReadKeystoreWrap()` reads the profile-appropriate keystore wrap slot. Standard
+`.snt` Android/test behavior is unchanged. A future unified exchange format is
+planned to reconcile the two profiles.
 
 ## Documentation
 

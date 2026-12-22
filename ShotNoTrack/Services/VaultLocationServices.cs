@@ -5,9 +5,9 @@ namespace ShotNoTrack.Services;
 
 /// <summary>
 /// Platform folder picker used by the desktop host to choose the vault
-/// container directory. The vault itself is always named vault.snt inside the
-/// chosen directory. Implementations must not rely on shell/Shell MRU history
-/// or record the previously opened folder.
+/// container directory. The Windows vault itself is always named vault.sntw
+/// inside the chosen directory. Implementations must not rely on shell/Shell
+/// MRU history or record the previously opened folder.
 /// </summary>
 public interface IVaultLocationPicker
 {
@@ -22,10 +22,10 @@ public interface IVaultLocationPicker
 }
 
 /// <summary>
-/// Desktop vault-container location preference store. Standard app preferences
-/// (including this store's own files, auto-unlock key and Windows CNG wrap
-/// file) stay in the app's local data directory; only the vault.snt path is
-/// affected by the custom location.
+/// Desktop vault-container location preference store. App preferences and the
+/// auto-unlock key stay in the app's local data directory; only the vault.sntw
+/// path is affected by the custom location. Windows CNG wrap data is inline in
+/// the .sntw container header and moves with the container.
 ///
 /// When "do not persist location" is enabled, only a boolean preference is
 /// stored. Any previously stored custom path file is overwritten and deleted,
@@ -33,7 +33,7 @@ public interface IVaultLocationPicker
 /// </summary>
 public static class VaultLocationStore
 {
-    public const string VaultFileName = "vault.snt";
+    public const string VaultFileName = "vault.sntw";
     private const string LocationFileName = "vault_location.txt";
     private const string DoNotPersistFileName = "vault_location_ephemeral.txt";
 
@@ -58,7 +58,7 @@ public static class VaultLocationStore
         }
 
         requiresManualSelection = false;
-        return TryReadPersistedVaultPath() ?? VaultPaths.DefaultVaultPath;
+        return TryReadPersistedVaultPath() ?? VaultPaths.DefaultWindowsVaultPath;
     }
 
     public static string CombineFolderAndVaultPath(string folder)
@@ -114,7 +114,7 @@ public static class VaultLocationStore
         {
             return string.Equals(
                 Path.GetFullPath(vaultPath),
-                Path.GetFullPath(VaultPaths.DefaultVaultPath),
+                Path.GetFullPath(VaultPaths.DefaultWindowsVaultPath),
                 StringComparison.OrdinalIgnoreCase);
         }
         catch
@@ -271,13 +271,7 @@ public static class VaultLocationStore
     {
         try
         {
-            var defaultVaultPath = VaultPaths.DefaultVaultPath;
-            if (string.IsNullOrWhiteSpace(defaultVaultPath))
-            {
-                return null;
-            }
-
-            var directory = Path.GetDirectoryName(defaultVaultPath);
+            var directory = VaultPaths.DefaultVaultDirectory;
             return string.IsNullOrEmpty(directory) ? null : Path.Combine(directory, fileName);
         }
         catch

@@ -4,7 +4,7 @@ namespace ShotNoTrack.Core;
 
 public static class VaultPaths
 {
-    public static string DefaultVaultPath
+    public static string DefaultVaultDirectory
     {
         get
         {
@@ -26,7 +26,11 @@ public static class VaultPaths
 
             var dir = Path.Combine(root, "ShotNoTrack");
             Directory.CreateDirectory(dir);
-            return Path.Combine(dir, "vault.snt");
+            return dir;
         }
     }
+
+    public static string DefaultVaultPath => Path.Combine(DefaultVaultDirectory, "vault.snt");
+
+    public static string DefaultWindowsVaultPath => Path.Combine(DefaultVaultDirectory, "vault.sntw");
 }

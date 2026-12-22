@@ -2,11 +2,12 @@
 namespace ShotNoTrack.Desktop;
 
 /// <summary>
-/// Process-wide single-instance guard for the Windows desktop host. All
-/// desktop instances point at the same vault.snt and CNG wrap file, so two
-/// live processes could otherwise interleave writes, delete each other's CNG
-/// keys, or keep separate unlocked sessions. The mutex is per interactive
-/// session (Local\) so separate Windows users remain independent.
+/// Process-wide single-instance guard for the Windows desktop host. Desktop
+/// instances normally share the same vault.sntw container (with the CNG wrap
+/// data inline in its header), so two live processes could otherwise
+/// interleave writes, delete each other's CNG keys, or keep separate unlocked
+/// sessions. The mutex is per interactive session (Local\) so separate
+/// Windows users remain independent.
 /// </summary>
 internal sealed class SingleInstanceGuard : IDisposable
 {

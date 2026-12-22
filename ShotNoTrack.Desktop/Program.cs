@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1
 using System.Runtime.InteropServices;
-using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Text;
 using Avalonia;
@@ -84,28 +83,27 @@ internal static class Program
 
     /// <summary>
     /// Non-GUI CNG integration self-test used by Windows Desktop CI. It uses
-    /// an isolated key name and temporary wrap file so it never touches the
-    /// user's vault, CNG key, or production wrap file. Exit code 0 means
-    /// wrap/unwrap/tamper rejection/cleanup all succeeded; 2 means no CNG
-    /// provider is available on this machine.
+    /// an isolated key name and a temporary .sntw vault so it never touches the
+    /// user's vault or CNG key. Exit code 0 means wrap/unwrap/inline-slot
+    /// tamper rejection/cleanup all succeeded; 2 means no CNG provider is
+    /// available on this machine.
     /// </summary>
     private static int RunCngSelfTest()
     {
         var suffix = Guid.NewGuid().ToString("N");
         var keyName = "ShotNoTrack_SelfTest_" + suffix;
-        var wrapPath = Path.Combine(Path.GetTempPath(), "snt-cng-selftest-" + suffix + ".cngwrap");
+        var vaultPath = Path.Combine(Path.GetTempPath(), "snt-cng-selftest-" + suffix + ".sntw");
         var protector = new WindowsCngHeaderKeyProtector(
             keyName,
-            wrapPath,
             windowHandleProvider: null,
             requireUserPresence: false,
             allowSoftwareFallback: true);
+        Vault? vault = null;
         byte[]? headerKey = null;
-        byte[]? token = null;
+        byte[]? slot = null;
+        byte[]? slotFromVault = null;
         byte[]? unwrapped = null;
-        byte[]? badToken = null;
-        byte[]? originalWrap = null;
-        byte[]? tamperedWrap = null;
+        byte[]? badSlot = null;
         try
         {
             if (!protector.IsAvailable)
@@ -114,38 +112,44 @@ internal static class Program
                 return 2;
             }
 
-            if (protector.HasKeystoreKey)
+            var config = new VaultConfig(1, 1, VaultLayout.MinSlotBodySize);
+            vault = Vault.Create(
+                vaultPath,
+                "cng-self-test-password",
+                0,
+                config,
+                VaultEnvelopeProfile.Windows);
+            protector.SetActiveVaultPath(vaultPath);
+
+            if (vault.EnvelopeProfile != VaultEnvelopeProfile.Windows ||
+                vault.KeystoreWrapSize != VaultLayout.WindowsEnvelopeCngWrapSize ||
+                protector.HasKeystoreKey)
             {
-                Console.Error.WriteLine("CNG self-test failed: fresh test key unexpectedly exists.");
+                Console.Error.WriteLine("CNG self-test failed: .sntw profile or clean slot state is invalid.");
                 return 3;
             }
 
             headerKey = RandomNumberGenerator.GetBytes(VaultLayout.HeaderKeySize);
-            token = protector.WrapHeaderKeyAsync(headerKey).GetAwaiter().GetResult();
-            if (token.Length != VaultLayout.EnvelopeKeystoreWrapSize)
+            slot = protector.WrapHeaderKeyAsync(headerKey).GetAwaiter().GetResult();
+            if (slot.Length != VaultLayout.WindowsEnvelopeCngWrapSize)
             {
-                Console.Error.WriteLine($"CNG self-test failed: unexpected token length {token.Length}.");
+                Console.Error.WriteLine($"CNG self-test failed: unexpected wrap slot length {slot.Length}.");
                 return 4;
             }
 
-            if (!protector.HasKeystoreKey || !File.Exists(wrapPath))
+            vault.SetKeystoreWrap(slot);
+            slotFromVault = vault.ReadKeystoreWrap();
+            protector.SetActiveKeystoreSlot(slotFromVault);
+            if (!protector.HasKeystoreKey ||
+                slotFromVault is null ||
+                slotFromVault.Length != VaultLayout.WindowsEnvelopeCngWrapSize)
             {
-                Console.Error.WriteLine("CNG self-test failed: persisted key or wrap file missing.");
+                Console.Error.WriteLine("CNG self-test failed: persisted key or inline wrap slot missing.");
                 return 5;
             }
 
-            if (OperatingSystem.IsWindows())
-            {
-                var acl = new FileInfo(wrapPath).GetAccessControl();
-                if (!acl.AreAccessRulesProtected)
-                {
-                    Console.Error.WriteLine("CNG self-test failed: wrap file ACL inheritance was not removed.");
-                    return 11;
-                }
-            }
-
             Console.WriteLine($"CNG self-test provider: {protector.ActiveProviderName ?? "unknown"}");
-            unwrapped = protector.UnwrapHeaderKeyAsync(token).GetAwaiter().GetResult();
+            unwrapped = protector.UnwrapHeaderKeyAsync(slotFromVault).GetAwaiter().GetResult();
             if (unwrapped is null ||
                 !CryptographicOperations.FixedTimeEquals(headerKey, unwrapped))
             {
@@ -153,42 +157,40 @@ internal static class Program
                 return 6;
             }
 
-            badToken = (byte[])token.Clone();
-            badToken[0] ^= 0x01;
-            if (protector.UnwrapHeaderKeyAsync(badToken).GetAwaiter().GetResult() is not null)
+            badSlot = (byte[])slotFromVault.Clone();
+            badSlot[VaultLayout.WindowsCngWrapTokenOffset] ^= 0x01;
+            if (protector.UnwrapHeaderKeyAsync(badSlot).GetAwaiter().GetResult() is not null)
             {
                 Console.Error.WriteLine("CNG self-test failed: mismatched token was accepted.");
                 return 7;
             }
 
-            originalWrap = File.ReadAllBytes(wrapPath);
-            tamperedWrap = (byte[])originalWrap.Clone();
-            tamperedWrap[^1] ^= 0x01;
-            File.WriteAllBytes(wrapPath, tamperedWrap);
-            if (protector.UnwrapHeaderKeyAsync(token).GetAwaiter().GetResult() is not null)
+            badSlot = (byte[])slotFromVault.Clone();
+            badSlot[VaultLayout.WindowsCngWrapCiphertextOffset + VaultLayout.WindowsCngWrapCiphertextSize - 1] ^= 0x01;
+            if (protector.UnwrapHeaderKeyAsync(badSlot).GetAwaiter().GetResult() is not null)
             {
                 Console.Error.WriteLine("CNG self-test failed: tampered wrap ciphertext was accepted.");
                 return 8;
             }
 
-            tamperedWrap = (byte[])originalWrap.Clone();
-            tamperedWrap[9] = (byte)(originalWrap[9] == 1 ? 2 : 1);
-            File.WriteAllBytes(wrapPath, tamperedWrap);
-            if (protector.UnwrapHeaderKeyAsync(token).GetAwaiter().GetResult() is not null)
+            badSlot = (byte[])slotFromVault.Clone();
+            badSlot[VaultLayout.WindowsCngWrapProviderOffset] ^= 0x01;
+            if (protector.UnwrapHeaderKeyAsync(badSlot).GetAwaiter().GetResult() is not null)
             {
                 Console.Error.WriteLine("CNG self-test failed: tampered provider metadata was accepted.");
                 return 12;
             }
 
-            File.WriteAllBytes(wrapPath, originalWrap);
             protector.DeleteKeystoreKey();
-            if (protector.HasKeystoreKey || File.Exists(wrapPath))
+            vault.ClearKeystoreWrap();
+            protector.SetActiveKeystoreSlot(null);
+            if (protector.HasKeystoreKey)
             {
-                Console.Error.WriteLine("CNG self-test failed: key or wrap file remained after delete.");
+                Console.Error.WriteLine("CNG self-test failed: key or inline wrap remained after delete.");
                 return 9;
             }
 
-            Console.WriteLine("CNG self-test passed: wrap, unwrap, tamper rejection and cleanup succeeded.");
+            Console.WriteLine("CNG self-test passed: .sntw inline-slot wrap, unwrap, tamper rejection and cleanup succeeded.");
             return 0;
         }
         catch (Exception ex)
@@ -199,22 +201,22 @@ internal static class Program
         finally
         {
             protector.DeleteKeystoreKey();
+            vault?.Dispose();
             if (headerKey is not null) CryptographicOperations.ZeroMemory(headerKey);
-            if (token is not null) CryptographicOperations.ZeroMemory(token);
+            if (slot is not null) CryptographicOperations.ZeroMemory(slot);
+            if (slotFromVault is not null) CryptographicOperations.ZeroMemory(slotFromVault);
             if (unwrapped is not null) CryptographicOperations.ZeroMemory(unwrapped);
-            if (badToken is not null) CryptographicOperations.ZeroMemory(badToken);
-            if (originalWrap is not null) CryptographicOperations.ZeroMemory(originalWrap);
-            if (tamperedWrap is not null) CryptographicOperations.ZeroMemory(tamperedWrap);
+            if (badSlot is not null) CryptographicOperations.ZeroMemory(badSlot);
             try
             {
-                if (File.Exists(wrapPath))
+                if (File.Exists(vaultPath))
                 {
-                    File.Delete(wrapPath);
+                    File.Delete(vaultPath);
                 }
             }
             catch
             {
-                // Best-effort cleanup of the isolated test wrap file.
+                // Best-effort cleanup of the isolated test vault.
             }
         }
     }

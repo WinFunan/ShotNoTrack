@@ -55,6 +55,23 @@ public interface IVaultHeaderKeyProtector
 }
 
 /// <summary>
+/// Optional capability for protectors that keep their wrapped material inside
+/// the active vault container (Windows .sntw inline CNG slot) and therefore
+/// need the current vault path for presence checks and provider display.
+/// </summary>
+public interface IVaultBoundHeaderKeyProtector
+{
+    void SetActiveVaultPath(string? vaultPath);
+
+    /// <summary>
+    /// Supplies a copy of the inline keystore wrap slot for the currently open
+    /// vault, or null when no vault is open. Protectors can use this instead of
+    /// reopening the locked vault file.
+    /// </summary>
+    void SetActiveKeystoreSlot(byte[]? keystoreSlot);
+}
+
+/// <summary>
 /// Optional descriptive capability exposed by a header-key protector so UI can
 /// show which backing provider (for example Windows TPM vs software KSP) is
 /// actually protecting the current vault header.
