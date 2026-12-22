@@ -133,8 +133,8 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string DangerModeHint => IsDesktopHost
         ? Pick(
-            "开启后：操作完成会自动清空密码、所有输入框、选中的 Base、状态、列表与已解密内容，并锁定已解锁会话；同时会在开启、离开页面、清空界面、操作完成与退出时尽可能高频地吊销 15 分钟头密钥认证会话缓存（当前已打开界面仍可正常使用）。不会持久化保存。桌面版开启后，主界面与 Base 操作窗口会显示“应急退出（危险模式）”按钮，立即清理会话并强制退出进程；当前不监听息屏或强晃动。",
-            "When enabled: completing an operation clears the password, all input fields, the selected base, status, lists and decrypted content and locks the unlocked session; the 15-minute header-key auth-session cache is also revoked as frequently as possible (on enabling, leaving the screen, clearing the UI, completing operations, and exit) without disrupting the currently open screen. Not persisted. On desktop, an \"Emergency exit (Danger Mode)\" button appears in the main and Base windows to clear sessions and force-exit the process immediately; screen-off and strong shaking are not currently monitored.")
+            "开启后：操作完成会自动清空密码、所有输入框、选中的 Base、状态、列表与已解密内容，并锁定已解锁会话；同时会在开启、离开页面、清空界面、操作完成与退出时尽可能高频地吊销 15 分钟头密钥认证会话缓存（当前已打开界面仍可正常使用）。不会持久化保存。桌面版开启后，主界面与 Base 操作窗口会显示“应急退出（危险模式）”按钮，立即清理会话并强制退出进程；还可启用下方的“按住 F8 操作 Base”子选项；当前不监听息屏或强晃动。",
+            "When enabled: completing an operation clears the password, all input fields, the selected base, status, lists and decrypted content and locks the unlocked session; the 15-minute header-key auth-session cache is also revoked as frequently as possible (on enabling, leaving the screen, clearing the UI, completing operations, and exit) without disrupting the currently open screen. Not persisted. On desktop, an \"Emergency exit (Danger Mode)\" button appears in the main and Base windows to clear sessions and force-exit the process immediately, and the optional \"hold F8 while operating Base\" sub-option below can be enabled; screen-off and strong shaking are not currently monitored.")
         : Pick(
             "开启后：拍摄完成会自动清空密码、所有输入框、选中的 Base、状态、列表与已解密内容，并锁定已解锁会话；同时会在开启、切到后台/暂停、离开页面、清空界面、拍摄/操作完成与退出时尽可能高频地吊销 15 分钟头密钥认证会话缓存（当前已打开界面仍可正常使用）；检测到息屏将直接退出应用。不会持久化保存。",
             "When enabled: after a capture, the password, all input fields, the selected base, status, lists and decrypted content are cleared and the unlocked session is locked; the 15-minute header-key auth-session cache is also revoked as frequently as possible (on enabling, background/pause, leaving the screen, clearing the UI, completing captures/operations, and exit) without disrupting the currently open screen; turning the screen off exits the app immediately. Not persisted.");
@@ -146,6 +146,22 @@ public sealed class Localization : INotifyPropertyChanged
     public string DangerEnhancedStressHint => Pick(
         "仅在危险模式开启时生效。开启后：检测到强烈晃动等同息屏触发应激，立即清空并退出应用；进入 Base/Slot 操作页后，必须用一根手指持续按住页面底部固定的使能区才能操作，另一根手指可正常滚动/读取/写入；松开或失去触点同样立即触发应激退出。",
         "Only active while Danger Mode is enabled. When on: strong shaking is treated like screen-off emergency stress and immediately clears/exits the app; after entering the Base/slot page, one finger must continuously hold the fixed enable area at the bottom before slot operations work, while another finger can scroll/read/write normally; releasing or losing that touch also immediately triggers emergency exit.");
+
+    public string DangerPcHoldKeyLabel => Pick(
+        "子选项：操作 Base 时必须按住 F8（松开或失去焦点触发应激退出）",
+        "Sub-option: hold F8 while operating Base (release or focus loss triggers emergency exit)");
+
+    public string DangerPcHoldKeyHint => Pick(
+        "仅在桌面版危险模式开启时生效。开启后进入 Base 操作窗口时必须持续按住 F8 才能操作；松开 F8、窗口失去焦点（例如 Alt+Tab、打开系统文件对话框或相机窗口）或未按住 F8 就关闭 Base 窗口，都会立即清理会话并触发应激退出。需要正常关闭 Base 时，请先持续按住 F8，再点击关闭按钮或窗口关闭按钮。该选项适合高风险场景，操作前请确认已了解误触发会直接终止应用。",
+        "Only active while Danger Mode is enabled on desktop. When on, you must hold F8 continuously in the Base operations window before operations are enabled; releasing F8, losing window focus (for example Alt+Tab, a system file dialog or the camera window), or closing the Base window without holding F8 immediately clears the session and triggers emergency exit. To close Base normally, keep holding F8 while clicking the Close button or the window close button. This option is intended for high-risk situations; be aware that an accidental trigger terminates the app immediately.");
+
+    public string DangerDesktopHoldBarIdle => Pick(
+        "按住 F8 以启用 Base 操作（松开、失去焦点或直接关闭窗口将触发应激退出）",
+        "Press and hold F8 to enable Base operations (releasing, losing focus or closing without holding triggers emergency exit)");
+
+    public string DangerDesktopHoldBarActive => Pick(
+        "Base 操作已使能：请持续按住 F8；松开或失去焦点将触发应激退出",
+        "Base operations enabled: keep holding F8; releasing or losing focus triggers emergency exit");
 
     public string DangerHoldBarIdle => Pick(
         "按住此处以启用 Slot 页面（另一根手指操作；松开将触发应激退出）",

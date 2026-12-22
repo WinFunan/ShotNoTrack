@@ -30,6 +30,8 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
     public bool IsDangerHoldRequired { get; }
 
+    public bool IsDangerPointerHoldAvailable => !PlatformServices.IsDesktopPlatform;
+
     public bool IsCaptureSupported => PlatformServices.BaseOperationsCamera is { IsSupported: true };
 
     public bool IsDangerEmergencyExitVisible =>
@@ -39,9 +41,9 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
     public bool IsSlotContentEnabled => !IsDangerHoldRequired || IsHoldRequirementSatisfied;
 
-    public string HoldBarText => IsHoldRequirementSatisfied
-        ? L.DangerHoldBarActive
-        : L.DangerHoldBarIdle;
+    public string HoldBarText => PlatformServices.IsDesktopPlatform
+        ? (IsHoldRequirementSatisfied ? L.DangerDesktopHoldBarActive : L.DangerDesktopHoldBarIdle)
+        : (IsHoldRequirementSatisfied ? L.DangerHoldBarActive : L.DangerHoldBarIdle);
 
     public ObservableCollection<string> Slots { get; } = new();
 
@@ -126,8 +128,9 @@ public partial class BaseOperationsViewModel : ViewModelBase
         _closeAction = closeAction;
         IsDangerHoldRequired = context is not null &&
             DangerModeState.IsEnabled &&
-            !PlatformServices.IsDesktopPlatform &&
-            AppPreferences.DangerEnhancedStressEnabled;
+            (PlatformServices.IsDesktopPlatform
+                ? AppPreferences.DangerPcHoldKeyEnabled
+                : AppPreferences.DangerEnhancedStressEnabled);
         _isHoldRequirementSatisfied = !IsDangerHoldRequired;
         Localization.Current.PropertyChanged += OnLocalizationChanged;
         _screenOffMaintenanceHandler = ApplyScreenOffMaintenanceAsync;
@@ -193,6 +196,21 @@ public partial class BaseOperationsViewModel : ViewModelBase
             return;
         }
 
+        TriggerDangerHoldFailure();
+    }
+
+    /// <summary>
+    /// Fails the dead-man's switch when the required key/focus is lost or the
+    /// window is closed without an active hold. Also used by the desktop host
+    /// when the Base window loses focus while hold protection is required.
+    /// </summary>
+    public void TriggerDangerHoldFailure()
+    {
+        if (_disposed || !IsDangerHoldRequired || _holdStressTriggered)
+        {
+            return;
+        }
+
         _holdStressTriggered = true;
         IsHoldRequirementSatisfied = false;
         ClearLoadedSlot();
@@ -215,7 +233,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
             return true;
         }
 
-        Status = L.DangerHoldBarIdle;
+        Status = HoldBarText;
         return false;
     }
 

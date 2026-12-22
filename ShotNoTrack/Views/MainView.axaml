@@ -59,6 +59,16 @@
                            Opacity="0.7"
                            TextWrapping="Wrap"
                            Margin="20,0,0,0" />
+                <CheckBox Content="{Binding L.DangerPcHoldKeyLabel}"
+                          IsChecked="{Binding IsDangerPcHoldKeyEnabled, Mode=TwoWay}"
+                          IsVisible="{Binding IsDangerPcHoldKeyOptionVisible}"
+                          Margin="20,0,0,0" />
+                <TextBlock Text="{Binding L.DangerPcHoldKeyHint}"
+                           IsVisible="{Binding IsDangerPcHoldKeyOptionVisible}"
+                           FontSize="11"
+                           Opacity="0.7"
+                           TextWrapping="Wrap"
+                           Margin="20,0,0,0" />
 
                 <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0">
                     <TextBlock Grid.Column="0"

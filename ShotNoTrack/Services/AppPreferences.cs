@@ -22,6 +22,7 @@ public static class AppPreferences
     private const string KeystoreHeaderFileName = "keystore_header.txt";
     private const string LocalAutoUnlockFileName = "local_auto_unlock.txt";
     private const string DangerEnhancedStressFileName = "danger_enhanced_stress.txt";
+    private const string DangerPcHoldKeyFileName = "danger_pc_hold_key.txt";
     private const string VideoOverflowSlotPickerFileName = "video_overflow_slot_picker.txt";
     private const string AccessibilityBlockedFileName = "accessibility_blocked.txt";
     private const string TapjackingProtectionFileName = "tapjacking_protection.txt";
@@ -34,6 +35,7 @@ public static class AppPreferences
     private static bool? _keystoreHeaderEnabled;
     private static bool? _localAutoUnlockEnabled;
     private static bool? _dangerEnhancedStressEnabled;
+    private static bool? _dangerPcHoldKeyEnabled;
     private static bool? _videoOverflowSlotPickerEnabled;
     private static bool? _accessibilityBlocked;
     private static bool? _tapjackingProtectionEnabled;
@@ -134,6 +136,26 @@ public static class AppPreferences
 
             _dangerEnhancedStressEnabled = value;
             TrySaveBool(DangerEnhancedStressFileName, value);
+        }
+    }
+
+    /// <summary>
+    /// Windows desktop Danger Mode sub-option: require continuously holding F8
+    /// while operating a Base; releasing the key, losing window focus or
+    /// closing the Base window without an active hold triggers emergency exit.
+    /// </summary>
+    public static bool DangerPcHoldKeyEnabled
+    {
+        get => _dangerPcHoldKeyEnabled ??= TryLoadBool(DangerPcHoldKeyFileName) ?? false;
+        set
+        {
+            if (_dangerPcHoldKeyEnabled == value)
+            {
+                return;
+            }
+
+            _dangerPcHoldKeyEnabled = value;
+            TrySaveBool(DangerPcHoldKeyFileName, value);
         }
     }
 

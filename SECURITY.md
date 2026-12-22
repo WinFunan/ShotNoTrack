@@ -45,7 +45,7 @@ This is a volunteer project without a bug bounty or a formal response/fix SLA, b
 - 密钥管理：密码/恢复密钥处理、Android Keystore/BiometricPrompt 绑定、Windows Hello 门控的 CNG/TPM 头密钥包装与 `.sntw` 容器头内联 CNG 槽、便捷自动解锁、密钥升级与回退；
 - 明文临时文件清理：视频临时 MP4、自动解锁 `.tmp`、启动清扫、危险模式退出时序；
 - Android 权限、Activity 导出、`FLAG_SECURE`、无障碍屏蔽与 OOBE/设置边界；
-- Windows 桌面/MSIX：`runFullTrust` 清单 XML allowlist 与无网络能力校验、单实例互斥锁、窗口捕获排除（`SetWindowDisplayAffinity`）、文件导入/导出内存处理与覆盖失败保护、USB 摄像头（MIT UsbCamera/MotionJPEGWriter）尺寸边界/帧清洗与内存 AVI 录制、恢复密钥/Windows Hello 门控 CNG 内联槽/便捷自动解锁、危险模式应急退出与强制进程终止、外部链接白名单与窗口生命周期；
+- Windows 桌面/MSIX：`runFullTrust` 清单 XML allowlist 与无网络能力校验、单实例互斥锁、窗口捕获排除（`SetWindowDisplayAffinity`）、文件导入/导出内存处理与覆盖失败保护、USB 摄像头（MIT UsbCamera/MotionJPEGWriter）尺寸边界/帧清洗与内存 AVI 录制、恢复密钥/Windows Hello 门控 CNG 内联槽/便捷自动解锁、危险模式应急退出与强制进程终止、桌面危险模式“操作 Base 时必须按住 F8”断联子选项（松开/失焦/未按住关闭窗口触发强制退出）、外部链接白名单与窗口生命周期；
 - 构建与发布链路：GitHub Actions 最小权限、Action SHA 固定、仅 APK 的 Artifact Attestation、签名密钥处理（Android keystore 与 Windows PFX/证书存储）以及 main + 受保护 `release` 环境审批。
 
 We welcome reports in these areas:
@@ -54,7 +54,7 @@ We welcome reports in these areas:
 - Key management: password/recovery-key handling, Android Keystore/BiometricPrompt binding, Windows Hello-gated Windows CNG/TPM header-key wrapping and the `.sntw` inline CNG slot, convenience auto-unlock, key upgrade and fallback paths;
 - Plaintext temporary-file cleanup: temporary MP4 video, auto-unlock `.tmp` files, startup sweep, and Danger Mode exit timing;
 - Android permissions, exported Activities, `FLAG_SECURE`, accessibility blocking, and OOBE/Settings boundaries;
-- Windows desktop/MSIX: `runFullTrust` manifest XML allowlist and no-network-capability checks, single-instance mutex, window capture exclusion (`SetWindowDisplayAffinity`), file import/export memory handling and overwrite-failure protection, USB camera (MIT UsbCamera/MotionJPEGWriter) dimension bounds/frame sanitization and in-memory AVI recording, recovery-key/Windows Hello-gated CNG inline-slot/convenience auto-unlock handling, Danger Mode emergency exit with forced process termination, external-link allowlist, and window lifecycle;
+- Windows desktop/MSIX: `runFullTrust` manifest XML allowlist and no-network-capability checks, single-instance mutex, window capture exclusion (`SetWindowDisplayAffinity`), file import/export memory handling and overwrite-failure protection, USB camera (MIT UsbCamera/MotionJPEGWriter) dimension bounds/frame sanitization and in-memory AVI recording, recovery-key/Windows Hello-gated CNG inline-slot/convenience auto-unlock handling, Danger Mode emergency exit with forced process termination, the desktop Danger Mode hold-F8 dead-man's switch while operating Base (release/focus loss/closing without hold triggers forced exit), external-link allowlist, and window lifecycle;
 - Build and release pipeline: GitHub Actions least privilege, pinned action SHAs, APK-only Artifact Attestation, signing-key handling (Android keystore and Windows PFX/certificate store), and main + protected `release` environment approval.
 
 以下内容已在 [威胁模型与应对](THREAT_MODEL.md) 的“已知限制与残余风险”中披露，通常不属于新的漏洞报告；如果发现绕过已披露缓解措施的新路径，仍然欢迎报告：

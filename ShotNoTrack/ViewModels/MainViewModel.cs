@@ -161,6 +161,11 @@ public partial class MainViewModel : ViewModelBase
     public bool IsDangerEnhancedStressOptionVisible =>
         IsDangerModeEnabled && IsDangerEnhancedStressAvailable;
 
+    public bool IsDangerPcHoldKeyAvailable => PlatformServices.IsDesktopPlatform;
+
+    public bool IsDangerPcHoldKeyOptionVisible =>
+        IsDangerModeEnabled && IsDangerPcHoldKeyAvailable;
+
     [RelayCommand]
     private void ToggleVaultLayout()
     {
@@ -175,6 +180,7 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDangerEnhancedStressOptionVisible))]
+    [NotifyPropertyChangedFor(nameof(IsDangerPcHoldKeyOptionVisible))]
     [NotifyPropertyChangedFor(nameof(IsDangerEmergencyExitVisible))]
     private bool _isDangerModeEnabled;
 
@@ -193,6 +199,15 @@ public partial class MainViewModel : ViewModelBase
     partial void OnIsDangerEnhancedStressEnabledChanged(bool value)
     {
         AppPreferences.DangerEnhancedStressEnabled = value;
+        RevokeDangerGraceSession();
+    }
+
+    [ObservableProperty]
+    private bool _isDangerPcHoldKeyEnabled = AppPreferences.DangerPcHoldKeyEnabled;
+
+    partial void OnIsDangerPcHoldKeyEnabledChanged(bool value)
+    {
+        AppPreferences.DangerPcHoldKeyEnabled = value;
         RevokeDangerGraceSession();
     }
 
@@ -623,6 +638,10 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsDangerEnhancedStressAvailable));
         OnPropertyChanged(nameof(IsDangerEnhancedStressOptionVisible));
         OnPropertyChanged(nameof(IsDangerEmergencyExitVisible));
+        OnPropertyChanged(nameof(IsDangerEnhancedStressAvailable));
+        OnPropertyChanged(nameof(IsDangerEnhancedStressOptionVisible));
+        OnPropertyChanged(nameof(IsDangerPcHoldKeyAvailable));
+        OnPropertyChanged(nameof(IsDangerPcHoldKeyOptionVisible));
         OnPropertyChanged(nameof(IsVaultLocationControlAvailable));
         SyncBoundHeaderKeyProtectorVaultPath();
     }
