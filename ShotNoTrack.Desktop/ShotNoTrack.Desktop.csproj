@@ -5,6 +5,10 @@
     <!-- Windows 10 2004+ TFM provides the WinRT UserConsentVerifier interop
          used for the per-wrap/unwrap Windows Hello consent prompt. -->
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <!-- Allow cross-platform solution restore (Android CI restores the whole
+         solution on Linux); building/running the Windows host still occurs on
+         Windows. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
