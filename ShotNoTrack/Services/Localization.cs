@@ -445,6 +445,14 @@ public sealed class Localization : INotifyPropertyChanged
     public string OobeStartButton => Pick("开始使用", "Get started");
 
     // Desktop vault container location.
+    public string PcRandomizeContainerDatesLabel => Pick(
+        "操作容器后随机化容器文件日期（创建/修改/访问时间）",
+        "Randomize container file dates after container operations (creation/modification/access times)");
+
+    public string PcRandomizeContainerDatesHint => Pick(
+        "默认启用，仅 Windows 桌面版生效。每次写入/清空 Slot、激活/更新 Base、应用 cover traffic、更新密钥包装等容器操作后，会尽力将 vault.sntw 的创建时间、最后修改时间、最后访问时间以及（Windows 支持时）变更时间随机化为过去 2–365 天内的不同时间，以掩盖真实操作时间。部分文件系统、同步盘或备份工具可能拒绝或覆盖这些时间；目录时间、NTFS 日志、快照、云同步与备份仍可能保留真实活动记录。关闭后操作容器不再修改容器文件日期。",
+        "Enabled by default and effective only on Windows desktop. After container operations such as writing/clearing Slots, activating/updating Bases, applying cover traffic or updating key wraps, the app best-effort randomizes the vault.sntw creation, last-write, last-access and (where Windows supports it) change timestamps to varied times 2–365 days in the past to mask real operation times. Some filesystems, sync clients or backup tools may reject or overwrite these times; directory timestamps, NTFS logs, snapshots, cloud sync and backups may still retain real activity records. When disabled, container operations no longer change container file dates.");
+
     public string VaultLocationHeading => Pick("容器位置", "Vault location");
 
     public string VaultLocationHint => Pick(

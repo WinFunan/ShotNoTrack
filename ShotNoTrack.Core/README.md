@@ -33,7 +33,7 @@ dotnet add package ShotNoTrack.Core --prerelease
 or pin the preview version explicitly:
 
 ```bash
-dotnet add package ShotNoTrack.Core --version 0.1.0-preview.3
+dotnet add package ShotNoTrack.Core --version 0.1.0-preview.4
 ```
 
 ## Quick start
@@ -86,6 +86,18 @@ using (var session = reopened.UnlockBase(0, basePassword))
 `Vault.Create` produces the one-time recovery code; the Base password protects
 the Base's ML-KEM private key. Writing to a Base that has never been activated
 is possible with only its public key, but that data is permanently unrecoverable.
+
+### File timestamp obfuscation
+
+`Vault.FileTimestampObfuscation` lets a host choose the post-operation file
+timestamp policy: `ManifestDefault` (existing v4 manifest-driven mtime
+randomization only), `Disabled` (no timestamp changes), or `AllTimestamps`
+(best-effort randomization of creation, last-access, last-write and, on
+Windows, change timestamps to varied times 2–365 days in the past). The same
+value can be passed to `Vault.Create`, `Vault.Open` and
+`Vault.OpenWithHeaderKey`; `Vault.ApplyFileTimestampObfuscation()` applies it
+immediately. Timestamp changes are best-effort and filesystem, sync, backup or
+filesystem-log behavior may still retain real activity metadata.
 
 ### Envelope profiles (`.snt` / `.sntw`)
 

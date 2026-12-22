@@ -160,6 +160,165 @@ public sealed class VaultWindowsEnvelopeTests : IDisposable
         }
     }
 
+    [Fact]
+    public void AllTimestampsMode_RandomizesDatesAfterContainerOperation()
+    {
+        var path = Path.Combine(_tempDirectory, "all-dates.sntw");
+        var config = new VaultConfig(1, 1, VaultLayout.MinSlotBodySize);
+        try
+        {
+            using (var vault = Vault.Create(
+                       path,
+                       "base-password",
+                       0,
+                       config,
+                       VaultEnvelopeProfile.Windows,
+                       VaultFileTimestampObfuscation.AllTimestamps))
+            {
+                Assert.Equal(VaultFileTimestampObfuscation.AllTimestamps, vault.FileTimestampObfuscation);
+
+                var afterCreate = DateTime.UtcNow;
+                Assert.True((afterCreate - File.GetLastWriteTimeUtc(path)).TotalDays >= 1.0);
+                if (OperatingSystem.IsWindows())
+                {
+                    Assert.True((afterCreate - File.GetCreationTimeUtc(path)).TotalDays >= 1.0);
+                    Assert.True((afterCreate - File.GetLastAccessTimeUtc(path)).TotalDays >= 1.0);
+                }
+
+                var recent = DateTime.UtcNow;
+                File.SetLastWriteTimeUtc(path, recent);
+                File.SetLastAccessTimeUtc(path, recent);
+                if (OperatingSystem.IsWindows())
+                {
+                    File.SetCreationTimeUtc(path, recent);
+                }
+
+                vault.SaveSlot(0, 0, Encoding.UTF8.GetBytes("hello"), SlotMediaType.Text);
+            }
+
+            var afterOperation = DateTime.UtcNow;
+            Assert.True((afterOperation - File.GetLastWriteTimeUtc(path)).TotalDays >= 1.0);
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.True((afterOperation - File.GetCreationTimeUtc(path)).TotalDays >= 1.0);
+                Assert.True((afterOperation - File.GetLastAccessTimeUtc(path)).TotalDays >= 1.0);
+                Assert.True((afterOperation - ReadWindowsChangeTimeUtc(path)).TotalDays >= 1.0);
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static DateTime ReadWindowsChangeTimeUtc(string path)
+    {
+        using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        if (!GetFileInformationByHandleEx(
+                handle,
+                0,
+                out var info,
+                (uint)System.Runtime.InteropServices.Marshal.SizeOf<Win32FileBasicInfo>()))
+        {
+            throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+        }
+
+        return DateTime.FromFileTimeUtc(info.ChangeTime);
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct Win32FileBasicInfo
+    {
+        public long CreationTime;
+        public long LastAccessTime;
+        public long LastWriteTime;
+        public long ChangeTime;
+        public uint FileAttributes;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandleEx(
+        Microsoft.Win32.SafeHandles.SafeFileHandle hFile,
+        int fileInformationClass,
+        out Win32FileBasicInfo lpFileInformation,
+        uint dwBufferSize);
+
+    [Fact]
+    public void DisabledTimestampObfuscation_LeavesRecentDatesAfterOperation()
+    {
+        var path = Path.Combine(_tempDirectory, "dates-disabled.sntw");
+        var config = new VaultConfig(1, 1, VaultLayout.MinSlotBodySize);
+        try
+        {
+            using var vault = Vault.Create(
+                path,
+                "base-password",
+                0,
+                config,
+                VaultEnvelopeProfile.Windows,
+                VaultFileTimestampObfuscation.Disabled);
+            Assert.Equal(VaultFileTimestampObfuscation.Disabled, vault.FileTimestampObfuscation);
+
+            vault.SaveSlot(0, 0, Encoding.UTF8.GetBytes("hello"), SlotMediaType.Text);
+            var now = DateTime.UtcNow;
+            Assert.True((now - File.GetLastWriteTimeUtc(path)).TotalMinutes < 10.0);
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.True((now - File.GetCreationTimeUtc(path)).TotalMinutes < 10.0);
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void FileTimestampObfuscationMode_CanBeChangedAtRuntime()
+    {
+        var path = Path.Combine(_tempDirectory, "dates-runtime.sntw");
+        var config = new VaultConfig(1, 1, VaultLayout.MinSlotBodySize);
+        try
+        {
+            using var vault = Vault.Create(
+                path,
+                "base-password",
+                0,
+                config,
+                VaultEnvelopeProfile.Windows,
+                VaultFileTimestampObfuscation.Disabled);
+            var recent = DateTime.UtcNow;
+            File.SetLastWriteTimeUtc(path, recent);
+            File.SetLastAccessTimeUtc(path, recent);
+            if (OperatingSystem.IsWindows())
+            {
+                File.SetCreationTimeUtc(path, recent);
+            }
+
+            vault.FileTimestampObfuscation = VaultFileTimestampObfuscation.AllTimestamps;
+            vault.ApplyFileTimestampObfuscation();
+
+            var now = DateTime.UtcNow;
+            Assert.True((now - File.GetLastWriteTimeUtc(path)).TotalDays >= 1.0);
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.True((now - File.GetCreationTimeUtc(path)).TotalDays >= 1.0);
+                Assert.True((now - File.GetLastAccessTimeUtc(path)).TotalDays >= 1.0);
+            }
+
+            vault.FileTimestampObfuscation = VaultFileTimestampObfuscation.Disabled;
+            var restored = DateTime.UtcNow;
+            File.SetLastWriteTimeUtc(path, restored);
+            vault.SaveSlot(0, 0, Encoding.UTF8.GetBytes("hello"), SlotMediaType.Text);
+            Assert.True((DateTime.UtcNow - File.GetLastWriteTimeUtc(path)).TotalMinutes < 10.0);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     public void Dispose()
     {
         try

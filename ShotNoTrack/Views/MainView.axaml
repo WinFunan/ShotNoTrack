@@ -548,6 +548,17 @@
                                        FontSize="12"
                                        TextWrapping="Wrap" />
                         </StackPanel>
+                        <StackPanel Spacing="4"
+                                    IsVisible="{Binding IsPcContainerDateSettingAvailable}">
+                            <CheckBox Content="{Binding L.PcRandomizeContainerDatesLabel}"
+                                      IsChecked="{Binding PcRandomizeContainerDatesEnabled, Mode=TwoWay}"
+                                      Foreground="White"
+                                      Margin="0,8,0,0" />
+                            <TextBlock Text="{Binding L.PcRandomizeContainerDatesHint}"
+                                       Foreground="#B0B0B0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
                         <CheckBox Content="{Binding L.SecureKeyboardLabel}"
                                   IsChecked="{Binding SecureKeyboardEnabled, Mode=TwoWay}"
                                   Foreground="White"

@@ -16,6 +16,21 @@ public enum VaultEnvelopeProfile
     Windows = 1,
 }
 
+/// <summary>
+/// Host-selected file timestamp obfuscation policy for an open vault.
+/// ManifestDefault preserves the v4 manifest bit behavior (mtime only when
+/// AutoMtimeObfuscation is set). Disabled skips timestamp changes after
+/// container operations. AllTimestamps randomizes creation, last-access,
+/// last-write and (on Windows, best-effort) change timestamps to varied past
+/// values after container operations.
+/// </summary>
+public enum VaultFileTimestampObfuscation
+{
+    ManifestDefault = 0,
+    Disabled = 1,
+    AllTimestamps = 2,
+}
+
 public readonly record struct VaultEnvelopeLayout(
     VaultEnvelopeProfile Profile,
     int ManifestNonceOffset,

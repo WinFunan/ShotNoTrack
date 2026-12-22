@@ -48,13 +48,13 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia + Android / Windows** 的隐�
 |---|---|
 | 加密容器 | v4 单容器、随机预填充、加密清单/WAL/BaseHeader、逻辑→物理 Slot 映射 |
 | 密码学 | ML-KEM-768 + AES-256-GCM + Argon2id；支持恢复密钥、Keystore 按次/时间绑定、可选便捷自动解锁（自担风险） |
-| 防否认与元数据 | 随机默认布局（8–20 Base、16 Slot/Base、2–10 MiB/Slot）与越界警告；基础息屏封面流量与 mtime 混淆 |
+| 防否认与元数据 | 随机默认布局（8–20 Base、16 Slot/Base、2–10 MiB/Slot）与越界警告；基础息屏封面流量与 mtime 混淆；Windows 桌面版默认在容器操作后随机化容器文件创建/修改/访问/变更时间（可在设置关闭） |
 | 相机与媒体 | CameraX 单张 JPEG + 无声视频；JPEG 元数据清洗；分片/非连续分片；视频确认/Slot 预算/溢出选择/接近上限提示 |
 | 解锁与查看 | Base 独立密码；解密后进入独立操作 Activity；单 Slot 文件导入（JPEG 自动清洗，其他按原样加密）、清空 Slot（索引槽连同分片一起随机覆写）、仅写入空 Slot；Photo/Video 拍摄自动使用当前 Base 空闲 Slot；照片预览/全屏查看；受控导出并再次清洗 JPEG |
 | Danger Mode | 仅本次运行；清空敏感 UI/吊销缓存；息屏、强晃动或松开按住使能区触发应激退出并移出最近任务 |
 | 隐私与无障碍 | OOBE 合法使用警告、隐私政策门禁、Keystore 推荐、默认无障碍屏蔽（OOBE 可访问）、默认防点击劫持（可在 OOBE/设置关闭）、安全键盘、`FLAG_SECURE` |
 | Windows 桌面/MSIX | `ShotNoTrack.Desktop` Windows 宿主；Vault 创建/解锁、Base 操作、文件导入/导出（JPEG 自动清洗）、USB 摄像头拍照（JPEG 清洗）/无声 MJPEG AVI 录像（MIT UsbCamera/MotionJPEGWriter；逐帧清洗、内存录制、无临时文件、桌面上限 64 MiB；无 H.264/MP4/音频）、恢复密钥、Windows Hello 门控的 Windows CNG/TPM 头密钥保护（仅 TPM，不静默回退软件 KSP；取消/失败回退恢复密钥；Windows 容器为 `.sntw`，CNG 包装数据内联保存在容器头的 268 字节 CNG 槽中，无外部 `vault_header.cngwrap` 文件）、便捷自动解锁、单实例互斥锁、自定义容器位置与“不在本机持久化记录位置”（应用内文件夹浏览器，不写 Shell MRU；每次启动手动选择）、窗口捕获排除、主界面/Base 中的危险模式应急退出（清理后强制退出进程）、危险模式可选“操作 Base 时必须按住 F8”断联子选项（松开/失焦/未按住关闭窗口触发强制退出）；仅声明 `runFullTrust`（XML allowlist 校验），不含网络能力声明（不是 OS 网络隔离或沙箱）；详见 [WINDOWS.md](WINDOWS.md) |
-| 构建与验证 | GitHub Actions APK（Artifact Attestation 仅适用于 APK）/ Windows MSIX（signtool 签名，暂无 SLSA attestation）、每周模拟器冒烟、Dependabot、73 项 Core 测试与确定性模糊测试 |
+| 构建与验证 | GitHub Actions APK（Artifact Attestation 仅适用于 APK）/ Windows MSIX（signtool 签名，暂无 SLSA attestation）、每周模拟器冒烟、Dependabot、76 项 Core 测试与确定性模糊测试 |
 
 ### 构建与获取 APK
 
@@ -162,13 +162,13 @@ Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, 
 |---|---|
 | Encrypted container | v4 single vault (`vault.snt` standard on Android, `vault.sntw` Windows envelope profile with inline 268-byte CNG slot), random prefill, encrypted manifest/WAL/BaseHeaders, logical→physical Slot mapping |
 | Cryptography | ML-KEM-768 + AES-256-GCM + Argon2id; recovery key, Keystore per-use/time-bound auth, optional convenience auto-unlock (own risk) |
-| Deniability & metadata | randomized defaults (8–20 Bases, 16 Slots/Base, 2–10 MiB/Slot) with out-of-range warning; basic screen-off cover traffic and mtime obfuscation |
+| Deniability & metadata | randomized defaults (8–20 Bases, 16 Slots/Base, 2–10 MiB/Slot) with out-of-range warning; basic screen-off cover traffic and mtime obfuscation; Windows desktop randomizes container creation/modification/access/change timestamps after container operations by default (configurable in Settings) |
 | Camera & media | CameraX single JPEG + silent video; JPEG metadata sanitization; sharding/non-contiguous shards; video confirmation/Slot budget/overflow picker/near-limit warnings |
 | Unlock & viewing | independent Base passwords; separate child Activity after unlock; single-Slot file import (JPEG sanitized automatically, other files encrypted as-is), Slot clearing (index Slots clear their shards too via random overwrite), only-write-empty-Slot protection; Photo/Video capture automatically uses free Slots in the current Base; photo preview/full-screen viewer; controlled export with JPEG re-sanitization |
 | Danger Mode | session-only; clears sensitive UI/revokes caches; screen-off, strong shake, or releasing hold-to-enable triggers stress exit and removes app tasks |
 | Privacy & accessibility | OOBE legal-use warning, privacy policy gate, Keystore recommendation, accessibility blocking by default (OOBE accessible), tapjacking protection by default (configurable in OOBE/Settings), secure keyboard, `FLAG_SECURE` |
 | Windows desktop/MSIX | `ShotNoTrack.Desktop` Windows host; vault/Base operations, import/export, USB camera photo (sanitized JPEG) and silent MJPEG AVI (per-frame sanitization, in-memory, 64 MiB cap; no H.264/MP4/audio), recovery key, Windows Hello-gated TPM-only CNG/TPM key protection (fail-closed, `.sntw` inline CNG slot), convenience auto-unlock, single-instance mutex, custom container location and non-persistent location mode (in-app folder browser, no Shell MRU; manual selection each launch), window capture exclusion, Danger Mode emergency exit with forced process exit, optional Danger Mode hold-F8 dead-man's switch while operating Base (release/focus loss/closing without hold triggers forced exit), `runFullTrust` only with XML allowlist checks and no network capability declarations (not a sandbox); see [WINDOWS.md](WINDOWS.md) |
-| Build & verification | GitHub Actions APK (Artifact Attestation applies to APKs only) / Windows MSIX (signtool-signed; no SLSA attestation yet), weekly emulator smoke, Dependabot, 73 Core tests and deterministic fuzzing |
+| Build & verification | GitHub Actions APK (Artifact Attestation applies to APKs only) / Windows MSIX (signtool-signed; no SLSA attestation yet), weekly emulator smoke, Dependabot, 76 Core tests and deterministic fuzzing |
 
 ### Build and APK
 

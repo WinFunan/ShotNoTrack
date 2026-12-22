@@ -23,6 +23,7 @@ public static class AppPreferences
     private const string LocalAutoUnlockFileName = "local_auto_unlock.txt";
     private const string DangerEnhancedStressFileName = "danger_enhanced_stress.txt";
     private const string DangerPcHoldKeyFileName = "danger_pc_hold_key.txt";
+    private const string PcRandomizeContainerDatesFileName = "pc_randomize_container_dates.txt";
     private const string VideoOverflowSlotPickerFileName = "video_overflow_slot_picker.txt";
     private const string AccessibilityBlockedFileName = "accessibility_blocked.txt";
     private const string TapjackingProtectionFileName = "tapjacking_protection.txt";
@@ -36,6 +37,7 @@ public static class AppPreferences
     private static bool? _localAutoUnlockEnabled;
     private static bool? _dangerEnhancedStressEnabled;
     private static bool? _dangerPcHoldKeyEnabled;
+    private static bool? _pcRandomizeContainerDatesEnabled;
     private static bool? _videoOverflowSlotPickerEnabled;
     private static bool? _accessibilityBlocked;
     private static bool? _tapjackingProtectionEnabled;
@@ -156,6 +158,26 @@ public static class AppPreferences
 
             _dangerPcHoldKeyEnabled = value;
             TrySaveBool(DangerPcHoldKeyFileName, value);
+        }
+    }
+
+    /// <summary>
+    /// Windows desktop privacy option (default enabled): after container
+    /// operations, randomize the container file's creation, last-access and
+    /// last-write timestamps (plus change time on Windows where supported).
+    /// </summary>
+    public static bool PcRandomizeContainerDatesEnabled
+    {
+        get => _pcRandomizeContainerDatesEnabled ??= TryLoadBool(PcRandomizeContainerDatesFileName) ?? true;
+        set
+        {
+            if (_pcRandomizeContainerDatesEnabled == value)
+            {
+                return;
+            }
+
+            _pcRandomizeContainerDatesEnabled = value;
+            TrySaveBool(PcRandomizeContainerDatesFileName, value);
         }
     }
 

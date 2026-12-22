@@ -48,6 +48,13 @@ public partial class MainViewModel : ViewModelBase
             ? VaultEnvelopeProfile.Windows
             : VaultEnvelopeProfile.Standard;
 
+    private static VaultFileTimestampObfuscation PlatformFileTimestampObfuscation =>
+        PlatformServices.IsDesktopPlatform
+            ? (AppPreferences.PcRandomizeContainerDatesEnabled
+                ? VaultFileTimestampObfuscation.AllTimestamps
+                : VaultFileTimestampObfuscation.Disabled)
+            : VaultFileTimestampObfuscation.ManifestDefault;
+
     public ObservableCollection<string> Bases { get; } = new();
 
     [ObservableProperty]
@@ -166,6 +173,8 @@ public partial class MainViewModel : ViewModelBase
     public bool IsDangerPcHoldKeyOptionVisible =>
         IsDangerModeEnabled && IsDangerPcHoldKeyAvailable;
 
+    public bool IsPcContainerDateSettingAvailable => PlatformServices.IsDesktopPlatform;
+
     [RelayCommand]
     private void ToggleVaultLayout()
     {
@@ -209,6 +218,32 @@ public partial class MainViewModel : ViewModelBase
     {
         AppPreferences.DangerPcHoldKeyEnabled = value;
         RevokeDangerGraceSession();
+    }
+
+    [ObservableProperty]
+    private bool _pcRandomizeContainerDatesEnabled = AppPreferences.PcRandomizeContainerDatesEnabled;
+
+    partial void OnPcRandomizeContainerDatesEnabledChanged(bool value)
+    {
+        AppPreferences.PcRandomizeContainerDatesEnabled = value;
+        var vault = _vault;
+        if (vault is null)
+        {
+            return;
+        }
+
+        vault.FileTimestampObfuscation = PlatformFileTimestampObfuscation;
+        if (value)
+        {
+            try
+            {
+                vault.ApplyFileTimestampObfuscation();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The vault was disposed concurrently with the preference change.
+            }
+        }
     }
 
     [ObservableProperty]
@@ -564,7 +599,10 @@ public partial class MainViewModel : ViewModelBase
 
         try
         {
-            var vault = Vault.OpenWithHeaderKey(VaultPath, headerKey);
+            var vault = Vault.OpenWithHeaderKey(
+                VaultPath,
+                headerKey,
+                fileTimestampObfuscation: PlatformFileTimestampObfuscation);
             try
             {
                 ApplyUnlockedVault(vault, storeSession);
@@ -642,6 +680,7 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsDangerEnhancedStressOptionVisible));
         OnPropertyChanged(nameof(IsDangerPcHoldKeyAvailable));
         OnPropertyChanged(nameof(IsDangerPcHoldKeyOptionVisible));
+        OnPropertyChanged(nameof(IsPcContainerDateSettingAvailable));
         OnPropertyChanged(nameof(IsVaultLocationControlAvailable));
         SyncBoundHeaderKeyProtectorVaultPath();
     }
@@ -969,7 +1008,11 @@ public partial class MainViewModel : ViewModelBase
         try
         {
             using var recoveryCodeSnapshot = _recoveryCodeInput.Clone();
-            var vault = await Task.Run(() => Vault.Open(VaultPath, recoveryCodeSnapshot.AsReadOnlySpan()));
+            var vault = await Task.Run(
+                () => Vault.Open(
+                    VaultPath,
+                    recoveryCodeSnapshot.AsReadOnlySpan(),
+                    PlatformFileTimestampObfuscation));
             ClearRecoveryCodeInput();
             ApplyUnlockedVault(vault, storeSession: true);
         }
@@ -1474,7 +1517,8 @@ public partial class MainViewModel : ViewModelBase
                         passwordSnapshot.AsReadOnlySpan(),
                         0,
                         config,
-                        PlatformVaultEnvelopeProfile));
+                        PlatformVaultEnvelopeProfile,
+                        PlatformFileTimestampObfuscation));
                 _vault = vault;
                 _pendingOobeKeystoreEnable =
                     _oobeWasShown && IsOobeKeystoreRequested && IsKeystoreHeaderAvailable;
@@ -2317,7 +2361,10 @@ public partial class MainViewModel : ViewModelBase
         {
             try
             {
-                var vault = Vault.OpenWithHeaderKey(VaultPath, _headerKey.AsReadOnlySpan());
+                var vault = Vault.OpenWithHeaderKey(
+                    VaultPath,
+                    _headerKey.AsReadOnlySpan(),
+                    fileTimestampObfuscation: PlatformFileTimestampObfuscation);
                 ApplyUnlockedVault(vault, storeSession: false, allowStartupCapture: false);
                 RevokeDangerGraceSession();
                 return;

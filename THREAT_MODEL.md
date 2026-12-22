@@ -235,7 +235,7 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 9. **v4 隐藏固定结构与布局，但仍存在侧信道。** 文件大小、写入时机、mtime/ctime、文件系统日志、快照与块级变化仍可能泄露活动模式；哈希/长度/布局值不再明文出现；弱 Base 密码在获得 HK（恢复密钥/Keystore 授权）后仍可离线尝试。
 10. **v4 不兼容旧开发版 Vault。** v1/v2/v3 及引入逻辑 Slot 映射前的旧 v4 开发版文件无法打开，需要删除后重建。
 11. **恢复密钥必须由用户外部保存。** 应用不以明文保存恢复密钥；若 Keystore 失效且用户丢失恢复密钥，Vault 头及所有 Base 定位信息无法恢复。未开启 Keystore 时每次新进程启动需输入恢复密钥；开启后同进程 15 分钟内免重复认证。
-12. **自动 mtime 混淆只改变 mtime。** flags bit 0 默认开启；文件写入/激活/恢复/封面流量后把 mtime 随机设为过去 2–365 天内的某个时间；best-effort，部分文件系统可能拒绝；无法隐藏 ctime/atime、日志、快照、块级变化，也不能保证 mtime 早于实际时间线。
+12. **时间戳混淆是 best-effort，不能隐藏全部元数据。** Android/manifest 模式（flags bit 0 默认开启）只在写入/激活/恢复/封面流量后随机化 mtime。Windows 桌面版设置（默认启用，`pc_randomize_container_dates.txt`）使用 `VaultFileTimestampObfuscation.AllTimestamps`，在容器操作后把创建时间、最后修改时间、最后访问时间以及（Windows 支持时通过 `SetFileInformationByHandle`）变更时间随机化为过去 2–365 天内的不同时间；关闭后跳过时间戳修改。部分文件系统、同步盘或备份工具可能拒绝或覆盖这些时间；目录时间、文件系统日志/USN、快照、备份、块级变化与文件大小仍可见，随机时间可能不符合单调/常规顺序，也不能保证早于实际时间线。
 13. **安全内存只能缩短/减少暴露，不等于抗内存取证。** 长期密钥、密码与恢复密钥优先使用 pinned buffer 并在 Clear/Dispose 时 `ZeroMemory`；Core/UI 避免把密码作为不可变 `string`，提供 span 重载，安全键盘写入 pinned 字符缓冲。仍存在的限制：
     - 未开启安全键盘时系统 IME/TextBox 仍临时持有框架 `string`；一次性恢复密钥显示也产生 `string`（已移除剪贴板复制）；Base 页面清空会丢弃解密预览/文本，但托管字符串可能留在 GC 堆；
     - Argon2id/Konscious、BouncyCastle ML-KEM 内部工作区、JNI/Keystore 桥接、GC 转储、swap 或 root 内存读取可能留下副本；`VaultSession.Dispose` 反射清零固定版本 BouncyCastle 2.7.0 私钥对象的部分字段，但不能保证所有临时数组；
