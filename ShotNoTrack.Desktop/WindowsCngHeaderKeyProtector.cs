@@ -2,7 +2,10 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
+using Avalonia.Threading;
 using ShotNoTrack.Core;
 using ShotNoTrack.Services;
 
@@ -19,11 +22,21 @@ namespace ShotNoTrack.Desktop;
 /// The CNG-wrapped blob is larger than the v4 header's fixed 60-byte Keystore
 /// wrap slot, so the blob is stored in a local wrap file next to the vault and
 /// the vault header slot holds a random 60-byte lookup token that is also
-/// authenticated inside the RSA plaintext. Losing or tampering with the local
-/// wrap file simply falls back to the external recovery key; the recovery-key
-/// wrap in the vault header is never modified.
+/// authenticated inside the RSA plaintext together with format version and
+/// provider id. Losing or tampering with the local wrap file simply falls back
+/// to the external recovery key; the recovery-key wrap in the vault header is
+/// never modified.
+///
+/// Production protection is TPM-only: if the Platform Crypto Provider is
+/// unavailable or cannot complete a TPM key, the protector fails closed and
+/// the UI keeps using the recovery key instead of silently downgrading to the
+/// software KSP. The optional software fallback is reserved for the isolated
+/// --self-test-cng diagnostic path. Before any wrap or unwrap, Windows Hello
+/// user-presence verification is required through UserConsentVerifierInterop;
+/// cancellation/failure returns null or throws OperationCanceledException and
+/// falls back to the recovery key.
 /// </summary>
-public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
+public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector, IHeaderKeyProtectorInfo
 {
     private const string DefaultKeyName = "ShotNoTrack_VaultHeader_v4";
     private const string WrapFileName = "vault_header.cngwrap";
@@ -31,7 +44,9 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
     private const int RsaCiphertextSize = RsaKeyBits / 8;
     private const int TokenSize = VaultLayout.EnvelopeKeystoreWrapSize; // 60 bytes
     private const int HeaderKeySize = VaultLayout.HeaderKeySize; // 32 bytes
-    private const int PayloadSize = TokenSize + HeaderKeySize; // 92 bytes
+    private const int PayloadMetadataSize = 2; // version + provider id
+    private const int PayloadSize = PayloadMetadataSize + TokenSize + HeaderKeySize; // 94 bytes
+    private const byte PayloadVersion = 1;
     private const byte ProviderPlatform = 1;
     private const byte ProviderSoftware = 2;
     private const byte FormatVersion = 1;
@@ -47,6 +62,9 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
 
     private readonly string _keyName;
     private readonly string? _wrapFilePathOverride;
+    private readonly Func<IntPtr>? _windowHandleProvider;
+    private readonly bool _requireUserPresence;
+    private readonly ProviderCandidate[] _allowedProviders;
     private readonly Lazy<bool> _isAvailable;
 
     public WindowsCngHeaderKeyProtector()
@@ -55,10 +73,30 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
     }
 
     /// <summary>
-    /// Test seam used by the built-in --self-test-cng mode and unit-style
-    /// diagnostics. Production callers use the parameterless constructor.
+    /// Production constructor used by the Desktop runtime. Requires Windows
+    /// Hello presence and only accepts the TPM-backed Platform Crypto Provider.
     /// </summary>
-    internal WindowsCngHeaderKeyProtector(string keyName, string? wrapFilePathOverride)
+    public WindowsCngHeaderKeyProtector(Func<IntPtr> windowHandleProvider)
+        : this(
+            DefaultKeyName,
+            wrapFilePathOverride: null,
+            windowHandleProvider,
+            requireUserPresence: true,
+            allowSoftwareFallback: false)
+    {
+    }
+
+    /// <summary>
+    /// Test seam used by the built-in --self-test-cng mode and unit-style
+    /// diagnostics. Production callers use the parameterless or window-handle
+    /// constructor.
+    /// </summary>
+    internal WindowsCngHeaderKeyProtector(
+        string keyName,
+        string? wrapFilePathOverride,
+        Func<IntPtr>? windowHandleProvider = null,
+        bool requireUserPresence = true,
+        bool allowSoftwareFallback = false)
     {
         if (string.IsNullOrWhiteSpace(keyName))
         {
@@ -67,10 +105,24 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
 
         _keyName = keyName;
         _wrapFilePathOverride = wrapFilePathOverride;
+        _windowHandleProvider = windowHandleProvider;
+        _requireUserPresence = requireUserPresence;
+        _allowedProviders = allowSoftwareFallback
+            ? ProviderCandidates
+            : new[] { ProviderCandidates[0] };
         _isAvailable = new Lazy<bool>(ProbeAvailable, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     public bool IsAvailable => _isAvailable.Value;
+
+    public string? ActiveProviderName => GetActiveProviderId() switch
+    {
+        ProviderPlatform => "Microsoft Platform Crypto Provider (TPM)",
+        ProviderSoftware => "Microsoft Software Key Storage Provider",
+        _ => null,
+    };
+
+    public bool IsHardwareBacked => GetActiveProviderId() == ProviderPlatform;
 
     public bool HasKeystoreKey
     {
@@ -91,6 +143,11 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
 
                 var record = TryReadWrapRecord(path);
                 if (record is null)
+                {
+                    return false;
+                }
+
+                if (!IsProviderAllowed(record.Provider))
                 {
                     return false;
                 }
@@ -128,7 +185,7 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
     // migration; every CNG key is already created with the current policy.
     public bool NeedsKeyUpgrade => false;
 
-    public Task<byte[]> WrapHeaderKeyAsync(byte[] headerKey)
+    public async Task<byte[]> WrapHeaderKeyAsync(byte[] headerKey)
     {
         if (headerKey.Length != HeaderKeySize)
         {
@@ -140,17 +197,72 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
             throw new NotSupportedException("Windows CNG key storage is unavailable.");
         }
 
-        return Task.Run(() => WrapCore(headerKey));
+        if (!await RequireUserPresenceAsync(Localization.Current.WindowsHelloPromptWrap).ConfigureAwait(true))
+        {
+            throw new OperationCanceledException("Windows Hello verification was cancelled or failed.");
+        }
+
+        return await Task.Run(() => WrapCore(headerKey)).ConfigureAwait(true);
     }
 
-    public Task<byte[]?> UnwrapHeaderKeyAsync(byte[] keystoreWrap)
+    public async Task<byte[]?> UnwrapHeaderKeyAsync(byte[] keystoreWrap)
     {
         if (keystoreWrap.Length != TokenSize || !IsAvailable)
         {
-            return Task.FromResult<byte[]?>(null);
+            return null;
         }
 
-        return Task.Run(() => UnwrapCore(keystoreWrap));
+        if (!await RequireUserPresenceAsync(Localization.Current.WindowsHelloPromptUnwrap).ConfigureAwait(true))
+        {
+            return null;
+        }
+
+        return await Task.Run(() => UnwrapCore(keystoreWrap)).ConfigureAwait(true);
+    }
+
+    private async Task<bool> RequireUserPresenceAsync(string message)
+    {
+        if (!_requireUserPresence)
+        {
+            return true;
+        }
+
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            var completion = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            Dispatcher.UIThread.Post(async () =>
+            {
+                try
+                {
+                    completion.TrySetResult(await RequireUserPresenceCoreAsync(message).ConfigureAwait(true));
+                }
+                catch (Exception ex)
+                {
+                    completion.TrySetException(ex);
+                }
+            });
+            return await completion.Task.ConfigureAwait(true);
+        }
+
+        return await RequireUserPresenceCoreAsync(message).ConfigureAwait(true);
+    }
+
+    private async Task<bool> RequireUserPresenceCoreAsync(string message)
+    {
+        var handleProvider = _windowHandleProvider;
+        if (handleProvider is null)
+        {
+            return false;
+        }
+
+        var handle = handleProvider();
+        if (handle == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        return await WindowsHelloConsent.VerifyAsync(handle, message).ConfigureAwait(true);
     }
 
     public void DeleteKeystoreKey()
@@ -178,14 +290,14 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
         }
     }
 
-    private static bool ProbeAvailable()
+    private bool ProbeAvailable()
     {
         if (!OperatingSystem.IsWindows())
         {
             return false;
         }
 
-        foreach (var candidate in ProviderCandidates)
+        foreach (var candidate in _allowedProviders)
         {
             IntPtr provider = IntPtr.Zero;
             try
@@ -228,39 +340,32 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
     private byte[] WrapCore(byte[] headerKey)
     {
         var token = RandomNumberGenerator.GetBytes(TokenSize);
-        var payload = new byte[PayloadSize];
-        token.CopyTo(payload, 0);
-        headerKey.CopyTo(payload, TokenSize);
-
-        try
+        foreach (var candidate in _allowedProviders)
         {
-            foreach (var candidate in ProviderCandidates)
+            if (TryWrapWithProvider(candidate, token, headerKey, out _))
             {
-                if (TryWrapWithProvider(candidate, token, payload, out var wrapped))
-                {
-                    return token;
-                }
+                return token;
             }
+        }
 
-            throw new CryptographicException("No usable Windows CNG key storage provider could wrap the vault header key.");
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(payload);
-        }
+        throw new CryptographicException("No usable Windows CNG key storage provider could wrap the vault header key.");
     }
 
     private bool TryWrapWithProvider(
         ProviderCandidate candidate,
         byte[] token,
-        byte[] payload,
+        byte[] headerKey,
         out byte[] tokenToReturn)
     {
         tokenToReturn = token;
         IntPtr provider = IntPtr.Zero;
         IntPtr key = IntPtr.Zero;
-        var keyFinalized = false;
         var success = false;
+        var payload = new byte[PayloadSize];
+        payload[0] = PayloadVersion;
+        payload[1] = candidate.Id;
+        token.AsSpan().CopyTo(payload.AsSpan(PayloadMetadataSize, TokenSize));
+        headerKey.AsSpan().CopyTo(payload.AsSpan(PayloadMetadataSize + TokenSize, HeaderKeySize));
         try
         {
             if (!WindowsCngNative.IsSuccess(
@@ -305,7 +410,6 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
                 return false;
             }
 
-            keyFinalized = true;
             if (!TryRsaOaepEncrypt(key, payload, out var wrapped))
             {
                 return false;
@@ -340,12 +444,13 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
         }
         finally
         {
+            CryptographicOperations.ZeroMemory(payload);
             if (key != IntPtr.Zero)
             {
-                if (keyFinalized && !success)
+                if (!success)
                 {
-                    // Delete the newly persisted key if wrapping or writing the
-                    // wrap file failed; NCryptDeleteKey frees the handle on success.
+                    // Remove any newly created key object (including an
+                    // unfinalized one) and free the handle on failure.
                     if (!WindowsCngNative.IsSuccess(
                             WindowsCngNative.NCryptDeleteKey(key, WindowsCngNative.NcryptSilentFlag)))
                     {
@@ -354,6 +459,7 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
                 }
                 else
                 {
+                    // On success the key stays persisted; release only the handle.
                     WindowsCngNative.NCryptFreeObject(key);
                 }
             }
@@ -382,6 +488,7 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
 
             record = TryReadWrapRecord(path);
             if (record is null ||
+                !IsProviderAllowed(record.Provider) ||
                 !CryptographicOperations.FixedTimeEquals(record.Token, keystoreWrap))
             {
                 return null;
@@ -411,17 +518,19 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
                 return null;
             }
 
-            // The token is authenticated by RSA-OAEP as part of the plaintext;
-            // verify it matches the lookup token from the vault header before
-            // releasing the header key to the caller.
-            if (!CryptographicOperations.FixedTimeEquals(
-                    plaintext.AsSpan(0, TokenSize),
+            // Format version, provider id, and lookup token are all
+            // authenticated by RSA-OAEP as part of the plaintext. Reject any
+            // mismatch before releasing the header key to the caller.
+            if (plaintext[0] != PayloadVersion ||
+                plaintext[1] != record.Provider ||
+                !CryptographicOperations.FixedTimeEquals(
+                    plaintext.AsSpan(PayloadMetadataSize, TokenSize),
                     keystoreWrap))
             {
                 return null;
             }
 
-            return plaintext.AsSpan(TokenSize, HeaderKeySize).ToArray();
+            return plaintext.AsSpan(PayloadMetadataSize + TokenSize, HeaderKeySize).ToArray();
         }
         catch (Exception ex)
         {
@@ -614,6 +723,39 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
         _ => null,
     };
 
+    private bool IsProviderAllowed(byte providerId)
+    {
+        foreach (var candidate in _allowedProviders)
+        {
+            if (candidate.Id == providerId)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private byte GetActiveProviderId()
+    {
+        var path = TryGetWrapFilePath();
+        if (path is null)
+        {
+            return 0;
+        }
+
+        var record = TryReadWrapRecord(path);
+        if (record is null)
+        {
+            return 0;
+        }
+
+        var providerId = record.Provider;
+        CryptographicOperations.ZeroMemory(record.Token);
+        CryptographicOperations.ZeroMemory(record.Blob);
+        return providerId;
+    }
+
     private string? TryGetWrapFilePath()
     {
         if (!string.IsNullOrWhiteSpace(_wrapFilePathOverride))
@@ -729,6 +871,7 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
                 stream.Flush(true);
             }
 
+            HardenWrapFileAcl(temporaryPath);
             File.Move(temporaryPath, path, overwrite: true);
         }
         catch
@@ -736,6 +879,35 @@ public sealed class WindowsCngHeaderKeyProtector : IVaultHeaderKeyProtector
             TryWipeAndDeleteFile(temporaryPath);
             throw;
         }
+    }
+
+    private static void HardenWrapFileAcl(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var currentUser = WindowsIdentity.GetCurrent().User
+            ?? throw new InvalidOperationException("Could not resolve the current Windows user SID.");
+        var security = new FileSecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        // The newly created temp file is already owned by the current user;
+        // setting an explicit protected DACL without changing ownership avoids
+        // needing SeRestorePrivilege/WRITE_OWNER on locked-down accounts.
+        security.AddAccessRule(new FileSystemAccessRule(
+            currentUser,
+            FileSystemRights.FullControl,
+            AccessControlType.Allow));
+        security.AddAccessRule(new FileSystemAccessRule(
+            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+            FileSystemRights.FullControl,
+            AccessControlType.Allow));
+        security.AddAccessRule(new FileSystemAccessRule(
+            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+            FileSystemRights.FullControl,
+            AccessControlType.Allow));
+        new FileInfo(path).SetAccessControl(security);
     }
 
     private static void TryWipeAndDeleteFile(string path)

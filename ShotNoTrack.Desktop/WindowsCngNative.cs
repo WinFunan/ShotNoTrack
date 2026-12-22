@@ -100,7 +100,10 @@ internal static class WindowsCngNative
     [DllImport("ncrypt.dll", ExactSpelling = true)]
     internal static extern int NCryptFreeObject(IntPtr hObject);
 
-    internal static bool IsSuccess(int status) => status == 0;
+    // SECURITY_STATUS/NTSTATUS success is any non-negative value; using >= 0
+    // avoids unnecessary fallback when a provider returns an informational
+    // success status instead of STATUS_SUCCESS.
+    internal static bool IsSuccess(int status) => status >= 0;
 
     internal static byte[] DwordBytes(uint value)
     {

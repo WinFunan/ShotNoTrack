@@ -88,6 +88,11 @@ public sealed class DesktopSlotExporter : ISlotExporter
             return null;
         }
 
+        // Record whether the chosen target already existed so a failed write
+        // never deletes a pre-existing user file that was overwritten. If the
+        // provider has no local path, conservatively keep the target.
+        var localPath = file.TryGetLocalPath();
+        var targetExistedBefore = !string.IsNullOrEmpty(localPath) && File.Exists(localPath);
         byte[]? sanitizedPhoto = null;
         try
         {
@@ -106,19 +111,22 @@ public sealed class DesktopSlotExporter : ISlotExporter
             }
             catch
             {
-                try
+                if (!targetExistedBefore)
                 {
-                    await file.DeleteAsync();
-                }
-                catch
-                {
-                    // Best-effort removal of a failed/incomplete export.
+                    try
+                    {
+                        await file.DeleteAsync();
+                    }
+                    catch
+                    {
+                        // Best-effort removal of a failed/incomplete new export.
+                    }
                 }
 
                 throw;
             }
 
-            return file.TryGetLocalPath() ?? file.Path.ToString();
+            return localPath ?? file.Path.ToString();
         }
         finally
         {

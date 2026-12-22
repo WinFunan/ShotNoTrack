@@ -33,6 +33,12 @@ Shot No Track uses split licensing:
 - Third-party components remain under their own licences. Vendored files
   under ShotNoTrack.Desktop/ThirdParty/secile/ (UsbCamera.cs, AviWriter.cs,
   RiffFile.cs) are MIT-licensed by secile and retain their upstream notices.
+  UsbCamera.cs includes local WinFunan hardening modifications (frame/stride
+  and BufferLen bounds validation, AM_MEDIA_TYPE/capability cleanup) and is
+  no longer byte-identical to the upstream copy; the MIT licence continues to
+  govern that file and its copyright notice remains in ThirdParty/secile/.
+  MSIX builds also include licenses/SOURCE-OFFER.txt describing how to obtain
+  the corresponding source for the bundled LGPL-3.0-or-later Core.
 
 The NuGet package `ShotNoTrack.Core` contains only `ShotNoTrack.Core/` and
 the bundled licence/notice files under `licenses/`.

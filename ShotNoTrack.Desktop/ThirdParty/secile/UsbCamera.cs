@@ -478,14 +478,45 @@ namespace GitHub.secile.Video
             // +--------------+-----------------+-----------+
             {
                 var mt = new DirectShow.AM_MEDIA_TYPE();
-                i_grabber.GetConnectedMediaType(mt);
-                var header = (DirectShow.VIDEOINFOHEADER)Marshal.PtrToStructure(mt.pbFormat, typeof(DirectShow.VIDEOINFOHEADER));
-                var width = header.bmiHeader.biWidth;
-                var height = header.bmiHeader.biHeight;
-                var stride = width * (header.bmiHeader.biBitCount / 8);
-                DirectShow.DeleteMediaType(ref mt);
+                try
+                {
+                    i_grabber.GetConnectedMediaType(mt);
+                    if (mt == null || mt.pbFormat == IntPtr.Zero)
+                    {
+                        return null;
+                    }
 
-                return new SampleGrabberInfo() { Grabber = i_grabber, Width = width, Height = height, Stride = stride };
+                    var header = (DirectShow.VIDEOINFOHEADER)Marshal.PtrToStructure(mt.pbFormat, typeof(DirectShow.VIDEOINFOHEADER));
+                    var width = header.bmiHeader.biWidth;
+                    var height = header.bmiHeader.biHeight;
+                    var bytesPerPixel = header.bmiHeader.biBitCount / 8;
+                    if (width <= 0 || height <= 0 || bytesPerPixel <= 0)
+                    {
+                        return null;
+                    }
+
+                    var strideLong = (long)width * bytesPerPixel;
+                    if (strideLong <= 0 || strideLong > int.MaxValue)
+                    {
+                        return null;
+                    }
+
+                    var stride = (int)strideLong;
+                    // Reject absurd allocations from a misbehaving camera driver.
+                    if ((long)stride * height > 64L * 1024 * 1024)
+                    {
+                        return null;
+                    }
+
+                    return new SampleGrabberInfo() { Grabber = i_grabber, Width = width, Height = height, Stride = stride };
+                }
+                finally
+                {
+                    if (mt != null)
+                    {
+                        DirectShow.DeleteMediaType(ref mt);
+                    }
+                }
             }
         }
 
@@ -598,10 +629,24 @@ namespace GitHub.secile.Video
 
             private BitmapBuilder BmpBuilder;
 
+            private readonly int ExpectedBufferLength;
+
             public bool IsReady { get { return Buffer != null; } }
 
             public SampleGrabberCallback(DirectShow.ISampleGrabber grabber, int width, int height, int stride, bool useCache)
             {
+                if (width <= 0 || height <= 0 || stride <= 0)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(width), "Invalid sample grabber frame dimensions.");
+                }
+
+                var expectedLength = (long)height * stride;
+                if (expectedLength <= 0 || expectedLength > 64L * 1024 * 1024)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(stride), "Sample grabber frame buffer size is out of range.");
+                }
+
+                this.ExpectedBufferLength = (int)expectedLength;
                 this.BmpBuilder = new BitmapBuilder(width, height, stride, useCache);
 
                 // create Buffered.Invoke thread.
@@ -648,9 +693,16 @@ namespace GitHub.secile.Video
             // The data processing thread blocks until the callback method returns. If the callback does not return quickly, it can interfere with playback.
             public int BufferCB(double SampleTime, IntPtr pBuffer, int BufferLen)
             {
-                if (Buffer == null || Buffer.Length != BufferLen)
+                // A frame must have the exact expected size; reject zero,
+                // negative, truncated or oversized device buffers before copying.
+                if (pBuffer == IntPtr.Zero || BufferLen <= 0 || BufferLen != ExpectedBufferLength)
                 {
-                    Buffer = new byte[BufferLen];
+                    return 0;
+                }
+
+                if (Buffer == null)
+                {
+                    Buffer = new byte[ExpectedBufferLength];
                 }
 
                 // replace lock statement to Monitor.TryEnter. (issue #14)
@@ -660,7 +712,7 @@ namespace GitHub.secile.Video
                     System.Threading.Monitor.TryEnter(BufferLock, 0, ref locked);
                     if (locked)
                     {
-                        Marshal.Copy(pBuffer, Buffer, 0, BufferLen);
+                        Marshal.Copy(pBuffer, Buffer, 0, ExpectedBufferLength);
                     }
                 }
                 finally
@@ -1435,47 +1487,67 @@ namespace GitHub.secile.Video
                 throw new InvalidOperationException("no VIDEO_STREAM_CONFIG_CAPS.");
             }
 
+            if (cap_count < 0 || cap_count > 4096)
+            {
+                throw new InvalidOperationException("Invalid video capability count.");
+            }
+
             // 返却値の確保
             var result = new VideoFormat[cap_count];
 
             // データ用領域確保
             var cap_data = Marshal.AllocHGlobal(cap_size);
-
-            // 列挙
-            for (int i = 0; i < cap_count; i++)
+            try
             {
-                var entry = new VideoFormat();
-
-                // x番目のフォーマット情報取得
-                DirectShow.AM_MEDIA_TYPE mt = null;
-                config.GetStreamCaps(i, ref mt, cap_data);
-                entry.Caps = PtrToStructure<DirectShow.VIDEO_STREAM_CONFIG_CAPS>(cap_data);
-
-                // フォーマット情報の読み取り
-                entry.MajorType = DirectShow.DsGuid.GetNickname(mt.MajorType);
-                entry.SubType = DirectShow.DsGuid.GetNickname(mt.SubType);
-
-                if (mt.FormatType == DirectShow.DsGuid.FORMAT_VideoInfo)
+                // 列挙
+                for (int i = 0; i < cap_count; i++)
                 {
-                    var vinfo = PtrToStructure<DirectShow.VIDEOINFOHEADER>(mt.pbFormat);
-                    entry.Size = new Size(vinfo.bmiHeader.biWidth, vinfo.bmiHeader.biHeight);
-                    entry.TimePerFrame = vinfo.AvgTimePerFrame;
-                }
-                else if (mt.FormatType == DirectShow.DsGuid.FORMAT_VideoInfo2)
-                {
-                    var vinfo = PtrToStructure<DirectShow.VIDEOINFOHEADER2>(mt.pbFormat);
-                    entry.Size = new Size(vinfo.bmiHeader.biWidth, vinfo.bmiHeader.biHeight);
-                    entry.TimePerFrame = vinfo.AvgTimePerFrame;
-                }
+                    var entry = new VideoFormat();
 
-                // 解放
-                DirectShow.DeleteMediaType(ref mt);
+                    // x番目のフォーマット情報取得
+                    DirectShow.AM_MEDIA_TYPE mt = null;
+                    try
+                    {
+                        config.GetStreamCaps(i, ref mt, cap_data);
+                        if (mt == null)
+                        {
+                            result[i] = entry;
+                            continue;
+                        }
 
-                result[i] = entry;
+                        entry.Caps = PtrToStructure<DirectShow.VIDEO_STREAM_CONFIG_CAPS>(cap_data);
+
+                        // フォーマット情報の読み取り
+                        entry.MajorType = DirectShow.DsGuid.GetNickname(mt.MajorType);
+                        entry.SubType = DirectShow.DsGuid.GetNickname(mt.SubType);
+
+                        if (mt.pbFormat != IntPtr.Zero && mt.FormatType == DirectShow.DsGuid.FORMAT_VideoInfo)
+                        {
+                            var vinfo = PtrToStructure<DirectShow.VIDEOINFOHEADER>(mt.pbFormat);
+                            entry.Size = new Size(vinfo.bmiHeader.biWidth, vinfo.bmiHeader.biHeight);
+                            entry.TimePerFrame = vinfo.AvgTimePerFrame;
+                        }
+                        else if (mt.pbFormat != IntPtr.Zero && mt.FormatType == DirectShow.DsGuid.FORMAT_VideoInfo2)
+                        {
+                            var vinfo = PtrToStructure<DirectShow.VIDEOINFOHEADER2>(mt.pbFormat);
+                            entry.Size = new Size(vinfo.bmiHeader.biWidth, vinfo.bmiHeader.biHeight);
+                            entry.TimePerFrame = vinfo.AvgTimePerFrame;
+                        }
+
+                        result[i] = entry;
+                    }
+                    finally
+                    {
+                        // 解放
+                        if (mt != null) DirectShow.DeleteMediaType(ref mt);
+                    }
+                }
             }
-
-            // 解放
-            Marshal.FreeHGlobal(cap_data);
+            finally
+            {
+                // 解放
+                Marshal.FreeHGlobal(cap_data);
+            }
 
             return result;
         }
@@ -1506,34 +1578,43 @@ namespace GitHub.secile.Video
             }
 
             // データ用領域確保
-            var cap_data = Marshal.AllocHGlobal(cap_size);
-
-            // idx番目のフォーマット情報取得
+            var cap_data = IntPtr.Zero;
             DirectShow.AM_MEDIA_TYPE mt = null;
-            config.GetStreamCaps(index, ref mt, cap_data);
-            var cap = PtrToStructure<DirectShow.VIDEO_STREAM_CONFIG_CAPS>(cap_data);
-
-            if (mt.FormatType == DirectShow.DsGuid.FORMAT_VideoInfo)
+            try
             {
-                var vinfo = PtrToStructure<DirectShow.VIDEOINFOHEADER>(mt.pbFormat);
-                if (!size.IsEmpty) { vinfo.bmiHeader.biWidth = (int)size.Width; vinfo.bmiHeader.biHeight = (int)size.Height; }
-                if (timePerFrame > 0) { vinfo.AvgTimePerFrame = timePerFrame; }
-                Marshal.StructureToPtr(vinfo, mt.pbFormat, true);
+                cap_data = Marshal.AllocHGlobal(cap_size);
+
+                // idx番目のフォーマット情報取得
+                config.GetStreamCaps(index, ref mt, cap_data);
+                if (mt == null || mt.pbFormat == IntPtr.Zero)
+                {
+                    throw new InvalidOperationException("Video format media type is unavailable.");
+                }
+
+                if (mt.FormatType == DirectShow.DsGuid.FORMAT_VideoInfo)
+                {
+                    var vinfo = PtrToStructure<DirectShow.VIDEOINFOHEADER>(mt.pbFormat);
+                    if (!size.IsEmpty) { vinfo.bmiHeader.biWidth = (int)size.Width; vinfo.bmiHeader.biHeight = (int)size.Height; }
+                    if (timePerFrame > 0) { vinfo.AvgTimePerFrame = timePerFrame; }
+                    Marshal.StructureToPtr(vinfo, mt.pbFormat, true);
+                }
+                else if (mt.FormatType == DirectShow.DsGuid.FORMAT_VideoInfo2)
+                {
+                    var vinfo = PtrToStructure<DirectShow.VIDEOINFOHEADER2>(mt.pbFormat);
+                    if (!size.IsEmpty) { vinfo.bmiHeader.biWidth = (int)size.Width; vinfo.bmiHeader.biHeight = (int)size.Height; }
+                    if (timePerFrame > 0) { vinfo.AvgTimePerFrame = timePerFrame; }
+                    Marshal.StructureToPtr(vinfo, mt.pbFormat, true);
+                }
+
+                // フォーマットを選択
+                config.SetFormat(mt);
             }
-            else if (mt.FormatType == DirectShow.DsGuid.FORMAT_VideoInfo2)
+            finally
             {
-                var vinfo = PtrToStructure<DirectShow.VIDEOINFOHEADER2>(mt.pbFormat);
-                if (!size.IsEmpty) { vinfo.bmiHeader.biWidth = (int)size.Width; vinfo.bmiHeader.biHeight = (int)size.Height; }
-                if (timePerFrame > 0) { vinfo.AvgTimePerFrame = timePerFrame; }
-                Marshal.StructureToPtr(vinfo, mt.pbFormat, true);
+                // 解放
+                if (cap_data != System.IntPtr.Zero) Marshal.FreeHGlobal(cap_data);
+                if (mt != null) DirectShow.DeleteMediaType(ref mt);
             }
-
-            // フォーマットを選択
-            config.SetFormat(mt);
-
-            // 解放
-            if (cap_data != System.IntPtr.Zero) Marshal.FreeHGlobal(cap_data);
-            if (mt != null) DirectShow.DeleteMediaType(ref mt);
         }
 
         private static T PtrToStructure<T>(IntPtr ptr)
@@ -1842,8 +1923,25 @@ namespace GitHub.secile.Video
         /// <summary>メディアタイプを開放する。</summary>
         public static void DeleteMediaType(ref AM_MEDIA_TYPE mt)
         {
-            if (mt.lSampleSize != 0) Marshal.FreeCoTaskMem(mt.pbFormat);
-            if (mt.pUnk != IntPtr.Zero) Marshal.FreeCoTaskMem(mt.pUnk);
+            if (mt == null)
+            {
+                return;
+            }
+
+            // pbFormat is allocated when cbFormat > 0; lSampleSize is only a
+            // sample-size hint and is commonly 0 for video formats.
+            if (mt.cbFormat != 0 && mt.pbFormat != IntPtr.Zero)
+            {
+                Marshal.FreeCoTaskMem(mt.pbFormat);
+                mt.pbFormat = IntPtr.Zero;
+            }
+
+            if (mt.pUnk != IntPtr.Zero)
+            {
+                Marshal.FreeCoTaskMem(mt.pUnk);
+                mt.pUnk = IntPtr.Zero;
+            }
+
             mt = null;
         }
 

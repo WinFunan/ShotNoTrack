@@ -35,6 +35,19 @@ public sealed class DesktopRuntime : IDisposable
 
     public Window? MainWindow => _mainWindow;
 
+    private IntPtr ResolveActiveWindowHandle()
+    {
+        var window = ActiveWindow ?? _mainWindow;
+        try
+        {
+            return window?.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        }
+        catch
+        {
+            return IntPtr.Zero;
+        }
+    }
+
     public void RegisterServices()
     {
         if (_servicesRegistered)
@@ -55,7 +68,7 @@ public sealed class DesktopRuntime : IDisposable
         _baseOperationsLauncher = new DesktopBaseOperationsLauncher(this);
         _browserLauncher = new DesktopBrowserLauncher();
         _dangerStressTrigger = new DesktopDangerStressTrigger(TriggerDangerExit);
-        _headerKeyProtector = new WindowsCngHeaderKeyProtector();
+        _headerKeyProtector = new WindowsCngHeaderKeyProtector(ResolveActiveWindowHandle);
         _cameraLauncher = new WindowsCameraCaptureLauncher(() => ActiveWindow);
 
         PlatformServices.Camera = _cameraLauncher;
@@ -116,11 +129,12 @@ public sealed class DesktopRuntime : IDisposable
     }
 
     /// <summary>
-    /// Emergency shutdown used by Danger Mode's hold-release stress trigger.
-    /// Clears the in-memory auth session, disposes both view models (which
-    /// closes vault handles and zeroes pinned buffers), closes windows and
-    /// asks Avalonia to shut down. Process exit follows once the desktop
-    /// lifetime returns from StartWithClassicDesktopLifetime.
+    /// Emergency shutdown used by Danger Mode's desktop emergency-exit buttons
+    /// and stress trigger. Clears the in-memory auth session, disposes both
+    /// view models (which closes vault handles and zeroes pinned buffers),
+    /// closes windows, asks Avalonia to shut down, and then force-terminates
+    /// the process so immutable secret strings and frame/AVI buffers are not
+    /// left to GC finalization during a graceful shutdown window.
     /// </summary>
     public void TriggerDangerExit()
     {
@@ -164,6 +178,15 @@ public sealed class DesktopRuntime : IDisposable
         {
             lifetime.Shutdown();
         }
+
+        // Android uses Process.KillProcess after clearing session state; do the
+        // equivalent here after a short grace period for window teardown so
+        // immutable strings and unmanaged buffers cannot linger in the process.
+        _ = Task.Delay(200).ContinueWith(
+            _ => Environment.Exit(0),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     private void UnregisterServices()

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Text;
 using Avalonia;
@@ -21,6 +23,13 @@ internal static class Program
         if (args.Contains("--self-test-camera", StringComparer.Ordinal))
         {
             return RunCameraSelfTest();
+        }
+
+        using var singleInstance = SingleInstanceGuard.TryAcquire();
+        if (singleInstance is null)
+        {
+            ShowAlreadyRunningMessage();
+            return 1;
         }
 
         PlatformServices.IsDesktopPlatform = true;
@@ -46,6 +55,33 @@ internal static class Program
             .WithInterFont()
             .LogToTrace();
 
+    private static void ShowAlreadyRunningMessage()
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var loc = Localization.Current;
+                MessageBoxW(
+                    IntPtr.Zero,
+                    loc.DesktopAlreadyRunningBody,
+                    loc.DesktopAlreadyRunningTitle,
+                    MbOk | MbIconInformation | MbSetForeground);
+            }
+        }
+        catch
+        {
+            // Nothing else can safely be shown before Avalonia is initialized.
+        }
+    }
+
+    private const uint MbOk = 0x00000000;
+    private const uint MbIconInformation = 0x00000040;
+    private const uint MbSetForeground = 0x00010000;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = false)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
     /// <summary>
     /// Non-GUI CNG integration self-test used by Windows Desktop CI. It uses
     /// an isolated key name and temporary wrap file so it never touches the
@@ -58,7 +94,12 @@ internal static class Program
         var suffix = Guid.NewGuid().ToString("N");
         var keyName = "ShotNoTrack_SelfTest_" + suffix;
         var wrapPath = Path.Combine(Path.GetTempPath(), "snt-cng-selftest-" + suffix + ".cngwrap");
-        var protector = new WindowsCngHeaderKeyProtector(keyName, wrapPath);
+        var protector = new WindowsCngHeaderKeyProtector(
+            keyName,
+            wrapPath,
+            windowHandleProvider: null,
+            requireUserPresence: false,
+            allowSoftwareFallback: true);
         byte[]? headerKey = null;
         byte[]? token = null;
         byte[]? unwrapped = null;
@@ -93,6 +134,17 @@ internal static class Program
                 return 5;
             }
 
+            if (OperatingSystem.IsWindows())
+            {
+                var acl = new FileInfo(wrapPath).GetAccessControl();
+                if (!acl.AreAccessRulesProtected)
+                {
+                    Console.Error.WriteLine("CNG self-test failed: wrap file ACL inheritance was not removed.");
+                    return 11;
+                }
+            }
+
+            Console.WriteLine($"CNG self-test provider: {protector.ActiveProviderName ?? "unknown"}");
             unwrapped = protector.UnwrapHeaderKeyAsync(token).GetAwaiter().GetResult();
             if (unwrapped is null ||
                 !CryptographicOperations.FixedTimeEquals(headerKey, unwrapped))
@@ -117,6 +169,15 @@ internal static class Program
             {
                 Console.Error.WriteLine("CNG self-test failed: tampered wrap ciphertext was accepted.");
                 return 8;
+            }
+
+            tamperedWrap = (byte[])originalWrap.Clone();
+            tamperedWrap[9] = (byte)(originalWrap[9] == 1 ? 2 : 1);
+            File.WriteAllBytes(wrapPath, tamperedWrap);
+            if (protector.UnwrapHeaderKeyAsync(token).GetAwaiter().GetResult() is not null)
+            {
+                Console.Error.WriteLine("CNG self-test failed: tampered provider metadata was accepted.");
+                return 12;
             }
 
             File.WriteAllBytes(wrapPath, originalWrap);
@@ -187,6 +248,16 @@ internal static class Program
                 }
             }
 
+            if (!CameraFrameCodec.IsValidDimensions(width, height) ||
+                CameraFrameCodec.IsValidDimensions(0, 120) ||
+                CameraFrameCodec.IsValidDimensions(CameraFrameCodec.MaxWidth + 1, CameraFrameCodec.MaxHeight) ||
+                CameraFrameCodec.HasExpectedLength(frame, CameraFrameCodec.MaxWidth + 1, CameraFrameCodec.MaxHeight) ||
+                !CameraFrameCodec.HasExpectedLength(frame, width, height))
+            {
+                Console.Error.WriteLine("Camera self-test failed: frame dimension bounds are invalid.");
+                return 2;
+            }
+
             jpeg = CameraFrameCodec.EncodeJpeg(frame, width, height, 85);
             if (jpeg is null || jpeg.Length < 4 ||
                 jpeg[0] != 0xFF || jpeg[1] != 0xD8 || jpeg[2] != 0xFF)
@@ -216,8 +287,10 @@ internal static class Program
                     return 5;
                 }
 
-                writer.AddImage(videoFrame);
+                var sanitizedVideoFrame = JpegSanitizer.Sanitize(videoFrame);
                 CryptographicOperations.ZeroMemory(videoFrame);
+                writer.AddImage(sanitizedVideoFrame);
+                CryptographicOperations.ZeroMemory(sanitizedVideoFrame);
             }
 
             writer.Close();

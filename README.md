@@ -19,7 +19,7 @@
 
 > **“致力于让您拍摄的照片无迹可寻”的本地优先、可否认存储相机 —— 当前为 Android 原型 + Windows 桌面/MSIX 预览。**
 
-Shot No Track 是一个基于 **.NET 10 + Avalonia + Android / Windows** 的隐私相机与本地加密存储原型：照片/视频直接进入单文件加密容器，支持多个独立密码的 Base 与 Slot，容器外观接近随机数据，并尽量隐藏布局、密钥与写入位置。Windows 桌面版提供 Vault、Base 操作、文件导入/导出、基于 MIT UsbCamera 的 USB 摄像头拍照/无声 MJPEG AVI 录像、Windows CNG/TPM 头密钥保护与 MSIX 打包（当前不含 Windows Hello 按次认证与 Windows H.264/MP4 录像）。
+Shot No Track 是一个基于 **.NET 10 + Avalonia + Android / Windows** 的隐私相机与本地加密存储原型：照片/视频直接进入单文件加密容器，支持多个独立密码的 Base 与 Slot，容器外观接近随机数据，并尽量隐藏布局、密钥与写入位置。Windows 桌面版提供 Vault、Base 操作、文件导入/导出、基于 MIT UsbCamera 的 USB 摄像头拍照/无声 MJPEG AVI 录像、Windows Hello 门控的 Windows CNG/TPM 头密钥保护与 MSIX 打包（桌面版暂不含 Windows H.264/MP4 录像）。
 
 > **重要提示：** 本项目已进行多轮代码自我审查和模糊测试，但目前仍是 Android 原型与 Windows 桌面预览，尚未经过独立安全审计。项目当前的宏观目标是发展到拥有足够资源以获得独立安全审计的程度。**您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。** 它不是取证级“无迹可寻”工具。请在遵守所在国家或地区法律法规的前提下使用，不得用于任何违法事项。
 
@@ -28,10 +28,10 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia + Android / Windows** 的隐�
 - **本地优先**：无服务器、无账号、无云同步、无网络上传；所有加密与存储都在设备本地完成。
 - **合理推诿（plausible deniability）**：不依赖隐藏文件或明文结构，而是让 Vault 文件在没有密钥时与随机数据不可区分，并尽量隐藏“哪个 Base / Slot 被写过”。
 - **真实可用的 Android 原型**：在 Android 上完成拍摄、加密入库、分片、解锁、预览/导出、Keystore 绑定与 Danger Mode 应急流程，而不是只有密码学演示。
-- **Windows 桌面/MSIX 预览**：共享同一 Core 与 Avalonia UI，支持 Vault 创建/解锁、Base 操作、文件导入/导出、恢复密钥与可选便捷自动解锁，并通过 Windows Desktop CI 生成 MSIX。
-- **验证驱动的工程化**：集成测试、故障注入、确定性模糊测试、每周模拟器冒烟、Artifact Attestation 与最小权限 CI。
+- **Windows 桌面/MSIX 预览**：共享同一 Core 与 Avalonia UI，支持 Vault 创建/解锁、Base 操作、文件导入/导出、恢复密钥、可选便捷自动解锁、Windows Hello 门控的 TPM CNG 头密钥保护、USB 摄像头拍照/录像与危险模式应急退出，并通过 Windows Desktop CI 生成 MSIX。
+- **验证驱动的工程化**：集成测试、故障注入、确定性模糊测试、每周模拟器冒烟、Android APK Artifact Attestation 与最小权限 CI。
 
-当前状态：Android 端的照片/无声视频采集、JPEG 元数据清洗、多媒体分片、加密索引、Keystore/恢复密钥解锁、Danger Mode、OOBE/设置与 CI 均已实现；Windows 桌面端的 Vault/Base 操作、文件导入/导出、MSIX 构建、Windows CNG/TPM 头密钥保护（优先 TPM、回退软件 KSP，基于 `IVaultHeaderKeyProtector`）以及基于 MIT UsbCamera/MotionJPEGWriter 的 USB 摄像头拍照/无声 MJPEG AVI 录像已实现，Windows Hello 按次认证与 H.264/MP4 录像待后续接入。详细能力见下方“功能概览”、[威胁模型与应对](THREAT_MODEL.md) 与 [Windows 桌面版说明](WINDOWS.md)。
+当前状态：Android 端的照片/无声视频采集、JPEG 元数据清洗、多媒体分片、加密索引、Keystore/恢复密钥解锁、Danger Mode、OOBE/设置与 CI 均已实现；Windows 桌面端的 Vault/Base 操作、文件导入/导出、MSIX 构建、Windows Hello 门控的 Windows CNG/TPM 头密钥保护（仅 TPM Platform Crypto Provider，不静默回退软件 KSP，基于 `IVaultHeaderKeyProtector`）、基于 MIT UsbCamera/MotionJPEGWriter 的 USB 摄像头拍照/无声 MJPEG AVI 录像（视频帧入库/包装前同样经 `JpegSanitizer` 清洗）以及桌面危险模式应急退出已实现；Windows H.264/MP4 录像待后续接入。详细能力见下方“功能概览”、[威胁模型与应对](THREAT_MODEL.md) 与 [Windows 桌面版说明](WINDOWS.md)。
 
 ### 核心创新点
 
@@ -53,8 +53,8 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia + Android / Windows** 的隐�
 | 解锁与查看 | Base 独立密码；解密后进入独立操作 Activity；单 Slot 文件导入（JPEG 自动清洗，其他按原样加密）、清空 Slot（索引槽连同分片一起随机覆写）、仅写入空 Slot；Photo/Video 拍摄自动使用当前 Base 空闲 Slot；照片预览/全屏查看；受控导出并再次清洗 JPEG |
 | Danger Mode | 仅本次运行；清空敏感 UI/吊销缓存；息屏、强晃动或松开按住使能区触发应激退出并移出最近任务 |
 | 隐私与无障碍 | OOBE 合法使用警告、隐私政策门禁、Keystore 推荐、默认无障碍屏蔽（OOBE 可访问）、默认防点击劫持（可在 OOBE/设置关闭）、安全键盘、`FLAG_SECURE` |
-| Windows 桌面/MSIX | `ShotNoTrack.Desktop` Windows 宿主；Vault 创建/解锁、Base 操作、文件导入/导出（JPEG 自动清洗）、USB 摄像头拍照（JPEG 清洗）/无声 MJPEG AVI 录像（MIT UsbCamera/MotionJPEGWriter；内存录制、无临时文件、桌面上限 64 MiB；无 H.264/MP4/音频）、恢复密钥、Windows CNG/TPM 头密钥保护（优先 TPM、回退软件 KSP；无 Windows Hello 按次认证）、便捷自动解锁、窗口捕获排除；仅声明 `runFullTrust`，不含网络能力；详见 [WINDOWS.md](WINDOWS.md) |
-| 构建与验证 | GitHub Actions APK / Windows MSIX、Artifact Attestation、每周模拟器冒烟、Dependabot、69 项 Core 测试与确定性模糊测试 |
+| Windows 桌面/MSIX | `ShotNoTrack.Desktop` Windows 宿主；Vault 创建/解锁、Base 操作、文件导入/导出（JPEG 自动清洗）、USB 摄像头拍照（JPEG 清洗）/无声 MJPEG AVI 录像（MIT UsbCamera/MotionJPEGWriter；逐帧清洗、内存录制、无临时文件、桌面上限 64 MiB；无 H.264/MP4/音频）、恢复密钥、Windows Hello 门控的 Windows CNG/TPM 头密钥保护（仅 TPM，不静默回退软件 KSP；取消/失败回退恢复密钥；包装文件显式仅当前用户/System/Admin ACL）、便捷自动解锁、单实例互斥锁、窗口捕获排除、主界面/Base 中的危险模式应急退出（清理后强制退出进程）；仅声明 `runFullTrust`（XML allowlist 校验），不含网络能力声明（不是 OS 网络隔离或沙箱）；详见 [WINDOWS.md](WINDOWS.md) |
+| 构建与验证 | GitHub Actions APK（Artifact Attestation 仅适用于 APK）/ Windows MSIX（signtool 签名，暂无 SLSA attestation）、每周模拟器冒烟、Dependabot、69 项 Core 测试与确定性模糊测试 |
 
 ### 构建与获取 APK
 
@@ -76,7 +76,7 @@ dotnet build ShotNoTrack.Android/ShotNoTrack.Android.csproj -c Debug -f net10.0-
 Debug APK 输出在 `ShotNoTrack.Android/bin/Debug/net10.0-android/`（CI 产物 `EmbedAssembliesIntoApk=true`，可直接 `adb install`；不要侧载 Fast Deployment 构建）。推送到 `main` 或手动触发 **Android CI** 后，可从 `ShotNoTrack-android-debug` artifact 下载。
 
 - **手动发布签名 APK**：仅在 Actions → Android CI → Run workflow 勾选“发布版本”时读取 Secrets（`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`），生成签名 APK、SHA-256、签名证书指纹和 **GitHub Draft Release**；Secrets 不会进入普通构建。
-- **构建来源证明**：Debug/Release APK 附 **GitHub Artifact Attestation（SLSA build provenance）**，可运行 `gh attestation verify <apk> -R WinFunan/ShotNoTrack` 验证；Attestation 不替代 APK 签名校验。
+- **构建来源证明（仅 APK）**：Debug/Release APK 附 **GitHub Artifact Attestation（SLSA build provenance）**，可运行 `gh attestation verify <apk> -R WinFunan/ShotNoTrack` 验证；Attestation 不替代 APK 签名校验。Windows MSIX 当前不生成 SLSA Artifact Attestation，请以发布说明中的 SHA-256、signtool 签名和受保护的 main/release 环境记录为准。
 - **定时模拟器冒烟**：`.github/workflows/android-emulator.yml` 每周一 03:00 UTC 在 API 29 模拟器验证 OOBE 合法警告/隐私门禁/布局折叠展开，并在宿主机运行 10 倍模糊测试；仅 `contents: read` 权限，不上传资产。
 - **供应链**：工作流按事件拆分最小权限；第三方 Action 按完整 commit SHA 固定；Dependabot 每周检查 Actions/NuGet；详情与漏洞报告见 [SECURITY.md](SECURITY.md)。
 
@@ -92,7 +92,8 @@ dotnet run --project ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Debug
 powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_windows_msix.ps1 -Runtime win-x64
 ```
 
-- 普通 CI 生成 `ShotNoTrack-windows-msix-unsigned` artifact；手动触发 **Windows Desktop CI** 的发布签名模式会读取 `WINDOWS_MSIX_CERTIFICATE_BASE64`、`WINDOWS_MSIX_CERTIFICATE_PASSWORD`、`WINDOWS_MSIX_PUBLISHER`，生成签名 MSIX 与草稿 Release。
+- 普通 CI 生成未签名的 `ShotNoTrack-windows-msix-unsigned` artifact；只有从 `main` 手动触发 **Windows Desktop CI** 并勾选发布签名、且通过受保护的 `release` GitHub Environment 审批后，才读取 `WINDOWS_MSIX_CERTIFICATE_BASE64`、`WINDOWS_MSIX_CERTIFICATE_PASSWORD`、`WINDOWS_MSIX_PUBLISHER`：证书通过 SecureString 导入临时用户证书存储，PFX 立即删除，使用证书 thumbprint 签名（不在命令行传密码），签名后移除证书并直接创建草稿 Release（不上传已签名 artifact）。其他分支/手动派发会被拒绝。
+- Windows MSIX 声明 `runFullTrust` 且无网络能力，但**不是 AppContainer 沙箱**，无网络 capability 只是清单声明而非强制网络隔离边界；当前工作流不生成 MSIX Artifact Attestation；MSIX 内附带 `licenses/SOURCE-OFFER.txt` 对应源码提供说明。
 - 当前桌面 MVP 的范围、限制、Publisher/Identity 配置、证书与安装说明见 [WINDOWS.md](WINDOWS.md)。
 
 ### 文档
@@ -103,7 +104,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_window
 - [LICENSING.md](LICENSING.md)、[LICENSE](LICENSE)、[COPYING.LESSER](COPYING.LESSER)、[COPYING](COPYING)、[NOTICE](NOTICE) — 分层许可与第三方组件
 - [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md) — LGPL/GPLv3 第 7 条 Google Play 分发附加许可
 - [CLA.md](CLA.md) — 核心贡献者许可协议
-- [Windows 桌面版与 MSIX](WINDOWS.md) — Windows MVP 范围、限制、构建/签名/安装、CNG/TPM 密钥保护与 Windows Hello 路线
+- [Windows 桌面版与 MSIX](WINDOWS.md) — Windows MVP 范围、限制、构建/签名/安装、Windows Hello 门控的 CNG/TPM 密钥保护与残余风险
 - [路线图与后续设计](THREAT_MODEL.md#6-后续路线与技术设计) — KeySlot、槽级隐写、悬浮窗拍摄等设计目标
 
 ### 许可
@@ -130,9 +131,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_window
 
 ## English
 
-> **A local-first, plausible-deniability storage camera dedicated to leaving no trace of the photos you take — currently an Android prototype.**
+> **A local-first, plausible-deniability storage camera dedicated to leaving no trace of the photos you take — currently an Android prototype plus a Windows desktop/MSIX preview.**
 
-Shot No Track is a privacy-camera prototype built with **.NET 10 + Avalonia + Android**. Photos and videos go directly into a single-file encrypted container with multiple password-protected Bases and Slots. The container is designed to look like random data and to hide layout, keys, and write locations as much as possible.
+Shot No Track is a privacy-camera prototype built with **.NET 10 + Avalonia + Android / Windows**. Photos and videos go directly into a single-file encrypted container with multiple password-protected Bases and Slots. The container is designed to look like random data and to hide layout, keys, and write locations as much as possible. The Windows desktop build adds vault/Base operations, import/export, USB camera photo and silent MJPEG AVI capture via MIT UsbCamera/MotionJPEGWriter, Windows Hello-gated TPM CNG header-key protection and MSIX packaging (Windows H.264/MP4 recording is not yet included).
 
 > **Important:** Shot No Track has undergone multiple rounds of code self-review and fuzzing, but it is still an Android prototype and has not yet undergone an independent security audit. The project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. **You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage.** It is not a forensic-level "leave no trace" tool. Use it only in compliance with the laws and regulations of your country or region; do not use it for unlawful purposes.
 
@@ -141,9 +142,10 @@ Shot No Track is a privacy-camera prototype built with **.NET 10 + Avalonia + An
 - **Local-first**: no servers, accounts, cloud sync, or network upload; encryption and storage happen on-device.
 - **Plausible deniability**: the vault does not rely on hidden files or plaintext structure; without keys it is indistinguishable from random data, and write locations (which Base/Slot) are hidden where possible.
 - **A usable Android prototype**: capture, encrypted storage, sharding, unlock, preview/export, Keystore binding, and Danger Mode emergency flows are implemented, not just a cryptography demo.
-- **Verification-driven engineering**: integration tests, fault injection, deterministic fuzzing, weekly emulator smoke tests, Artifact Attestation, and least-privilege CI.
+- **Windows desktop/MSIX preview**: reuses the same Core and Avalonia UI, with vault creation/unlock, Base operations, import/export, recovery key, convenience auto-unlock, Windows Hello-gated TPM CNG key protection, USB camera capture and desktop Danger Mode emergency exit.
+- **Verification-driven engineering**: integration tests, fault injection, deterministic fuzzing, weekly emulator smoke tests, Artifact Attestation for Android APKs, and least-privilege CI.
 
-Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, multi-Slot sharding, encrypted indexes, Keystore/recovery-key unlock, Danger Mode, OOBE/Settings, and CI are implemented. See the feature overview below and the [Threat Model & Mitigations](THREAT_MODEL.en.md) for details.
+Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, multi-Slot sharding, encrypted indexes, Keystore/recovery-key unlock, Danger Mode, OOBE/Settings, and CI are implemented on Android. The Windows desktop MVP also includes Windows Hello-gated TPM-only CNG/TPM header-key protection (no silent software-KSP fallback) and USB camera photo / silent MJPEG AVI capture with per-frame JPEG sanitization; Windows H.264/MP4 recording is not yet included. See the feature overview below, the [Threat Model & Mitigations](THREAT_MODEL.en.md), and the [Windows desktop/MSIX guide](WINDOWS.md) for details.
 
 ### Core innovations
 
@@ -165,7 +167,8 @@ Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, 
 | Unlock & viewing | independent Base passwords; separate child Activity after unlock; single-Slot file import (JPEG sanitized automatically, other files encrypted as-is), Slot clearing (index Slots clear their shards too via random overwrite), only-write-empty-Slot protection; Photo/Video capture automatically uses free Slots in the current Base; photo preview/full-screen viewer; controlled export with JPEG re-sanitization |
 | Danger Mode | session-only; clears sensitive UI/revokes caches; screen-off, strong shake, or releasing hold-to-enable triggers stress exit and removes app tasks |
 | Privacy & accessibility | OOBE legal-use warning, privacy policy gate, Keystore recommendation, accessibility blocking by default (OOBE accessible), tapjacking protection by default (configurable in OOBE/Settings), secure keyboard, `FLAG_SECURE` |
-| Build & verification | GitHub Actions APK, Artifact Attestation, weekly emulator smoke, Dependabot, 69 Core tests and deterministic fuzzing |
+| Windows desktop/MSIX | `ShotNoTrack.Desktop` Windows host; vault/Base operations, import/export, USB camera photo (sanitized JPEG) and silent MJPEG AVI (per-frame sanitization, in-memory, 64 MiB cap; no H.264/MP4/audio), recovery key, Windows Hello-gated TPM-only CNG/TPM key protection (fail-closed, protected wrap-file ACL), convenience auto-unlock, single-instance mutex, window capture exclusion, Danger Mode emergency exit with forced process exit, `runFullTrust` only with XML allowlist checks and no network capability declarations (not a sandbox); see [WINDOWS.md](WINDOWS.md) |
+| Build & verification | GitHub Actions APK (Artifact Attestation applies to APKs only) / Windows MSIX (signtool-signed; no SLSA attestation yet), weekly emulator smoke, Dependabot, 69 Core tests and deterministic fuzzing |
 
 ### Build and APK
 
@@ -187,7 +190,7 @@ dotnet build ShotNoTrack.Android/ShotNoTrack.Android.csproj -c Debug -f net10.0-
 The Debug APK is written to `ShotNoTrack.Android/bin/Debug/net10.0-android/` (CI builds set `EmbedAssembliesIntoApk=true` and can be sideloaded with `adb install`; do not sideload Fast Deployment builds). Pushing to `main` or manually triggering **Android CI** publishes the APK in the `ShotNoTrack-android-debug` artifact.
 
 - **Manual signed release**: only when **Actions → Android CI → Run workflow** has "release" checked; secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) are read only for that run. The workflow creates a signed APK, SHA-256, signing-certificate fingerprint, and a **GitHub Draft Release**; normal builds never read signing secrets.
-- **Build provenance**: Debug/Release APKs get **GitHub Artifact Attestation (SLSA build provenance)**; verify with `gh attestation verify <apk> -R WinFunan/ShotNoTrack`. Attestation does not replace APK signature verification.
+- **Build provenance (APK only)**: Debug/Release APKs get **GitHub Artifact Attestation (SLSA build provenance)**; verify with `gh attestation verify <apk> -R WinFunan/ShotNoTrack`. Attestation does not replace APK signature verification. Windows MSIX currently has no SLSA Artifact Attestation; rely on the release SHA-256, signtool signature, and protected main/release-environment records.
 - **Scheduled emulator smoke**: `.github/workflows/android-emulator.yml` runs weekly on Monday at 03:00 UTC on an API 29 emulator to verify the OOBE legal warning/privacy gate/layout collapse-expand and runs 10x fuzzing on the host; read-only permissions and no uploaded assets.
 - **Supply chain**: workflows split permissions by event, pin third-party actions to full commit SHAs, and Dependabot checks Actions/NuGet weekly. See [SECURITY.md](SECURITY.md).
 
@@ -208,7 +211,7 @@ This project uses **split licensing**; see [LICENSING.md](LICENSING.md) for deta
 | Part | License |
 |---|---|
 | `ShotNoTrack.Core/` and `ShotNoTrack.Core.Tests/` | **LGPL-3.0-or-later**, full text in [COPYING.LESSER](COPYING.LESSER) (incorporating GPLv3 terms in [COPYING](COPYING)) |
-| `ShotNoTrack/` (Avalonia UI), `ShotNoTrack.Android/` (Android host/platform glue) | **WinFunan Partial Licence v1.1**, full text in [LICENSE](LICENSE) |
+| `ShotNoTrack/` (Avalonia UI), `ShotNoTrack.Android/` (Android host/platform glue), `ShotNoTrack.Desktop/` (Windows host and MSIX assets) | **WinFunan Partial Licence v1.1**, full text in [LICENSE](LICENSE) |
 | Documentation, build/CI configuration | WinFunan Partial Licence v1.1 unless otherwise stated |
 | "Shot No Track", "WinFunan", icons, trademarks, trade dress | Trademark rights reserved by WinFunan; no trademark license granted |
 | Third-party components | Their respective licenses; see [NOTICE](NOTICE) |

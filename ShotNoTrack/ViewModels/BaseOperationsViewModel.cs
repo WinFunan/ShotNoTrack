@@ -32,6 +32,11 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
     public bool IsCaptureSupported => PlatformServices.BaseOperationsCamera is { IsSupported: true };
 
+    public bool IsDangerEmergencyExitVisible =>
+        DangerModeState.IsEnabled &&
+        PlatformServices.IsDesktopPlatform &&
+        PlatformServices.DangerStressTrigger is { IsSupported: true };
+
     public bool IsSlotContentEnabled => !IsDangerHoldRequired || IsHoldRequirementSatisfied;
 
     public string HoldBarText => IsHoldRequirementSatisfied
@@ -147,6 +152,27 @@ public partial class BaseOperationsViewModel : ViewModelBase
         if (!_disposed)
         {
             OnPropertyChanged(nameof(IsCaptureSupported));
+        }
+    }
+
+    [RelayCommand]
+    private void DangerEmergencyExit()
+    {
+        if (!DangerModeState.IsEnabled || _disposed)
+        {
+            return;
+        }
+
+        ClearLoadedSlot();
+        var trigger = PlatformServices.DangerStressTrigger;
+        if (trigger is { IsSupported: true })
+        {
+            trigger.Trigger();
+        }
+        else
+        {
+            Dispose();
+            _closeAction?.Invoke();
         }
     }
 

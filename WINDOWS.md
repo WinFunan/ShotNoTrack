@@ -12,24 +12,25 @@ Windows 桌面宿主位于 `ShotNoTrack.Desktop/`，复用 `ShotNoTrack.Core` �
 - Vault 创建、布局参数、恢复密钥显示确认；
 - 恢复密钥解锁 Vault 头；
 - Base 解锁与操作独立窗口：扫描、读取、写入空 Slot、清空 Slot、导入文件、导出文件、图片预览、全屏查看；
-- **USB 摄像头拍照/录像**：使用内置的 MIT 开源组件 `secile/UsbCamera`（DirectShow 捕获，原始 RGB24 帧，无外部原生库）与 `secile/MotionJPEGWriter`（MJPEG AVI 封装），JPEG 编码使用 MIT SkiaSharp；支持主界面与解锁 Base 内的空闲 Slot 自动避让、摄像头/格式选择、实时预览；照片编码后经 `JpegSanitizer` 清洗；视频为无声 MJPEG AVI，全程保存在内存中（不写明文临时文件，桌面版上限 64 MiB），导出时自动识别 RIFF/AVI 并使用 `.avi` 扩展名；
+- **USB 摄像头拍照/录像**：使用内置的 MIT 开源组件 `secile/UsbCamera`（DirectShow 捕获，原始 RGB24 帧，无外部原生库）与 `secile/MotionJPEGWriter`（MJPEG AVI 封装），JPEG 编码使用 MIT SkiaSharp；支持主界面与解锁 Base 内的空闲 Slot 自动避让、摄像头/格式选择、实时预览；照片编码后经 `JpegSanitizer` 清洗，视频每帧 JPEG 编码后同样经 `JpegSanitizer` 清洗再写入 AVI；应用层将摄像头尺寸限制在 160×120–3840×2160 并使用 checked/64 位长度计算，vendored UsbCamera 已做本地边界与释放加固；视频为无声 MJPEG AVI，全程保存在内存中（不写明文临时文件，桌面版上限 64 MiB），导出时自动识别 RIFF/AVI 并使用 `.avi` 扩展名；
 - 导入文件：系统文件选择器 → 内存读取（不写明文临时文件、不保存原文件名/路径）→ JPEG 自动清洗后存为 Photo，其他文件加密存为 File；
-- 导出文件：系统保存对话框；JPEG 导出前再次清洗；
-- **Windows CNG/TPM 头密钥保护**：通过 `IVaultHeaderKeyProtector` 接入 `WindowsCngHeaderKeyProtector`；使用 CNG 密钥存储提供程序（优先 `Microsoft Platform Crypto Provider`/TPM，失败回退 `Microsoft Software Key Storage Provider`）生成不可导出的 RSA-2048 持久密钥，以 RSA-OAEP-SHA256 包装 32 字节 Vault 头密钥；Vault 头固定 60 字节槽保存随机查找令牌，密文保存在 `%LOCALAPPDATA%\ShotNoTrack\vault_header.cngwrap`，失败/丢失/篡改时回退恢复密钥；当前**不包含** Windows Hello 按次认证；
+- 导出文件：系统保存对话框；JPEG 导出前再次清洗；若覆盖已有文件时写入/flush 失败，不会删除原有旧文件（仅删除本次新建的未完成文件）；
+- **Windows Hello 门控的 CNG/TPM 头密钥保护**：通过 `IVaultHeaderKeyProtector` 接入 `WindowsCngHeaderKeyProtector`；生产路径**仅使用** `Microsoft Platform Crypto Provider`（TPM）生成不可导出的 RSA-2048 持久密钥，以 RSA-OAEP-SHA256 包装 32 字节 Vault 头密钥（94 字节认证明文：格式版本 + provider + 60 字节查找令牌 + 32 字节头密钥）；每次 wrap/unwrap 前通过 WinRT `UserConsentVerifierInterop.RequestVerificationForWindowAsync` 以当前窗口为父窗口请求 Windows Hello 验证；未配置/不可用/取消/失败时 fail-closed 回退恢复密钥，**不会静默回退软件 KSP**；Vault 头固定 60 字节槽保存随机查找令牌，密文保存在 `%LOCALAPPDATA%\ShotNoTrack\vault_header.cngwrap`（显式受保护 ACL 仅当前用户/SYSTEM/Administrators），失败/丢失/篡改/provider 元数据篡改时回退恢复密钥；设置页显示实际 provider；
 - 可选便捷自动解锁（本地密钥，自担风险）、安全键盘、语言切换、语言/关于/隐私政策外链确认；
-- 窗口捕获排除：主窗口和 Base 操作窗口在 Windows 10 2004+ 使用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`，旧版本回退 `WDA_MONITOR`（尽力而为，部分采集驱动/远程桌面/虚拟机可能忽略）；
-- Danger Mode 基础清理与会话吊销；当前桌面版不监听息屏或强晃动；
-- `AppxManifest.xml` 只声明 `runFullTrust`，**不声明网络能力**。
+- **单实例互斥锁**：启动 GUI 时获取命名互斥锁 `Local\ShotNoTrack_Desktop_Singleton`，已有桌面实例时提示并退出，避免并发写入 `vault.snt` 或 CNG 包装文件；
+- 窗口捕获排除：主窗口、Base 操作窗口和相机窗口在 Windows 10 2004+ 使用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`，旧版本回退 `WDA_MONITOR`（尽力而为，部分采集驱动/远程桌面/虚拟机可能忽略）；
+- **桌面 Danger Mode 应急退出**：开启危险模式后，主界面与 Base 操作窗口显示“应急退出（危险模式）”按钮；触发后清除头密钥认证缓存、Dispose 主/Base ViewModel（关闭 Vault 句柄、清零 pinned 缓冲）、关闭窗口、请求 Avalonia lifetime 关闭，并在短暂宽限后 `Environment.Exit(0)` 强制终止进程。失焦时仍吊销认证缓存；当前桌面版尚不监听息屏/锁屏/系统挂起或强晃动；
+- `AppxManifest.xml` 通过 XML 解析与 allowlist 校验，必须且只能声明 `runFullTrust`，**不声明网络能力**；MSIX 不是沙箱/防火墙。
 
 ### 与 Android 版的差异 / 当前限制
 
-- **相机拍摄**：基于 MIT `secile/UsbCamera` 的 DirectShow 捕获，面向 UVC/DirectShow 摄像头；某些仅暴露 Media Foundation 的内置摄像头可能不会出现在设备列表。照片为清洗后的 JPEG；视频为无声 MotionJPEG AVI（不是 MP4/H.264，暂不支持音频），受所选 Slot 预算与 64 MiB 内存/文件上限限制；桌面相机窗口在打开时调用系统摄像头，实际设备访问还受 Windows“允许桌面应用访问相机”隐私设置约束。无摄像头时窗口会提示，可继续使用“导入文件”。
-- **平台密钥保护**：已通过 Windows CNG 实现 Android Keystore 的平替（优先 TPM，回退软件 KSP），但仍有以下限制：① 当前没有 Windows Hello 按次认证，能以当前用户身份使用该 CNG 密钥的进程可触发解包；② TPM 不可用时回退软件 KSP，安全性弱于硬件绑定；③ CNG 密文保存在独立 `vault_header.cngwrap` 文件（不在 Vault 内），复制 Vault 到其他机器或丢失该文件时只能使用恢复密钥；④ 未经过独立安全审计。恢复密钥始终作为兜底。
-- **Danger Mode**：暂不支持屏幕锁定/系统挂起自动退出或强晃动；按住使能区/强晃动选项在桌面端隐藏。关闭应用时会释放 Vault 并清理界面与会话缓存。
+- **相机拍摄**：基于 MIT `secile/UsbCamera` 的 DirectShow 捕获，面向 UVC/DirectShow 摄像头；某些仅暴露 Media Foundation 的内置摄像头可能不会出现在设备列表。尺寸限制为 160×120–3840×2160，异常帧/尺寸被拒绝；照片为清洗后的 JPEG，视频每帧同样经 `JpegSanitizer` 清洗后写入无声 MotionJPEG AVI（不是 MP4/H.264，暂不支持音频），受所选 Slot 预算与 64 MiB 内存/文件上限限制；vendored UsbCamera 已本地修补帧/stride 上限、`BufferCB` 长度校验与 `AM_MEDIA_TYPE` 释放，但仍保留上游 MIT 许可且未经本环境物理摄像头验证；桌面相机窗口在打开时调用系统摄像头，实际设备访问还受 Windows“允许桌面应用访问相机”隐私设置约束。无摄像头时窗口会提示，可继续使用“导入文件”。
+- **平台密钥保护**：Windows Hello 门控的 Windows CNG/TPM 保护已实现（仅 TPM Platform Crypto Provider，不静默回退软件 KSP），但仍有以下限制：① Windows Hello 门控是应用级用户存在认证，不是 TPM/KSP 对每次密钥操作的强制跨进程授权，同用户恶意进程仍可能直接调用 CNG 密钥接口；② TPM 不可用/key 创建失败/Windows Hello 未配置或取消时 fail-closed 回退恢复密钥（软件 KSP 仅用于隔离的 `--self-test-cng` 诊断构造）；③ CNG 密文保存在独立 `vault_header.cngwrap` 文件（不在 Vault 内），复制 Vault 到其他机器或丢失该文件时只能使用恢复密钥；包装文件使用显式受保护 ACL（当前用户/SYSTEM/Administrators），格式化 provider 元数据纳入 OAEP 认证明文；④ 未经过独立安全审计。恢复密钥始终作为兜底。
+- **Danger Mode**：桌面端主界面和 Base 操作窗口提供“应急退出（危险模式）”按钮，清理会话后强制退出进程；失焦吊销认证缓存；暂不支持屏幕锁定/系统挂起自动退出或强晃动；按住使能区/强晃动选项在桌面端隐藏。强制退出不保证操作系统/固件缓存被物理擦除。
 - **Android 专属隐私选项**：无障碍屏蔽、防点击劫持、息屏封面流量/mtime 混淆、Android Keystore 在桌面设置和 OOBE 中隐藏。
 - **数据位置**：Vault、偏好设置、可选的 `auto_unlock.key` 以及启用 CNG 保护后的 `vault_header.cngwrap` 默认保存在 `%LOCALAPPDATA%\ShotNoTrack\`（界面会显示实际 `vault.snt` 路径）。MSIX 卸载不保证删除该目录；卸载前请自行备份或清理，恢复密钥仍必须离线保存。
-- **MSIX 不是沙箱隔离**：`runFullTrust` 桌面应用拥有当前用户权限；无网络能力声明表示应用不使用网络功能，不等价于操作系统级网络防火墙。
-- **JPEG/其他文件**：JPEG 会在导入时清洗元数据；其他文件按原样加密，不保证清除文件自身内嵌元数据。
+- **MSIX 不是沙箱隔离**：`runFullTrust` 桌面应用拥有当前用户权限；无网络能力声明是 XML allowlist 校验后的清单声明，表示应用不使用网络功能，不等价于操作系统级网络防火墙或 AppContainer 沙箱。当前 Windows MSIX 不生成 SLSA Artifact Attestation，发布时请依赖 SHA-256、signtool 签名与受保护的 main/`release` 环境记录。
+- **JPEG/其他文件**：JPEG 会在导入时清洗元数据；视频逐帧 JPEG 在写入 AVI 前清洗；其他文件按原样加密，不保证清除文件自身内嵌元数据。
 
 ## 本地构建与运行
 
@@ -47,13 +48,13 @@ dotnet run --project ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Debug
 dotnet build ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Release
 
 # CNG 集成自检（隔离测试密钥/临时包装文件；0=通过，2=本机无可用 CNG KSP）
-ShotNoTrack.Desktop\bin\Release\net10.0\ShotNoTrack.Desktop.exe --self-test-cng
+ShotNoTrack.Desktop\bin\Release\net10.0-windows10.0.19041.0\ShotNoTrack.Desktop.exe --self-test-cng
 
 # 相机编解码自检（合成帧 → SkiaSharp JPEG → JpegSanitizer → MJPEG AVI，无需真实摄像头）
-ShotNoTrack.Desktop\bin\Release\net10.0\ShotNoTrack.Desktop.exe --self-test-camera
+ShotNoTrack.Desktop\bin\Release\net10.0-windows10.0.19041.0\ShotNoTrack.Desktop.exe --self-test-camera
 ```
 
-> 当前开发/沙箱环境未提供可用的 CNG 密钥存储提供程序时，应用会自动隐藏桌面 CNG 设置并继续使用恢复密钥；Windows CI 会运行 `--self-test-cng` 验证真实 CNG 包装/解包/篡改拒绝/清理流程，并运行 `--self-test-camera` 验证 JPEG 清洗和 AVI 容器。硬件摄像头采集仍需在带摄像头的 Windows 设备上人工验证。
+> 桌面工程面向 `net10.0-windows10.0.19041.0` 以使用 WinRT `UserConsentVerifierInterop`；实际输出路径可能含 `net10.0-windows10.0.19041.0`，自动化脚本应递归查找 `ShotNoTrack.Desktop.exe`。当前开发/沙箱环境未提供可用的 CNG 密钥存储提供程序时，生产 UI 会隐藏/禁用桌面 CNG 设置并继续使用恢复密钥；`--self-test-cng` 使用隔离的 `requireUserPresence:false, allowSoftwareFallback:true` 诊断构造验证 CNG 包装/解包/元数据篡改拒绝/ACL/清理流程（CI 运行），生产路径仍是 TPM-only + Windows Hello。硬件 TPM/Windows Hello 与物理摄像头采集仍需在真实 Windows 设备上人工验证；`--self-test-camera` 验证逐帧清洗和 AVI 容器。
 
 ## 构建 MSIX
 
@@ -64,12 +65,25 @@ MSIX 打包脚本：`.github/scripts/build_windows_msix.ps1`。在 Windows 上�
 powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_windows_msix.ps1 `
   -Runtime win-x64
 
-# 签名 MSIX（Publisher 必须与证书 Subject 精确一致）
+# 签名 MSIX（推荐：证书已导入当前用户证书存储，使用 thumbprint 签名，不在命令行传密码）
+powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_windows_msix.ps1 `
+  -Runtime win-x64 `
+  -Publisher "CN=Your Publisher" `
+  -CertificateThumbprint "0123456789ABCDEF0123456789ABCDEF01234567" `
+  -VerifySignature
+
+# 本地兼容模式：Publisher 必须与证书 Subject 精确一致
 powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_windows_msix.ps1 `
   -Runtime win-x64 `
   -Publisher "CN=Your Publisher" `
   -CertificatePath "C:\path\to\codesign.pfx" `
   -CertificatePassword "<password>" `
+  -VerifySignature
+
+# 对已有 MSIX 使用证书 thumbprint 签名（CI release job 使用此脚本）
+powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\sign_windows_msix.ps1 `
+  -PackagePath "artifacts\windows\packages\ShotNoTrack-0.1.0-win-x64.msix" `
+  -CertificateThumbprint "0123456789ABCDEF0123456789ABCDEF01234567" `
   -VerifySignature
 ```
 
@@ -81,7 +95,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_window
 - `-Runtime win-x64` 或 `win-arm64`：当前主要验证 `win-x64`；
 - `-OutputDirectory`：输出目录（默认 `artifacts/windows`）；
 - `-SkipPublish`：复用已有发布目录重新打包；
-- `-TimestampUrl`：签名时间戳服务（默认 `http://timestamp.digicert.com`）。
+- `-CertificateThumbprint`：已在当前用户证书存储中的证书 SHA-1 thumbprint（推荐，避免密码出现在命令行）；`-CertificateThumbprint` 与 `-CertificatePath` 不能同时使用；
+- `-TimestampUrl`：签名时间戳服务，必须为 HTTPS URL，默认 `https://timestamp.digicert.com`；任何非 `https://` 值会被拒绝。
+
+打包脚本会生成并校验 `AppxManifest.xml`（XML allowlist 仅允许一个 `runFullTrust` 能力），并在 MSIX `licenses/` 目录附带许可证与 `licenses/SOURCE-OFFER.txt` 对应源码提供说明。
 
 输出位置：`artifacts/windows/packages/ShotNoTrack-<version>-<runtime>.msix`。
 
@@ -99,20 +116,21 @@ Add-AppxPackage -Path .\artifacts\windows\packages\ShotNoTrack-0.1.0-win-x64.msi
 
 `.github/workflows/windows.yml`：
 
-- 普通 push 到 `main` / pull request：运行 Core 测试、构建桌面宿主、生成**未签名** MSIX、验证包内 manifest/资产/无网络能力，并上传 `ShotNoTrack-windows-msix-unsigned` artifact；
-- 手动触发 `Windows Desktop CI` 并勾选“发布签名 MSIX”：需要仓库 Secrets：
+- 普通 push 到 `main` / pull request：运行 Core 测试、构建桌面宿主、运行 `--self-test-cng`（软件回退隔离诊断）与 `--self-test-camera`、生成**未签名** MSIX、通过 XML 解析/allowlist 验证包内 manifest 仅含 `runFullTrust`/资产/许可证/`SOURCE-OFFER.txt`，并上传 `ShotNoTrack-windows-msix-unsigned` artifact；
+- 签名发布仅允许从 `refs/heads/main` 手动触发 `Windows Desktop CI` 并勾选“发布签名 MSIX”，且必须通过名为 `release` 的受保护 GitHub Environment 审批。请在仓库 Settings → Environments 创建 `release`，配置 required reviewers 并把 deployment branches 限制为 `main`；建议将以下 Secrets 存在该环境中：
   - `WINDOWS_MSIX_CERTIFICATE_BASE64`：PFX 的 Base64；
   - `WINDOWS_MSIX_CERTIFICATE_PASSWORD`：PFX 密码；
   - `WINDOWS_MSIX_PUBLISHER`：证书 Subject，例如 `CN=Your Company`；
-  - 构建签名 MSIX、用 `signtool verify /pa /v` 校验，并创建带 SHA-256 和证书信息的 **GitHub Draft Release**；
-- Secrets 不会进入普通构建；自签名证书不能满足公开发布的可信度要求。
+- 非 `main` 分支的 release 派发会被直接拒绝；普通 `build` job 从不读取签名 Secrets。`release` job 在审批后读取 Secrets，通过 SecureString 将 PFX 导入临时当前用户证书存储并立即删除 PFX，使用证书 thumbprint 调用 signtool（命令行不传密码），签名并 `signtool verify /pa /v` 校验后移除证书（`always()` 清理残留 PFX/证书），随后直接创建带 SHA-256、证书指纹、能力与来源说明的 **GitHub Draft Release**；不会上传已签名 MSIX artifact；
+- MSIX 清单仅允许 `runFullTrust`（XML allowlist），无网络 capability 只是声明而非强制网络隔离或沙箱；时间戳 URL 强制 HTTPS；MSIX 内附带 LGPL 对应源码提供说明；
+- **Windows MSIX 不生成 SLSA Artifact Attestation**；Artifact Attestation 仅适用于 Android APK；自签名证书不能满足公开发布的可信度要求。
 
 ## 后续桌面路线
 
-1. **Windows Hello 按次认证与 CNG 强化**：CNG/TPM（优先 TPM、回退软件 KSP）保护已接入 `IVaultHeaderKeyProtector`；后续增加 Windows Hello 用户确认（当前仅当前用户上下文可解包），评估将独立 `vault_header.cngwrap` 纳入 Vault 包装格式/备份策略，以及 TPM 重置/密钥失效的更明确恢复提示。
-2. **摄像头拍摄**：评估 Windows 相机采集与 JPEG 清洗/分片流程，或保持“导入文件”路径。
-3. **桌面 Danger Mode**：评估 Windows 会话锁定/挂起事件、窗口失焦/关闭策略与应激退出。
-4. **MSIX 多架构与商店**：补充 `win-arm64` bundle、Microsoft Store 打包/提审流程、受信任代码签名与自动更新策略。
+1. **CNG/Windows Hello 强化**：Windows Hello 应用级门控与 TPM-only fail-closed 已接入；评估提供更接近 TPM/KSP 强制跨进程授权的方案（如 Windows Hello 绑定密钥/凭据）、将 `vault_header.cngwrap` 纳入 Vault 包装格式/备份策略、TPM 重置/密钥失效的恢复提示，以及 CNG 包装写入的事务化。
+2. **摄像头与媒体**：评估 Media Foundation 回退采集、H.264/MP4 录制、硬件摄像头回归测试与 ARM64 采集验证。
+3. **桌面 Danger Mode**：评估 Windows 会话锁定/挂起/锁屏事件监听与更细粒度的应急手势。
+4. **MSIX 多架构与商店**：补充 `win-arm64` bundle、Microsoft Store 打包/提审流程、受信任代码签名与自动更新策略；评估为 Windows MSIX 增加受保护的构建来源证明。
 
 ---
 
@@ -130,24 +148,25 @@ The Windows host lives in `ShotNoTrack.Desktop/` and reuses `ShotNoTrack.Core` (
 - Vault creation/layout parameters and one-time recovery-key confirmation;
 - Recovery-key unlock of the vault header;
 - Base unlock and a modal Base operations window: scan, read, write empty slots, clear slots, import files, export files, photo preview and full-screen viewer;
-- **USB camera photo/video capture** using vendored MIT `secile/UsbCamera` (DirectShow capture, raw RGB24 frames, no native dependency) and MIT `secile/MotionJPEGWriter` (MJPEG AVI container), with MIT SkiaSharp for JPEG encoding. Supports camera/format selection, live preview, target Base/Slot selection and free-Slot avoidance in unlocked Bases. Photos pass through `JpegSanitizer`; videos are silent MJPEG AVI kept entirely in memory (no plaintext temp file, desktop cap 64 MiB) and exported with `.avi` when the RIFF/AVI signature is detected;
+- **USB camera photo/video capture** using vendored MIT `secile/UsbCamera` (DirectShow capture, raw RGB24 frames, no native dependency) and MIT `secile/MotionJPEGWriter` (MJPEG AVI container), with MIT SkiaSharp for JPEG encoding. Supports camera/format selection, live preview, target Base/Slot selection and free-Slot avoidance in unlocked Bases. Photos pass through `JpegSanitizer`; each video frame is JPEG-encoded and also sanitized with `JpegSanitizer` before entering the AVI container. App code bounds camera dimensions to 160×120–3840×2160 with checked/64-bit length arithmetic, and vendored UsbCamera carries local bounds/cleanup hardening. Videos are silent MJPEG AVI kept entirely in memory (no plaintext temp file, desktop cap 64 MiB) and exported with `.avi` when the RIFF/AVI signature is detected;
 - File import: system file picker → read into memory only (no plaintext temp file, no original name/path retained) → JPEG sanitized and stored as Photo, other files encrypted as File;
-- File export: system Save dialog; JPEGs are sanitized again before writing;
-- **Windows CNG/TPM header-key protection** via `IVaultHeaderKeyProtector` (`WindowsCngHeaderKeyProtector`): a CNG key storage provider (preferring `Microsoft Platform Crypto Provider`/TPM, falling back to `Microsoft Software Key Storage Provider`) creates a non-exportable persisted RSA-2048 key that wraps the 32-byte vault header key with RSA-OAEP-SHA256. The fixed 60-byte vault header slot holds a random lookup token; the ciphertext lives at `%LOCALAPPDATA%\ShotNoTrack\vault_header.cngwrap`, and missing/tampered files or invalidated keys fall back to the recovery key. Per-use Windows Hello authentication is **not yet included**;
+- File export: system Save dialog; JPEGs are sanitized again before writing; if writing/flushing an overwrite fails, a pre-existing target is preserved rather than deleted (only a newly created incomplete file is removed);
+- **Windows Hello-gated CNG/TPM header-key protection** via `IVaultHeaderKeyProtector` (`WindowsCngHeaderKeyProtector`): the production path uses **only** `Microsoft Platform Crypto Provider` (TPM) to create a non-exportable persisted RSA-2048 key that wraps the 32-byte vault header key with RSA-OAEP-SHA256 over a 94-byte authenticated plaintext (format version + provider id + 60-byte lookup token + 32-byte header key). Every wrap/unwrap first requires Windows Hello through WinRT `UserConsentVerifierInterop.RequestVerificationForWindowAsync` with the active window as parent; unconfigured/unavailable/cancelled/failed verification fails closed to recovery-key entry and **never silently falls back to a software KSP**. The fixed 60-byte vault header slot holds a random lookup token; the ciphertext lives at `%LOCALAPPDATA%\ShotNoTrack\vault_header.cngwrap` with explicit protected ACL (current user/SYSTEM/Administrators), and missing/tampered files, provider/version-metadata tampering or invalidated keys fall back to the recovery key. UI status shows the actual provider;
 - Optional convenience auto-unlock (local key, at your own risk), secure keyboard, language switching, About/privacy-policy external link confirmation;
-- Window capture exclusion: the main and Base windows use `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` on Windows 10 2004+ and fall back to `WDA_MONITOR` on older builds (best-effort; some capture drivers, remote-desktop stacks or VMs may ignore it);
-- Basic Danger Mode cleanup/session revocation; the desktop build does not yet watch for screen-off or shaking;
-- `AppxManifest.xml` declares only `runFullTrust` and **no network capabilities**.
+- **Single-instance mutex**: GUI startup acquires `Local\ShotNoTrack_Desktop_Singleton`; a second desktop instance shows a message and exits, preventing concurrent writes to `vault.snt` or the CNG wrap file;
+- Window capture exclusion: the main, Base and camera windows use `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` on Windows 10 2004+ and fall back to `WDA_MONITOR` on older builds (best-effort; some capture drivers, remote-desktop stacks or VMs may ignore it);
+- **Desktop Danger Mode emergency exit**: when Danger Mode is enabled, the main and Base operations windows show an "Emergency exit (Danger Mode)" button. Triggering it clears the header-key auth cache, disposes the main/Base ViewModels (closing vault handles and zeroing pinned buffers), closes windows, requests Avalonia lifetime shutdown, and force-terminates the process via `Environment.Exit(0)` after a short grace period. Deactivation still revokes the auth cache. Desktop still does not watch for screen lock/off/suspend or strong shaking;
+- `AppxManifest.xml` is parsed as XML and validated with an allowlist requiring exactly one `runFullTrust` and **no network capabilities**; the MSIX is not a sandbox or firewall.
 
 ### Differences / current limitations
 
-- **Camera capture**: DirectShow/UVC capture via vendored MIT `secile/UsbCamera`; some internal cameras that only expose Media Foundation may not appear in the device list. Photos are sanitized JPEGs; videos are silent MotionJPEG AVI (not MP4/H.264, no audio) bounded by the selected Slot budget and a 64 MiB in-memory cap. Opening the desktop camera window accesses the system camera; device access also depends on the Windows "Let desktop apps access your camera" privacy setting. With no camera, the window explains this and file import remains available.
-- **Platform key protection**: Windows CNG protection is implemented as the Android Keystore counterpart (preferring TPM, falling back to software KSP), with these limitations: (1) per-use Windows Hello authentication is not yet included, so any process running as the current user that can use the CNG key may trigger unwrap; (2) software KSP fallback is weaker than hardware binding; (3) the CNG ciphertext lives in a separate `vault_header.cngwrap` file (not inside the vault), so copying only the vault to another machine or losing that file requires the recovery key; (4) it has not undergone an independent security audit. The recovery key always remains the fallback.
-- **Danger Mode**: no screen-lock/suspend auto-exit or shake trigger yet; enhanced hold/shake options are hidden on desktop. Closing the app disposes the vault and clears UI/session caches.
+- **Camera capture**: DirectShow/UVC capture via vendored MIT `secile/UsbCamera`; some internal cameras that only expose Media Foundation may not appear in the device list. Dimensions are bounded to 160×120–3840×2160 and invalid sizes/frames are rejected; photos are sanitized JPEGs and video frames are also sanitized with `JpegSanitizer` before being written as silent MotionJPEG AVI (not MP4/H.264, no audio), bounded by the selected Slot budget and a 64 MiB in-memory cap. Vendored UsbCamera has local patches for frame/stride bounds, `BufferCB` length validation and `AM_MEDIA_TYPE` cleanup, remains MIT-licensed and has not been validated on physical camera hardware in this environment. Opening the desktop camera window accesses the system camera; device access also depends on the Windows "Let desktop apps access your camera" privacy setting. With no camera, the window explains this and file import remains available.
+- **Platform key protection**: Windows Hello-gated Windows CNG/TPM protection is implemented (TPM-only Platform Crypto Provider, no silent software-KSP fallback), with these limitations: (1) the Windows Hello gate is an application-level user-presence check, not provider-enforced fresh cross-process authorization on every TPM/KSP operation, so a malicious same-user process may still call the CNG key APIs directly; (2) if TPM is unavailable, key creation fails, or Windows Hello is unconfigured/cancelled, the app fails closed to recovery-key entry (software KSP is only used by the isolated `--self-test-cng` diagnostic constructor); (3) the CNG ciphertext lives in a separate `vault_header.cngwrap` file (not inside the vault), so copying only the vault to another machine or losing that file requires the recovery key; the wrap file uses an explicit protected ACL (current user/SYSTEM/Administrators) and provider metadata is authenticated inside the OAEP plaintext; (4) it has not undergone an independent security audit. The recovery key always remains the fallback.
+- **Danger Mode**: desktop main/Base windows provide emergency-exit buttons that clear sessions and force process termination; deactivation revokes the auth cache. There is still no screen-lock/suspend auto-exit or shake trigger, and enhanced hold/shake options are hidden on desktop. Forced exit does not guarantee physical erasure of OS/firmware caches.
 - **Android-only privacy options**: accessibility blocking, anti-tapjacking, screen-off cover traffic/mtime obfuscation and Android Keystore are hidden in desktop OOBE/Settings.
 - **Data location**: the vault, preferences, optional `auto_unlock.key` and the `vault_header.cngwrap` file created by CNG protection default to `%LOCALAPPDATA%\ShotNoTrack\` (the UI shows the actual `vault.snt` path). Uninstalling the MSIX does not guarantee deleting this directory; back up/clean it yourself and keep the recovery key offline.
-- **MSIX is not a sandbox**: a `runFullTrust` desktop app runs with the current user's privileges; the absence of network capability declarations means the app does not use network features, not that the OS enforces a network firewall.
-- **File metadata**: JPEGs are sanitized on import; other files are encrypted as-is and their embedded metadata is not guaranteed to be removed.
+- **MSIX is not a sandbox**: a `runFullTrust` desktop app runs with the current user's privileges; after XML allowlist validation, the absence of network capability declarations means the app does not use network features, not that the OS enforces a network firewall or AppContainer sandbox. The Windows MSIX currently has no SLSA Artifact Attestation; rely on SHA-256, signtool signature, and protected main/`release` environment records.
+- **File metadata**: JPEGs are sanitized on import, and video frames are sanitized per frame before AVI insertion; other files are encrypted as-is and their embedded metadata is not guaranteed to be removed.
 
 ### Build and run locally
 
@@ -162,13 +181,13 @@ dotnet run --project ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Debug
 dotnet build ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Release
 
 # CNG integration self-test (isolated test key/temp wrap file; 0=passed, 2=no usable CNG KSP)
-ShotNoTrack.Desktop\bin\Release\net10.0\ShotNoTrack.Desktop.exe --self-test-cng
+ShotNoTrack.Desktop\bin\Release\net10.0-windows10.0.19041.0\ShotNoTrack.Desktop.exe --self-test-cng
 
 # Camera codec self-test (synthetic frame → SkiaSharp JPEG → JpegSanitizer → MJPEG AVI; no physical camera needed)
-ShotNoTrack.Desktop\bin\Release\net10.0\ShotNoTrack.Desktop.exe --self-test-camera
+ShotNoTrack.Desktop\bin\Release\net10.0-windows10.0.19041.0\ShotNoTrack.Desktop.exe --self-test-camera
 ```
 
-> If the current development/sandbox environment has no usable CNG key storage provider, the app hides the desktop CNG settings and continues with the recovery key; Windows CI runs `--self-test-cng` for real CNG wrap/unwrap/tamper-rejection/cleanup and `--self-test-camera` for JPEG sanitization and AVI container validation. Physical camera capture still needs manual verification on a Windows device with a webcam.
+> The desktop project targets `net10.0-windows10.0.19041.0` to use WinRT `UserConsentVerifierInterop`; the actual output path includes `net10.0-windows10.0.19041.0`, so automation should locate `ShotNoTrack.Desktop.exe` recursively. If the current development/sandbox environment has no usable CNG key storage provider, production UI hides/disables desktop CNG settings and continues with the recovery key; `--self-test-cng` uses an isolated diagnostic constructor (`requireUserPresence:false, allowSoftwareFallback:true`) for CI to verify CNG wrap/unwrap/metadata-tamper rejection/ACL/cleanup, while production remains TPM-only + Windows Hello. Hardware TPM/Windows Hello and physical camera capture still need manual verification on a Windows device; `--self-test-camera` validates per-frame sanitization and the AVI container.
 
 ### Build MSIX
 
@@ -178,14 +197,40 @@ Packaging script: `.github/scripts/build_windows_msix.ps1`; requires Windows SDK
 # Unsigned MSIX (layout/manifest validation; cannot be installed as-is)
 powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_windows_msix.ps1 -Runtime win-x64
 
-# Signed MSIX (Publisher must exactly match the certificate Subject)
+# Signed MSIX (recommended: certificate already imported in the current-user store; thumbprint signing avoids a command-line password)
+powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_windows_msix.ps1 `
+  -Runtime win-x64 `
+  -Publisher "CN=Your Publisher" `
+  -CertificateThumbprint "0123456789ABCDEF0123456789ABCDEF01234567" `
+  -VerifySignature
+
+# Local compatibility mode (Publisher must exactly match the certificate Subject)
 powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_windows_msix.ps1 `
   -Runtime win-x64 `
   -Publisher "CN=Your Publisher" `
   -CertificatePath "C:\path\to\codesign.pfx" `
   -CertificatePassword "<password>" `
   -VerifySignature
+
+# Sign an existing MSIX using a certificate-store thumbprint (used by the CI release job)
+powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\sign_windows_msix.ps1 `
+  -PackagePath "artifacts\windows\packages\ShotNoTrack-0.1.0-win-x64.msix" `
+  -CertificateThumbprint "0123456789ABCDEF0123456789ABCDEF01234567" `
+  -VerifySignature
 ```
+
+Options:
+
+- `-Version 0.1.0`: overrides the version; MSIX pads it to four numeric parts (`0.1.0.0`);
+- `-PackageName WinFunan.ShotNoTrack`: MSIX Identity Name (use the Partner Center-assigned Identity for Microsoft Store);
+- `-PublisherDisplayName` / `-DisplayName` / `-ShortName` / `-Description`: display metadata;
+- `-Runtime win-x64` or `win-arm64`: currently validated mainly for `win-x64`;
+- `-OutputDirectory`: output directory (default `artifacts/windows`);
+- `-SkipPublish`: reuse an existing publish layout and repack;
+- `-CertificateThumbprint`: SHA-1 thumbprint of a certificate already in the current-user store (recommended; avoids passing a password on the command line); cannot be combined with `-CertificatePath`;
+- `-TimestampUrl`: timestamp service; must be an HTTPS URL, default `https://timestamp.digicert.com`; any non-`https://` value is rejected.
+
+The packaging script generates and validates `AppxManifest.xml` (XML allowlist permits only one `runFullTrust` capability) and includes license notices plus `licenses/SOURCE-OFFER.txt` (corresponding-source notice) in the MSIX.
 
 Output: `artifacts/windows/packages/ShotNoTrack-<version>-<runtime>.msix`.
 
@@ -193,11 +238,11 @@ Use `Add-AppxPackage -Path .\artifacts\windows\packages\ShotNoTrack-0.1.0-win-x6
 
 ### GitHub Actions
 
-`.github/workflows/windows.yml` runs Core tests, builds the desktop host, runs the isolated CNG integration self-test (`--self-test-cng`) and camera codec/AVI self-test (`--self-test-camera`), creates an **unsigned** MSIX for regular pushes/PRs and validates the manifest/payload/asset/licence content and absence of network capabilities. Manual `Windows Desktop CI` dispatch with "release" checked uses `WINDOWS_MSIX_CERTIFICATE_BASE64`, `WINDOWS_MSIX_CERTIFICATE_PASSWORD` and `WINDOWS_MSIX_PUBLISHER` to build/verify a signed MSIX and create a **GitHub Draft Release**; normal builds never read signing secrets.
+`.github/workflows/windows.yml` runs Core tests, builds the desktop host, runs the isolated CNG diagnostic self-test (`--self-test-cng`) and camera codec/AVI self-test (`--self-test-camera`), creates an **unsigned** MSIX for regular pushes/PRs, and validates the manifest via XML parse/allowlist (only `runFullTrust`), payload/assets/license/`SOURCE-OFFER.txt` content. Signed release dispatch is accepted only from `refs/heads/main` and requires approval through a protected GitHub Environment named `release`; configure required reviewers and restrict deployment branches to `main` in repository settings, and preferably store `WINDOWS_MSIX_*` secrets in that environment. After approval, the release job reads the secrets, imports the PFX into a temporary current-user certificate store using SecureString, deletes the PFX immediately, signs with the certificate thumbprint (no password on the command line), verifies with `signtool verify /pa /v`, removes the certificate and leftover PFX in `always()` cleanup, and creates a **GitHub Draft Release** directly without uploading a signed artifact. Normal builds never read signing secrets; timestamp URLs must be HTTPS; the Windows MSIX has no SLSA Artifact Attestation.
 
 ### Desktop roadmap
 
-1. **Windows Hello per-use authentication and CNG hardening**: CNG/TPM protection (prefer TPM, fall back to software KSP) is wired through `IVaultHeaderKeyProtector`; next add Windows Hello user confirmation (unwrap is currently available in the current user's context), evaluate bringing the separate `vault_header.cngwrap` into the vault wrapping/backup format, and improve TPM-reset/invalidated-key recovery prompts.
-2. **Camera roadmap**: optionally add Media Foundation capture for cameras not exposed via DirectShow, H.264/MP4 recording via Media Foundation, audio (if ever needed), and hardware-camera regression tests; keep the current MIT UsbCamera/MJPEG AVI path as the low-dependency baseline.
-3. **Desktop Danger Mode** session-lock/suspend/shutdown hardening.
-4. **MSIX multi-architecture/store**: `win-arm64` bundling, Microsoft Store packaging, trusted code signing and update policy.
+1. **CNG/Windows Hello hardening**: the application-level Windows Hello gate and TPM-only fail-closed behavior are implemented; evaluate provider-enforced fresh cross-process authorization (for example Windows Hello-bound keys/credentials), bring `vault_header.cngwrap` into a vault wrapping/backup format, improve TPM-reset/invalidated-key recovery prompts, and make wrap writes transactional.
+2. **Camera/media roadmap**: optionally add Media Foundation capture for cameras not exposed via DirectShow, H.264/MP4 recording, hardware-camera regression tests and ARM64 capture validation; keep the current MIT UsbCamera/MJPEG AVI path as the low-dependency baseline.
+3. **Desktop Danger Mode**: evaluate Windows session-lock/suspend/lock-screen events and finer emergency gestures.
+4. **MSIX multi-architecture/store**: `win-arm64` bundling, Microsoft Store packaging, trusted code signing and update policy; evaluate protected build provenance for Windows MSIX.

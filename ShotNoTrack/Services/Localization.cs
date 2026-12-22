@@ -117,10 +117,24 @@ public sealed class Localization : INotifyPropertyChanged
         "危险模式（仅本次运行）",
         "Danger mode (this session only)");
 
+    public string DangerEmergencyExitButton => Pick(
+        "应急退出（危险模式）",
+        "Emergency exit (Danger Mode)");
+
+    public string DangerEmergencyExitHint => Pick(
+        "立即释放 Vault 会话、清理已解密界面并强制关闭应用。",
+        "Immediately release vault sessions, clear decrypted UI, and force the app to exit.");
+
+    public string DesktopAlreadyRunningTitle => Pick("Shot No Track 已在运行", "Shot No Track is already running");
+
+    public string DesktopAlreadyRunningBody => Pick(
+        "检测到另一个 Shot No Track 桌面实例正在使用同一个本地数据目录。为避免同时写入 Vault，请先关闭已有实例。",
+        "Another Shot No Track desktop instance is already using the same local data directory. Close the existing instance before starting a new one to avoid concurrent vault writes.");
+
     public string DangerModeHint => IsDesktopHost
         ? Pick(
-            "开启后：操作完成会自动清空密码、所有输入框、选中的 Base、状态、列表与已解密内容，并锁定已解锁会话；同时会在开启、离开页面、清空界面、操作完成与退出时尽可能高频地吊销 15 分钟头密钥认证会话缓存（当前已打开界面仍可正常使用）。不会持久化保存。桌面版当前不监听息屏或强晃动；关闭应用也会退出。",
-            "When enabled: completing an operation clears the password, all input fields, the selected base, status, lists and decrypted content and locks the unlocked session; the 15-minute header-key auth-session cache is also revoked as frequently as possible (on enabling, leaving the screen, clearing the UI, completing operations, and exit) without disrupting the currently open screen. Not persisted. The desktop build does not currently watch for screen-off or shaking; closing the app exits.")
+            "开启后：操作完成会自动清空密码、所有输入框、选中的 Base、状态、列表与已解密内容，并锁定已解锁会话；同时会在开启、离开页面、清空界面、操作完成与退出时尽可能高频地吊销 15 分钟头密钥认证会话缓存（当前已打开界面仍可正常使用）。不会持久化保存。桌面版开启后，主界面与 Base 操作窗口会显示“应急退出（危险模式）”按钮，立即清理会话并强制退出进程；当前不监听息屏或强晃动。",
+            "When enabled: completing an operation clears the password, all input fields, the selected base, status, lists and decrypted content and locks the unlocked session; the 15-minute header-key auth-session cache is also revoked as frequently as possible (on enabling, leaving the screen, clearing the UI, completing operations, and exit) without disrupting the currently open screen. Not persisted. On desktop, an \"Emergency exit (Danger Mode)\" button appears in the main and Base windows to clear sessions and force-exit the process immediately; screen-off and strong shaking are not currently monitored.")
         : Pick(
             "开启后：拍摄完成会自动清空密码、所有输入框、选中的 Base、状态、列表与已解密内容，并锁定已解锁会话；同时会在开启、切到后台/暂停、离开页面、清空界面、拍摄/操作完成与退出时尽可能高频地吊销 15 分钟头密钥认证会话缓存（当前已打开界面仍可正常使用）；检测到息屏将直接退出应用。不会持久化保存。",
             "When enabled: after a capture, the password, all input fields, the selected base, status, lists and decrypted content are cleared and the unlocked session is locked; the 15-minute header-key auth-session cache is also revoked as frequently as possible (on enabling, background/pause, leaving the screen, clearing the UI, completing captures/operations, and exit) without disrupting the currently open screen; turning the screen off exits the app immediately. Not persisted.");
@@ -398,16 +412,16 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string OobeKeystoreHint => IsDesktopHost
         ? Pick(
-            "默认勾选。创建 Vault 并确认恢复密钥后，会尝试用 Windows CNG 密钥存储提供程序生成不可导出的 RSA-2048 密钥并包装随机 Vault 头密钥（优先 Microsoft Platform Crypto Provider/TPM，失败时回退 Microsoft Software Key Storage Provider）；包装密文保存在本机应用数据目录。失败或取消时仍可用恢复密钥解锁，之后可在设置中重新开启。当前不包含 Windows Hello 按次认证。",
-            "Checked by default. After the vault is created and you confirm the recovery key, the app tries to create a non-exportable RSA-2048 key with a Windows CNG key storage provider to wrap the random vault header key (preferring Microsoft Platform Crypto Provider/TPM, falling back to Microsoft Software Key Storage Provider); the wrapped ciphertext is stored in the local app data directory. If it fails or is cancelled, you can still unlock with the recovery key and enable it later in Settings. Per-use Windows Hello authentication is not yet included.")
+            "默认勾选。创建 Vault 并确认恢复密钥后，会要求 Windows Hello 验证，并用 Windows CNG 的 TPM 密钥存储提供程序（Microsoft Platform Crypto Provider）生成不可导出的 RSA-2048 密钥包装随机 Vault 头密钥；包装密文保存在本机应用数据目录。若 TPM 不可用、Windows Hello 未配置/取消或操作失败，会 fail-closed 并继续使用恢复密钥，不会静默降级到软件 KSP；之后可在设置中重新开启。",
+            "Checked by default. After the vault is created and you confirm the recovery key, Windows Hello verification is required before creating a non-exportable RSA-2048 key with the Windows CNG TPM key storage provider (Microsoft Platform Crypto Provider) to wrap the random vault header key; the wrapped ciphertext is stored in the local app data directory. If TPM is unavailable, Windows Hello is not configured/cancelled, or the operation fails, the app fails closed and keeps using the recovery key without silently falling back to a software KSP; you can retry later in Settings.")
         : Pick(
             "Android 10+ 且已设置锁屏时可用，默认勾选。创建 Vault 并确认恢复密钥后，会弹出系统认证提示，把随机 Vault 头密钥包装进不可导出的设备 Keystore 密钥；取消或失败时仍可用恢复密钥解锁，之后可在设置中重新开启。",
             "Available on Android 10+ with a secure lockscreen; checked by default. After the vault is created and you confirm the recovery key, a system authentication prompt appears to wrap the random vault header key with a non-exportable device Keystore key. If you cancel or it fails, you can still unlock with the recovery key and turn it on later in Settings.");
 
     public string KeystoreOobeAutoPromptStatus => IsDesktopHost
         ? Pick(
-            "正在按 OOBE 建议启用 Windows CNG/TPM 头密钥保护…",
-            "Enabling Windows CNG/TPM header-key protection as recommended in OOBE…")
+            "正在按 OOBE 建议启用 Windows CNG/TPM 头密钥保护，请完成 Windows Hello 验证…",
+            "Enabling Windows CNG/TPM header-key protection as recommended in OOBE; complete Windows Hello verification…")
         : Pick(
             "正在按 OOBE 建议启用 Android Keystore 头保护，请完成生物识别/锁屏认证…",
             "Enabling Android Keystore header protection as recommended in OOBE; complete biometric/lockscreen authentication…");
@@ -463,8 +477,8 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string KeystoreHeaderHint => IsDesktopHost
         ? Pick(
-            "默认关闭，可在设置中主动开启；若在 OOBE 保留“推荐启用”勾选，则会在首次创建 Vault 并确认恢复密钥后自动开启。开启后会通过 Windows CNG 密钥存储提供程序生成不可导出的 RSA-2048 持久密钥（优先 Microsoft Platform Crypto Provider/TPM，失败时回退 Microsoft Software Key Storage Provider），用 RSA-OAEP-SHA256 包装随机 Vault 头密钥；包装密文保存在本机应用数据目录的 vault_header.cngwrap，Vault 头仅保存随机 60 字节查找令牌。当前不包含 Windows Hello 按次认证；任何能以当前用户身份使用该 CNG 密钥的进程都可能触发解包，因此它比恢复密钥离线保存弱。包装文件丢失、被篡改或密钥失效时会回退到恢复密钥输入。关闭设置会删除 CNG 密钥和本地包装文件，之后新进程启动需要恢复密钥。注意：包装文件/令牌写入不是 WAL 事务，异常断电可能损坏包装并需要恢复密钥；当前为单 Vault 设计，固定使用一个 CNG 密钥名和包装文件。",
-            "Disabled by default and can be turned on manually in Settings; if you keep the recommended OOBE option checked, it is enabled automatically after the first vault is created and its recovery key is confirmed. When enabled, a non-exportable persisted RSA-2048 key is created through a Windows CNG key storage provider (preferring Microsoft Platform Crypto Provider/TPM, falling back to Microsoft Software Key Storage Provider) and wraps the random vault header key with RSA-OAEP-SHA256; the wrapped ciphertext is stored at vault_header.cngwrap in the local app data directory, while the vault header holds only a random 60-byte lookup token. Per-use Windows Hello authentication is not yet included; any process running as the current user that can use the CNG key may trigger unwrap, so this is weaker than keeping the recovery key offline. A missing/tampered wrap file or invalidated key falls back to recovery-key entry. Turning this off deletes the CNG key and local wrap file, and new process launches then require the recovery key. Note: writing the wrap file/token is not a WAL transaction; an unexpected power loss may corrupt the wrap and require the recovery key. The current design is single-vault with one fixed CNG key name and wrap file.")
+            "默认关闭，可在设置中主动开启；若在 OOBE 保留“推荐启用”勾选，则会在首次创建 Vault 并确认恢复密钥后自动开启。开启和每次解锁前都会弹出 Windows Hello 验证，通过后使用 Windows CNG 的 TPM 密钥存储提供程序（Microsoft Platform Crypto Provider）生成不可导出的 RSA-2048 持久密钥，并用 RSA-OAEP-SHA256 包装随机 Vault 头密钥（认证数据包含格式版本、provider 和 60 字节令牌）。包装密文保存在本机应用数据目录的 vault_header.cngwrap，Vault 头仅保存随机 60 字节查找令牌。仅支持 TPM；TPM 不可用、密钥创建失败或 Windows Hello 未配置/取消/失败时 fail-closed 并回退恢复密钥输入，不会静默降级到软件 KSP。注意：Windows Hello 门控属于应用级用户存在认证，同用户恶意进程仍可能直接调用 CNG 密钥接口（微软 KSP 不保证跨进程/每次操作的全新授权）；这比恢复密钥离线保存弱。包装文件丢失、被篡改或密钥失效时会回退恢复密钥。关闭设置会删除 CNG 密钥和本地包装文件，之后新进程启动需要恢复密钥。包装文件/令牌写入不是 WAL 事务，异常断电可能损坏包装并需要恢复密钥；当前为单 Vault 设计，固定使用一个 CNG 密钥名和包装文件。",
+            "Disabled by default and can be turned on manually in Settings; if you keep the recommended OOBE option checked, it is enabled automatically after the first vault is created and its recovery key is confirmed. Enabling and every unlock require a Windows Hello verification. After verification, a non-exportable persisted RSA-2048 key is created through the Windows CNG TPM key storage provider (Microsoft Platform Crypto Provider) and wraps the random vault header key with RSA-OAEP-SHA256; the authenticated plaintext includes the format version, provider id and 60-byte lookup token. The wrapped ciphertext is stored at vault_header.cngwrap in the local app data directory, while the vault header holds only the random 60-byte lookup token. Only TPM is supported: if TPM is unavailable, key creation fails, or Windows Hello is not configured/cancelled/fails, the app fails closed to recovery-key entry and does not silently downgrade to a software KSP. Note: the Windows Hello gate is an application-level user-presence check; a malicious same-user process may still call the CNG key APIs directly (Microsoft KSPs do not guarantee fresh cross-process per-operation authorization), so this is weaker than keeping the recovery key offline. A missing/tampered wrap file or invalidated key falls back to recovery-key entry. Turning this off deletes the CNG key and local wrap file, and new process launches then require the recovery key. Writing the wrap file/token is not a WAL transaction; an unexpected power loss may corrupt the wrap and require the recovery key. The current design is single-vault with one fixed CNG key name and wrap file.")
         : Pick(
             "默认关闭，可由你在设置中主动开启；若在 OOBE 保留“推荐启用”勾选，则会在首次创建 Vault 并确认恢复密钥后自动弹出认证并开启。开启后会生成不可导出的设备 Keystore 密钥（要求生物识别或锁屏认证），用它包装随机 Vault 头密钥；严格绑定本机。认证取消、失败或密钥失效时，会回退到恢复密钥输入。关闭设置会删除 Keystore 密钥，之后新进程启动需要输入恢复密钥。注意：这是可用性折中，不是应用内每次操作都重新认证——认证后同一进程 15 分钟内会复用内存中的头密钥缓存；Android 10 使用 30 秒有效期 Keystore 密钥并在认证后立即使用，Android 11+ 才使用按次 CryptoObject 绑定。Keystore 包装槽写入不是 WAL 事务，写入中异常断电可能损坏包装槽并需要恢复密钥。当前为单 Vault 设计，固定使用一个 Keystore 别名。",
             "Disabled by default and can be turned on manually in Settings; if you keep the recommended OOBE option checked, it is enabled automatically with an authentication prompt after the first vault is created and its recovery key is confirmed. When enabled, a non-exportable device Keystore key (requiring biometric or lockscreen authentication) wraps the random vault header key; this is strictly bound to this device. If authentication is cancelled/fails or the key is invalidated, the app falls back to recovery-key entry. Turning this off deletes the Keystore key, and new process launches then require the recovery key. Note: this is an availability trade-off, not per-operation app authentication — after successful auth the in-memory header-key cache is reused for 15 minutes in the same process. Android 10 uses a 30-second auth-validity Keystore key used immediately after auth, while Android 11+ uses per-use CryptoObject binding. Writing the Keystore wrap slot is not a WAL transaction; a power loss during that write may corrupt the slot and require the recovery key. The current design is single-vault with one fixed Keystore alias.");
@@ -483,22 +497,36 @@ public sealed class Localization : INotifyPropertyChanged
             "Current status: enabled (vault header key wrapped by a Windows CNG/TPM key)")
         : Pick("当前状态：已开启", "Current status: enabled");
 
+    public string KeystoreStatusEnabledWithProvider(string providerName, bool hardwareBacked) => IsDesktopHost
+        ? Pick(
+            $"当前状态：已开启（{(hardwareBacked ? "硬件支持" : "软件回退")}：{providerName}）",
+            $"Current status: enabled ({(hardwareBacked ? "hardware-backed" : "software fallback")}: {providerName})")
+        : Pick("当前状态：已开启", "Current status: enabled");
+
+    public string WindowsHelloPromptWrap => Pick(
+        "验证 Windows Hello 以启用 Windows CNG/TPM 头密钥保护",
+        "Verify Windows Hello to enable Windows CNG/TPM header-key protection");
+
+    public string WindowsHelloPromptUnwrap => Pick(
+        "验证 Windows Hello 以解锁 Vault 头",
+        "Verify Windows Hello to unlock the vault header");
+
     public string KeystoreStatusDisabled => Pick(
         "当前状态：已关闭（新进程启动时需输入恢复密钥）",
         "Current status: disabled (recovery key required on each new process launch)");
 
     public string KeystoreUnavailable => IsDesktopHost
         ? Pick(
-            "此设备不支持 Windows CNG 密钥保护（无法打开可用的 CNG 密钥存储提供程序）。",
-            "Windows CNG key protection is not available on this device (no usable CNG key storage provider could be opened).")
+            "此设备不支持 Windows CNG/TPM 密钥保护（需要可用的 TPM Platform Crypto Provider 与 Windows Hello）。",
+            "Windows CNG/TPM key protection is not available on this device (requires a usable TPM Platform Crypto Provider and Windows Hello).")
         : Pick(
             "此设备不支持 Keystore 生物识别/锁屏认证（需要 Android 10+ 且已设置锁屏）。",
             "Keystore biometric/lockscreen authentication is not available on this device (requires Android 10+ with a secure lockscreen).");
 
     public string KeystoreEnabled => IsDesktopHost
         ? Pick(
-            "已开启 Windows CNG/TPM 密钥保护，Vault 头密钥已由 CNG 密钥包装。",
-            "Windows CNG/TPM key protection enabled. The vault header key is now wrapped by a CNG key.")
+            "已开启 Windows CNG/TPM 密钥保护，Vault 头密钥已由 TPM 密钥包装；之后每次解锁需要 Windows Hello 验证。",
+            "Windows CNG/TPM key protection enabled. The vault header key is now wrapped by a TPM key; every future unlock requires Windows Hello verification.")
         : Pick(
             "已开启 Keystore 解锁，Vault 头密钥已由设备 Keystore 包装。",
             "Keystore unlock enabled. The vault header key is now wrapped by the device Keystore.");
@@ -533,16 +561,16 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string KeystoreToggleCancelled => IsDesktopHost
         ? Pick(
-            "已取消 Windows CNG 密钥保护操作；仍可使用恢复密钥解锁。",
-            "Windows CNG key protection operation was cancelled; you can still unlock with the recovery key.")
+            "Windows Hello 验证已取消或失败，未开启 CNG/TPM 密钥保护；仍可使用恢复密钥解锁。",
+            "Windows Hello verification was cancelled or failed; CNG/TPM key protection was not enabled. You can still unlock with the recovery key.")
         : Pick(
             "已取消 Keystore 认证，未开启 Keystore 解锁；仍可使用恢复密钥解锁。",
             "Keystore authentication was cancelled; Keystore unlock was not enabled. You can still unlock with the recovery key.");
 
     public string KeystoreAuthPromptStatus => IsDesktopHost
         ? Pick(
-            "正在使用 Windows CNG 密钥包装/解包 Vault 头密钥…",
-            "Wrapping/unwrapping the vault header key with the Windows CNG key…")
+            "正在等待 Windows Hello 验证并包装/解包 Vault 头密钥…",
+            "Waiting for Windows Hello verification and wrapping/unwrapping the vault header key…")
         : Pick(
             "正在验证生物识别或锁屏…",
             "Verifying biometric or lockscreen credentials…");
@@ -555,16 +583,16 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string KeystoreAuthCancelledFallback => IsDesktopHost
         ? Pick(
-            "Windows CNG 密钥解包未成功，请输入恢复密钥恢复 Vault 头。",
-            "Windows CNG key unwrap did not succeed. Enter the recovery key to restore the vault header.")
+            "Windows Hello 验证已取消或失败，请输入恢复密钥恢复 Vault 头。",
+            "Windows Hello verification was cancelled or failed. Enter the recovery key to restore the vault header.")
         : Pick(
             "认证已取消或失败，请输入恢复密钥恢复 Vault 头。",
             "Authentication was cancelled or failed. Enter the recovery key to restore the vault header.");
 
     public string KeystoreUnlockFailedFallback => IsDesktopHost
         ? Pick(
-            "Windows CNG 密钥解锁失败，请输入恢复密钥。",
-            "Windows CNG key unlock failed. Enter the recovery key.")
+            "Windows Hello 或 CNG/TPM 密钥解锁失败，请输入恢复密钥。",
+            "Windows Hello or CNG/TPM key unlock failed. Enter the recovery key.")
         : Pick(
             "Keystore 解锁失败，请输入恢复密钥。",
             "Keystore unlock failed. Enter the recovery key.");
@@ -693,8 +721,8 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string RecoveryUnlockDescription => IsDesktopHost
         ? Pick(
-            "Vault 文件不再包含明文结构头。请输入创建 Vault 时保存在外部的恢复密钥来恢复头密钥；如果已在设置中开启 Windows CNG/TPM 密钥保护，也可以使用 CNG 密钥解锁（当前不含 Windows Hello 按次认证）。恢复密钥只恢复 Vault 头，Base 仍需各自的密码。",
-            "The vault file no longer contains a plaintext structural header. Enter the external recovery key you saved when creating the vault to restore the header key; if you enabled Windows CNG/TPM key protection in Settings, you can unlock with the CNG key instead (per-use Windows Hello authentication is not yet included). The recovery key only restores the vault header; bases still require their own passwords.")
+            "Vault 文件不再包含明文结构头。请输入创建 Vault 时保存在外部的恢复密钥来恢复头密钥；如果已在设置中开启 Windows CNG/TPM 密钥保护，也可以使用 CNG/TPM 解锁（需要 Windows Hello 验证）。恢复密钥只恢复 Vault 头，Base 仍需各自的密码。",
+            "The vault file no longer contains a plaintext structural header. Enter the external recovery key you saved when creating the vault to restore the header key; if you enabled Windows CNG/TPM key protection in Settings, you can unlock with CNG/TPM instead (Windows Hello verification is required). The recovery key only restores the vault header; bases still require their own passwords.")
         : Pick(
             "Vault 文件不再包含明文结构头。请输入创建 Vault 时保存在外部的恢复密钥来恢复头密钥；如果已在设置中开启 Keystore 解锁，也可以使用生物识别/锁屏认证。恢复密钥只恢复 Vault 头，Base 仍需各自的密码。",
             "The vault file no longer contains a plaintext structural header. Enter the external recovery key you saved when creating the vault to restore the header key; if you enabled Keystore unlock in Settings, you can authenticate with biometrics/lockscreen instead. The recovery key only restores the vault header; bases still require their own passwords.");

@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [ValidateSet('win-x64', 'win-arm64')]
     [string]$Runtime = 'win-x64',
@@ -13,7 +13,8 @@ param(
     [string]$OutputDirectory = '',
     [string]$CertificatePath = '',
     [string]$CertificatePassword = '',
-    [string]$TimestampUrl = 'http://timestamp.digicert.com',
+    [string]$CertificateThumbprint = '',
+    [string]$TimestampUrl = 'https://timestamp.digicert.com',
     [switch]$SkipPublish,
     [switch]$VerifySignature
 )
@@ -25,6 +26,20 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $desktopProject = Join-Path $repoRoot 'ShotNoTrack.Desktop\ShotNoTrack.Desktop.csproj'
 $templatePath = Join-Path $repoRoot 'ShotNoTrack.Desktop\Packaging\Package.appxmanifest.template'
 $packagingAssets = Join-Path $repoRoot 'ShotNoTrack.Desktop\Packaging\Assets'
+
+$timestampUri = $null
+if (-not [Uri]::TryCreate($TimestampUrl, [UriKind]::Absolute, [ref]$timestampUri) -or
+    $timestampUri.Scheme -ne 'https') {
+    throw "TimestampUrl must be an absolute https:// URL (for example https://timestamp.digicert.com). Received '$TimestampUrl'."
+}
+if (-not [string]::IsNullOrWhiteSpace($CertificateThumbprint) -and
+    -not [string]::IsNullOrWhiteSpace($CertificatePath)) {
+    throw 'Specify either -CertificateThumbprint or -CertificatePath, not both.'
+}
+if (-not [string]::IsNullOrWhiteSpace($CertificateThumbprint) -and
+    $CertificateThumbprint -notmatch '^[0-9A-Fa-f]{40}$') {
+    throw "CertificateThumbprint must be a 40-character SHA-1 thumbprint."
+}
 
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
     $OutputDirectory = Join-Path $repoRoot 'artifacts\windows'
@@ -160,6 +175,42 @@ if (Test-Path -LiteralPath $secileDir) {
     }
 }
 
+# Include a concrete corresponding-source offer for the LGPL-3.0-or-later Core
+# distributed inside the self-contained MSIX.
+$sourceCommit = $env:GITHUB_SHA
+if ([string]::IsNullOrWhiteSpace($sourceCommit)) {
+    try {
+        $sourceCommit = (& git -C $repoRoot rev-parse HEAD 2>$null | Select-Object -First 1).Trim()
+    } catch {
+        $sourceCommit = ''
+    }
+}
+$sourceCommit = "$sourceCommit".Trim()
+$repositoryUrl = 'https://github.com/WinFunan/ShotNoTrack'
+$sourceReference = if ($sourceCommit -match '^[0-9a-fA-F]{40}$') { $sourceCommit } else { 'uncommitted working tree (not a release build)' }
+$sourceArchive = if ($sourceCommit -match '^[0-9a-fA-F]{40}$') { "$repositoryUrl/archive/$sourceCommit.tar.gz" } else { $repositoryUrl }
+$sourceOffer = @"
+Shot No Track — Corresponding Source Notice / 对应源码提供说明
+
+This package includes ShotNoTrack.Core, licensed under LGPL-3.0-or-later,
+and ShotNoTrack / ShotNoTrack.Desktop, licensed under LicenseRef-WinFunan-Partial-1.1.
+The complete corresponding source for this build is available from:
+
+  Repository: $repositoryUrl
+  Commit:     $sourceReference
+  Archive:    $sourceArchive
+
+If you received this binary without the corresponding source and the link above
+is unavailable, contact the project maintainer through the repository issue tracker
+to obtain the corresponding source as required by LGPL-3.0-or-later section 6.
+
+本安装包包含以 LGPL-3.0-or-later 许可的 ShotNoTrack.Core，以及以
+LicenseRef-WinFunan-Partial-1.1 许可的 ShotNoTrack / ShotNoTrack.Desktop。
+本构建对应的完整源码可从上述仓库地址、提交或归档链接获取；如链接不可用，
+请通过仓库 issue 联系维护者获取 LGPL-3.0-or-later 第 6 条要求的对应源码。
+"@
+Set-Content -LiteralPath (Join-Path $layoutLicenses 'SOURCE-OFFER.txt') -Value $sourceOffer -Encoding utf8
+
 $manifest = Get-Content -LiteralPath $templatePath -Raw
 $replacements = @{
     '__IDENTITY_NAME__'         = ConvertTo-XmlText $PackageName
@@ -177,11 +228,30 @@ foreach ($token in $replacements.Keys) {
 $manifestPath = Join-Path $layout 'AppxManifest.xml'
 [System.IO.File]::WriteAllText($manifestPath, $manifest, (New-Object System.Text.UTF8Encoding($false)))
 
-# Ensure the manifest never declares network capabilities. The desktop MVP is
-# local-only and the Android build already strips network permissions; fail the
-# packaging step if someone later adds a network capability without review.
-if ($manifest -match 'internetClient|internetClientServer|privateNetworkClientServer') {
-    throw 'Forbidden network capability detected in AppxManifest.xml.'
+# Parse AppxManifest.xml and allowlist capabilities instead of relying on a raw
+# text regex. The desktop host is local-only and must declare exactly one
+# runFullTrust capability and no network/device/other capabilities.
+[xml]$manifestXml = $manifest
+$manifestNs = New-Object System.Xml.XmlNamespaceManager($manifestXml.NameTable)
+$manifestNs.AddNamespace('pkg', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
+$capabilityNodes = $manifestXml.SelectNodes('/pkg:Package/pkg:Capabilities/*', $manifestNs)
+if ($null -eq $capabilityNodes -or $capabilityNodes.Count -eq 0) {
+    throw 'AppxManifest.xml must declare the runFullTrust capability.'
+}
+$capabilityNames = @()
+foreach ($capabilityNode in $capabilityNodes) {
+    $capabilityName = $capabilityNode.GetAttribute('Name')
+    if ([string]::IsNullOrWhiteSpace($capabilityName)) {
+        throw 'AppxManifest.xml contains a capability without a Name attribute.'
+    }
+    $capabilityNames += $capabilityName
+}
+$unexpectedCapabilities = @($capabilityNames | Where-Object { $_ -ne 'runFullTrust' })
+if ($unexpectedCapabilities.Count -gt 0) {
+    throw "Forbidden capability detected in AppxManifest.xml: $($unexpectedCapabilities -join ', '). Only runFullTrust is allowed."
+}
+if ($capabilityNames.Count -ne 1) {
+    throw 'AppxManifest.xml must declare exactly one runFullTrust capability.'
 }
 
 $msixPath = Join-Path $packagesDir "ShotNoTrack-$Version-$Runtime.msix"
@@ -196,14 +266,21 @@ if ($LASTEXITCODE -ne 0) {
     throw "makeappx failed with exit code $LASTEXITCODE."
 }
 
-if (-not [string]::IsNullOrWhiteSpace($CertificatePath)) {
-    if (-not (Test-Path -LiteralPath $CertificatePath)) {
-        throw "Signing certificate not found: $CertificatePath"
-    }
-
+if (-not [string]::IsNullOrWhiteSpace($CertificateThumbprint) -or
+    -not [string]::IsNullOrWhiteSpace($CertificatePath)) {
     $signTool = Find-WindowsSdkTool -ToolName 'signtool.exe'
     Write-Host "Signing $msixPath..."
-    & $signTool sign /fd SHA256 /f $CertificatePath /p $CertificatePassword /tr $TimestampUrl /td SHA256 $msixPath
+    if (-not [string]::IsNullOrWhiteSpace($CertificateThumbprint)) {
+        # Preferred mode: certificate/private key is already in the certificate
+        # store (for example imported by CI with a SecureString password), so no
+        # password is ever passed on the signtool command line.
+        & $signTool sign /fd SHA256 /sha1 $CertificateThumbprint.ToUpperInvariant() /tr $TimestampUrl /td SHA256 $msixPath
+    } else {
+        if (-not (Test-Path -LiteralPath $CertificatePath)) {
+            throw "Signing certificate not found: $CertificatePath"
+        }
+        & $signTool sign /fd SHA256 /f $CertificatePath /p $CertificatePassword /tr $TimestampUrl /td SHA256 $msixPath
+    }
     if ($LASTEXITCODE -ne 0) {
         throw "signtool sign failed with exit code $LASTEXITCODE."
     }
@@ -215,7 +292,7 @@ if (-not [string]::IsNullOrWhiteSpace($CertificatePath)) {
         }
     }
 } else {
-    Write-Warning 'No -CertificatePath supplied; produced an unsigned .msix that cannot be installed until signed.'
+    Write-Warning 'No -CertificateThumbprint or -CertificatePath supplied; produced an unsigned .msix that cannot be installed until signed.'
 }
 
 $hash = (Get-FileHash -LiteralPath $msixPath -Algorithm SHA256).Hash.ToLowerInvariant()

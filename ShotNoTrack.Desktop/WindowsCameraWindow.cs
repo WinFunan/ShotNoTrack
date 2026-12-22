@@ -401,7 +401,7 @@ public sealed class WindowsCameraWindow : Window
             return false;
         }
 
-        return format.Size.Width >= 160 && format.Size.Height >= 120;
+        return CameraFrameCodec.IsValidDimensions(format.Size.Width, format.Size.Height);
     }
 
     private static int FormatScore(UsbCamera.VideoFormat format)
@@ -477,17 +477,17 @@ public sealed class WindowsCameraWindow : Window
             var camera = new UsbCamera(cameraIndex, _formatOptions[formatIndex]);
             var width = camera.Size.Width;
             var height = camera.Size.Height;
-            if (width <= 0 || height <= 0)
+            if (!CameraFrameCodec.IsValidDimensions(width, height))
             {
                 camera.Release();
-                throw new InvalidOperationException("Camera returned an invalid frame size.");
+                throw new InvalidOperationException("Camera returned an invalid or unsupported frame size.");
             }
 
             camera.Start?.Invoke();
             _camera = camera;
             _frameWidth = width;
             _frameHeight = height;
-            _bgraScratch = new byte[width * height * 4];
+            _bgraScratch = new byte[checked(width * height * 4)];
             _previewBitmap = new WriteableBitmap(
                 new PixelSize(width, height),
                 new Vector(96, 96),
@@ -888,6 +888,16 @@ public sealed class WindowsCameraWindow : Window
                     jpeg = CameraFrameCodec.EncodeJpeg(raw, _frameWidth, _frameHeight, 70);
                     if (jpeg is { Length: > 0 })
                     {
+                        // Uphold the same JPEG metadata-clean invariant as photo
+                        // capture before a frame enters the AVI container.
+                        var sanitizedFrame = JpegSanitizer.Sanitize(jpeg);
+                        CryptographicOperations.ZeroMemory(jpeg);
+                        jpeg = sanitizedFrame;
+                        if (jpeg.Length == 0)
+                        {
+                            throw new InvalidOperationException("Sanitized video frame is empty.");
+                        }
+
                         if (stream.Length + jpeg.Length + VideoContainerOverheadMargin > _recordMaxBytes)
                         {
                             StopRecording(limitReached: true);

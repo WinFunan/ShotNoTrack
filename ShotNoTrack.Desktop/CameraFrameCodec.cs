@@ -12,17 +12,46 @@ namespace ShotNoTrack.Desktop;
 /// </summary>
 internal static class CameraFrameCodec
 {
+    // Bound camera-reported dimensions before allocating frame/preview buffers.
+    public const int MinWidth = 160;
+    public const int MinHeight = 120;
+    public const int MaxWidth = 3840;
+    public const int MaxHeight = 2160;
+
+    public static bool IsValidDimensions(int width, int height)
+        => width >= MinWidth &&
+           width <= MaxWidth &&
+           height >= MinHeight &&
+           height <= MaxHeight;
+
     public static bool HasExpectedLength(byte[]? frame, int width, int height)
-        => frame is not null &&
-           width > 0 &&
-           height > 0 &&
-           frame.Length == width * height * 3;
+    {
+        if (frame is null || !IsValidDimensions(width, height))
+        {
+            return false;
+        }
+
+        var expected = (long)width * height * 3;
+        return expected <= int.MaxValue && frame.Length == (int)expected;
+    }
 
     public static void CopyToBgraTopDown(byte[] bgrBottomUp, int width, int height, byte[] destination)
     {
-        var sourceStride = width * 3;
-        var destinationStride = width * 4;
-        if (destination.Length < destinationStride * height)
+        if (!IsValidDimensions(width, height))
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), "Camera frame dimensions are out of range.");
+        }
+
+        var sourceStride = checked(width * 3);
+        var destinationStride = checked(width * 4);
+        var sourceLength = checked(sourceStride * height);
+        var destinationLength = checked(destinationStride * height);
+        if (bgrBottomUp.Length < sourceLength)
+        {
+            throw new ArgumentException("Source frame buffer is too small.", nameof(bgrBottomUp));
+        }
+
+        if (destination.Length < destinationLength)
         {
             throw new ArgumentException("Destination buffer is too small.", nameof(destination));
         }
@@ -76,7 +105,12 @@ internal static class CameraFrameCodec
             return null;
         }
 
-        var bgra = new byte[width * height * 4];
+        if (!IsValidDimensions(width, height))
+        {
+            return null;
+        }
+
+        var bgra = new byte[checked(width * height * 4)];
         try
         {
             CopyToBgraTopDown(bgrBottomUp, width, height, bgra);

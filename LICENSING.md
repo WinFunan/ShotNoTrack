@@ -103,7 +103,10 @@ debugging, etc.). The UI/host projects reference the core project
 combined work. Anyone distributing such a combined work (Android APK/AAB or
 Windows MSIX/self-contained desktop publish) must comply with LGPL-3.0-or-later
 for the core, including source/notice and relinkability obligations; the
-shell/UI remains under WFPL.
+shell/UI remains under WFPL. The Windows MSIX packaging script bundles license
+texts and `licenses/SOURCE-OFFER.txt` (repository/commit/source-archive
+pointers for the corresponding source); third-party distributors remain
+responsible for meeting all LGPL source and relinking obligations themselves.
 
 WinFunan, as the copyright holder of its core contributions, may license its
 official app builds under separate terms. That separate grant is not available

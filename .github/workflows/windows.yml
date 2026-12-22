@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: '发布签名 MSIX（从 Secrets 读取代码签名证书并创建草稿 Release）'
+        description: '发布签名 MSIX（仅允许 main；需要 release 环境审批）'
         type: boolean
         required: false
         default: false
@@ -24,8 +24,16 @@ jobs:
       contents: read
 
     steps:
+      - name: Reject signed release dispatch from non-main ref
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true && github.ref != 'refs/heads/main'
+        shell: pwsh
+        run: |
+          throw 'Signed MSIX release dispatch is only allowed from refs/heads/main.'
+
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup .NET
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
@@ -41,8 +49,9 @@ jobs:
       - name: CNG integration self-test
         shell: pwsh
         run: |
-          $exe = Join-Path $env:GITHUB_WORKSPACE 'ShotNoTrack.Desktop/bin/Release/net10.0/ShotNoTrack.Desktop.exe'
-          if (-not (Test-Path -LiteralPath $exe)) { throw 'Desktop executable was not produced.' }
+          $exe = Get-ChildItem -LiteralPath 'ShotNoTrack.Desktop/bin/Release' -Recurse -Filter 'ShotNoTrack.Desktop.exe' -File -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          if ([string]::IsNullOrWhiteSpace($exe)) { throw 'Desktop executable was not produced.' }
           $stdout = Join-Path $env:RUNNER_TEMP 'cng-selftest-out.txt'
           $stderr = Join-Path $env:RUNNER_TEMP 'cng-selftest-err.txt'
           $process = Start-Process -FilePath $exe -ArgumentList '--self-test-cng' -PassThru `
@@ -61,8 +70,9 @@ jobs:
       - name: Camera codec and AVI self-test
         shell: pwsh
         run: |
-          $exe = Join-Path $env:GITHUB_WORKSPACE 'ShotNoTrack.Desktop/bin/Release/net10.0/ShotNoTrack.Desktop.exe'
-          if (-not (Test-Path -LiteralPath $exe)) { throw 'Desktop executable was not produced.' }
+          $exe = Get-ChildItem -LiteralPath 'ShotNoTrack.Desktop/bin/Release' -Recurse -Filter 'ShotNoTrack.Desktop.exe' -File -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          if ([string]::IsNullOrWhiteSpace($exe)) { throw 'Desktop executable was not produced.' }
           $stdout = Join-Path $env:RUNNER_TEMP 'camera-selftest-out.txt'
           $stderr = Join-Path $env:RUNNER_TEMP 'camera-selftest-err.txt'
           $process = Start-Process -FilePath $exe -ArgumentList '--self-test-camera' -PassThru `
@@ -78,62 +88,18 @@ jobs:
           }
           Write-Host 'Camera codec and AVI self-test passed.'
 
-      - name: Validate MSIX signing secrets
-        if: github.event_name == 'workflow_dispatch' && inputs.release == true
-        env:
-          WINDOWS_MSIX_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_MSIX_CERTIFICATE_BASE64 }}
-          WINDOWS_MSIX_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_MSIX_CERTIFICATE_PASSWORD }}
-          WINDOWS_MSIX_PUBLISHER: ${{ secrets.WINDOWS_MSIX_PUBLISHER }}
-        shell: pwsh
-        run: |
-          $missing = 0
-          foreach ($name in 'WINDOWS_MSIX_CERTIFICATE_BASE64', 'WINDOWS_MSIX_CERTIFICATE_PASSWORD', 'WINDOWS_MSIX_PUBLISHER') {
-            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
-              Write-Host "::error::Missing repository secret: $name"
-              $missing = 1
-            }
-          }
-          exit $missing
-
-      - name: Prepare MSIX signing certificate
-        if: github.event_name == 'workflow_dispatch' && inputs.release == true
-        env:
-          WINDOWS_MSIX_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_MSIX_CERTIFICATE_BASE64 }}
-        shell: pwsh
-        run: |
-          $bytes = [Convert]::FromBase64String($env:WINDOWS_MSIX_CERTIFICATE_BASE64)
-          $path = Join-Path $env:RUNNER_TEMP 'shotnotrack-msix.pfx'
-          [IO.File]::WriteAllBytes($path, $bytes)
-          Write-Host "Signing certificate staged at $path"
-
       - name: Build unsigned MSIX (validation artifact)
-        if: github.event_name != 'workflow_dispatch' || inputs.release != true
         shell: powershell
         run: >
           .\.github\scripts\build_windows_msix.ps1
           -Runtime win-x64
           -OutputDirectory "$env:GITHUB_WORKSPACE\artifacts\windows"
-
-      - name: Build signed MSIX
-        if: github.event_name == 'workflow_dispatch' && inputs.release == true
-        shell: powershell
-        env:
-          WINDOWS_MSIX_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_MSIX_CERTIFICATE_PASSWORD }}
-          WINDOWS_MSIX_PUBLISHER: ${{ secrets.WINDOWS_MSIX_PUBLISHER }}
-        run: >
-          .\.github\scripts\build_windows_msix.ps1
-          -Runtime win-x64
-          -Publisher "$env:WINDOWS_MSIX_PUBLISHER"
-          -OutputDirectory "$env:GITHUB_WORKSPACE\artifacts\windows"
-          -CertificatePath "$env:RUNNER_TEMP\shotnotrack-msix.pfx"
-          -CertificatePassword "$env:WINDOWS_MSIX_CERTIFICATE_PASSWORD"
-          -VerifySignature
 
       - name: Validate MSIX contents and capabilities
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $msix = Get-ChildItem 'artifacts/windows/packages/*.msix' | Select-Object -First 1
+          $msix = Get-ChildItem 'artifacts/windows/packages/*.msix' -File | Select-Object -First 1
           if (-not $msix) { throw 'No MSIX package was produced.' }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $zip = [IO.Compression.ZipFile]::OpenRead($msix.FullName)
@@ -142,10 +108,29 @@ jobs:
             if (-not $manifestEntry) { throw 'AppxManifest.xml is missing from the MSIX.' }
             $reader = New-Object IO.StreamReader($manifestEntry.Open())
             try { $manifest = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            if ($manifest -match 'internetClient|internetClientServer|privateNetworkClientServer') {
-              throw 'Forbidden network capability found in the packaged manifest.'
+
+            [xml]$manifestXml = $manifest
+            $ns = New-Object System.Xml.XmlNamespaceManager($manifestXml.NameTable)
+            $ns.AddNamespace('pkg', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
+            $capabilityNodes = $manifestXml.SelectNodes('/pkg:Package/pkg:Capabilities/*', $ns)
+            if (-not $capabilityNodes -or $capabilityNodes.Count -eq 0) {
+              throw 'Packaged AppxManifest.xml must declare runFullTrust.'
             }
-            foreach ($required in 'ShotNoTrack.Desktop.exe', 'ShotNoTrack.Desktop.dll', 'ShotNoTrack.dll', 'ShotNoTrack.Core.dll', 'NOTICE', 'licenses/COPYING.LESSER', 'licenses/secile/UsbCamera.LICENSE.txt', 'licenses/secile/MotionJPEGWriter.LICENSE.txt') {
+            $capabilityNames = @()
+            foreach ($capabilityNode in $capabilityNodes) {
+              $name = $capabilityNode.GetAttribute('Name')
+              if ([string]::IsNullOrWhiteSpace($name)) { throw 'Packaged manifest contains a capability without a Name.' }
+              $capabilityNames += $name
+            }
+            $unexpected = @($capabilityNames | Where-Object { $_ -ne 'runFullTrust' })
+            if ($unexpected.Count -gt 0) {
+              throw "Forbidden capability in packaged manifest: $($unexpected -join ', ')."
+            }
+            if ($capabilityNames.Count -ne 1) {
+              throw 'Packaged manifest must declare exactly one runFullTrust capability.'
+            }
+
+            foreach ($required in 'ShotNoTrack.Desktop.exe', 'ShotNoTrack.Desktop.dll', 'ShotNoTrack.dll', 'ShotNoTrack.Core.dll', 'NOTICE', 'licenses/COPYING.LESSER', 'licenses/SOURCE-OFFER.txt', 'licenses/secile/UsbCamera.LICENSE.txt', 'licenses/secile/MotionJPEGWriter.LICENSE.txt') {
               if (-not ($zip.Entries | Where-Object { $_.FullName -eq $required })) {
                 throw "Required payload/license missing from MSIX: $required"
               }
@@ -161,43 +146,137 @@ jobs:
           Write-Host "MSIX validation passed: $($msix.Name)"
 
       - name: Upload unsigned MSIX
-        if: github.event_name != 'workflow_dispatch' || inputs.release != true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ShotNoTrack-windows-msix-unsigned
           path: artifacts/windows/packages/*.msix
           if-no-files-found: error
 
-      - name: Upload signed MSIX
-        if: github.event_name == 'workflow_dispatch' && inputs.release == true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ShotNoTrack-windows-msix-signed
-          path: artifacts/windows/packages/*.msix
-          if-no-files-found: error
-
-      - name: Remove signing certificate
-        if: always() && github.event_name == 'workflow_dispatch' && inputs.release == true
-        shell: pwsh
-        run: Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'shotnotrack-msix.pfx') -Force -ErrorAction SilentlyContinue
-
   release:
     needs: build
     runs-on: windows-latest
-    if: github.event_name == 'workflow_dispatch' && inputs.release == true
+    # Signed releases require refs/heads/main AND approval through a protected
+    # GitHub Environment named "release". Configure required reviewers and
+    # restrict deployment branches to main in repository settings, and prefer
+    # storing WINDOWS_MSIX_* secrets in this environment rather than repo-wide.
+    environment: release
+    if: github.event_name == 'workflow_dispatch' && inputs.release == true && github.ref == 'refs/heads/main'
     permissions:
-      actions: read
       contents: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Download signed MSIX artifact
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: ShotNoTrack-windows-msix-signed
-          path: release-msix
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Validate MSIX signing secrets
+        env:
+          WINDOWS_MSIX_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_MSIX_CERTIFICATE_BASE64 }}
+          WINDOWS_MSIX_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_MSIX_CERTIFICATE_PASSWORD }}
+          WINDOWS_MSIX_PUBLISHER: ${{ secrets.WINDOWS_MSIX_PUBLISHER }}
+        shell: pwsh
+        run: |
+          $missing = 0
+          foreach ($name in 'WINDOWS_MSIX_CERTIFICATE_BASE64', 'WINDOWS_MSIX_CERTIFICATE_PASSWORD', 'WINDOWS_MSIX_PUBLISHER') {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              Write-Host "::error::Missing repository/environment secret: $name"
+              $missing = 1
+            }
+          }
+          exit $missing
+
+      - name: Import signing certificate into temporary user store
+        shell: powershell
+        env:
+          WINDOWS_MSIX_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_MSIX_CERTIFICATE_BASE64 }}
+          WINDOWS_MSIX_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_MSIX_CERTIFICATE_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pfxPath = Join-Path $env:RUNNER_TEMP ("shotnotrack-msix-" + [guid]::NewGuid().ToString('N') + ".pfx")
+          $secure = $null
+          try {
+            $bytes = [Convert]::FromBase64String($env:WINDOWS_MSIX_CERTIFICATE_BASE64)
+            [IO.File]::WriteAllBytes($pfxPath, $bytes)
+            [Array]::Clear($bytes, 0, $bytes.Length)
+            $secure = ConvertTo-SecureString $env:WINDOWS_MSIX_CERTIFICATE_PASSWORD -AsPlainText -Force
+            $cert = Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation 'Cert:\CurrentUser\My' -Password $secure -Exportable:$false
+            if (-not $cert -or [string]::IsNullOrWhiteSpace($cert.Thumbprint)) {
+              throw 'Failed to import signing certificate.'
+            }
+            $envLine = "MSIX_CERT_THUMBPRINT=$($cert.Thumbprint)`n"
+            [IO.File]::AppendAllText($env:GITHUB_ENV, $envLine, (New-Object System.Text.UTF8Encoding($false)))
+          } finally {
+            Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
+            if ($secure) { $secure.Dispose() }
+          }
+
+      - name: Build and sign MSIX
+        shell: powershell
+        env:
+          WINDOWS_MSIX_PUBLISHER: ${{ secrets.WINDOWS_MSIX_PUBLISHER }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:MSIX_CERT_THUMBPRINT)) {
+            throw 'Signing certificate thumbprint is unavailable.'
+          }
+          & .\.github\scripts\build_windows_msix.ps1 `
+            -Runtime win-x64 `
+            -Publisher "$env:WINDOWS_MSIX_PUBLISHER" `
+            -OutputDirectory "$env:GITHUB_WORKSPACE\artifacts\windows" `
+            -CertificateThumbprint "$env:MSIX_CERT_THUMBPRINT" `
+            -VerifySignature
+          if ($LASTEXITCODE -ne 0) {
+            throw "MSIX build/sign failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Validate signed MSIX contents and capabilities
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msix = Get-ChildItem 'artifacts/windows/packages/*.msix' -File | Select-Object -First 1
+          if (-not $msix) { throw 'No signed MSIX package was produced.' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead($msix.FullName)
+          try {
+            $manifestEntry = $zip.Entries | Where-Object { $_.FullName -eq 'AppxManifest.xml' } | Select-Object -First 1
+            if (-not $manifestEntry) { throw 'AppxManifest.xml is missing from the signed MSIX.' }
+            $reader = New-Object IO.StreamReader($manifestEntry.Open())
+            try { $manifest = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            [xml]$manifestXml = $manifest
+            $ns = New-Object System.Xml.XmlNamespaceManager($manifestXml.NameTable)
+            $ns.AddNamespace('pkg', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
+            $capabilityNodes = $manifestXml.SelectNodes('/pkg:Package/pkg:Capabilities/*', $ns)
+            if (-not $capabilityNodes -or $capabilityNodes.Count -eq 0) {
+              throw 'Signed manifest must declare runFullTrust.'
+            }
+            $capabilityNames = @()
+            foreach ($capabilityNode in $capabilityNodes) {
+              $name = $capabilityNode.GetAttribute('Name')
+              if ([string]::IsNullOrWhiteSpace($name)) { throw 'Signed manifest contains a capability without a Name.' }
+              $capabilityNames += $name
+            }
+            $unexpected = @($capabilityNames | Where-Object { $_ -ne 'runFullTrust' })
+            if ($unexpected.Count -gt 0) {
+              throw "Forbidden capability in signed manifest: $($unexpected -join ', ')."
+            }
+            if ($capabilityNames.Count -ne 1) {
+              throw 'Signed manifest must declare exactly one runFullTrust capability.'
+            }
+            foreach ($required in 'licenses/COPYING.LESSER', 'licenses/SOURCE-OFFER.txt', 'NOTICE') {
+              if (-not ($zip.Entries | Where-Object { $_.FullName -eq $required })) {
+                throw "Required license/source-offer entry missing from signed MSIX: $required"
+              }
+            }
+          } finally {
+            $zip.Dispose()
+          }
+          Write-Host "Signed MSIX validation passed: $($msix.Name)"
 
       - name: Create draft GitHub Release
         shell: pwsh
@@ -207,12 +286,9 @@ jobs:
           RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $msix = Get-ChildItem 'release-msix/*.msix' | Select-Object -First 1
-          if (-not $msix) { throw 'No signed MSIX artifact was downloaded.' }
+          $msix = Get-ChildItem 'artifacts/windows/packages/*.msix' -File | Select-Object -First 1
+          if (-not $msix) { throw 'No signed MSIX package was produced.' }
 
-          # Verify the APPX/MSIX signature with signtool; Get-AuthenticodeSignature
-          # is only used opportunistically for signer metadata because support
-          # for MSIX signatures varies across PowerShell/.NET versions.
           $signTool = (Get-Command 'signtool.exe' -ErrorAction SilentlyContinue).Source
           if (-not $signTool) {
             $sdkRoots = @(
@@ -270,8 +346,8 @@ jobs:
           @"
           # Shot No Track $tag (Windows MSIX)
 
-          > 这是由 Windows Desktop CI 自动创建的**草稿 Release**。请检查说明、签名与附件后再手动发布。
-          > This is a **draft release** created automatically by Windows Desktop CI. Review the notes, signature and assets before publishing.
+          > 这是由 Windows Desktop CI 在 ``release`` 环境审批后自动创建的**草稿 Release**。请检查说明、签名与附件后再手动发布。
+          > This is a **draft release** created after ``release`` environment approval by Windows Desktop CI. Review the notes, signature and assets before publishing.
 
           ## 中文
 
@@ -282,9 +358,10 @@ jobs:
           - MSIX SHA-256：``$hash``
           - 签名证书 Subject：``$signerSubject``
           - 签名证书 SHA-256：``$certSha256``
-          - 安装要求：Windows 10 1809 (build 17763) 或更高版本，x64；需要信任签名证书。公开分发前请确认证书链可信，否则 SmartScreen/安装可能提示警告。
-          - 当前桌面版能力：Vault 创建/解锁、Base 操作（读取/写入空 Slot/清空/导入/导出）、OOBE/设置、恢复密钥、便捷自动解锁；相机拍摄和 Android Keystore 等价保护暂未提供，后续计划接入 Windows CNG/Windows Hello。
-          - 文档：[README]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/README.md) · [隐私政策]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/PRIVACY.md) · [许可说明]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/LICENSING.md)
+          - 安装要求：Windows 10 2004 (build 19041) 或更高版本，x64；需要信任签名证书。公开分发前请确认证书链可信，否则 SmartScreen/安装可能提示警告。
+          - 桌面版能力：Vault 创建/解锁、Base 操作（读取/写入空 Slot/清空/导入/导出）、OOBE/设置、恢复密钥、便捷自动解锁、Windows Hello 门控的 Windows CNG/TPM 头密钥保护（仅 TPM，不静默降级软件 KSP）、DirectShow USB 摄像头拍照与无音频 MJPEG AVI 录制、桌面危险模式应急退出。MSIX 没有 AppContainer 沙箱（声明 runFullTrust，无网络 capability 只是清单声明而非强制网络隔离边界）。
+          - 来源证明：当前 Windows MSIX 工作流不生成 SLSA Artifact Attestation；请以本页 SHA-256、signtool 签名、来源提交和受保护的 main/release 环境记录为准。
+          - 文档：[README]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/README.md) · [Windows 说明]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/WINDOWS.md) · [隐私政策]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/PRIVACY.md) · [许可说明]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/LICENSING.md)
 
           > 当前版本是已进行多轮代码自我审查和模糊测试的原型，尚未经过独立安全审计；项目当前宏观目标是发展到拥有足够资源以获得独立安全审计的程度。您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。安装前请核对 MSIX 的 SHA-256 与签名证书指纹。
 
@@ -297,9 +374,10 @@ jobs:
           - MSIX SHA-256: ``$hash``
           - Signing certificate subject: ``$signerSubject``
           - Signing certificate SHA-256: ``$certSha256``
-          - Requirements: Windows 10 1809 (build 17763) or later, x64; the signing certificate must be trusted. Confirm the certificate chain before public distribution, otherwise SmartScreen/install may warn.
-          - Desktop MVP scope: vault creation/unlock, Base operations (read/write empty slot/clear/import/export), OOBE/Settings, recovery key and optional convenience auto-unlock. Camera capture and an Android-Keystore-equivalent protector are not yet included; Windows CNG/Windows Hello protection is planned.
-          - Docs: [README]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/README.en.md) · [Privacy policy]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/PRIVACY.en.md) · [Licensing]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/LICENSING.md)
+          - Requirements: Windows 10 2004 (build 19041) or later, x64; the signing certificate must be trusted. Confirm the certificate chain before public distribution, otherwise SmartScreen/install may warn.
+          - Desktop capabilities: vault creation/unlock, Base operations (read/write empty slot/clear/import/export), OOBE/Settings, recovery key, optional convenience auto-unlock, Windows Hello-gated Windows CNG/TPM header-key protection (TPM-only, no silent software-KSP fallback), DirectShow USB camera photo capture and silent MJPEG AVI recording, and desktop Danger Mode emergency exit. The MSIX has no AppContainer sandbox (declares runFullTrust; the absence of network capabilities is a manifest declaration, not an enforced network-isolation boundary).
+          - Provenance: the current Windows MSIX workflow does not produce SLSA Artifact Attestation; rely on this release's SHA-256, signtool signature, source commit, and protected main/release-environment records.
+          - Docs: [README]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/README.en.md) · [Windows notes]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/WINDOWS.md#english) · [Privacy policy]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/PRIVACY.en.md) · [Licensing]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/LICENSING.md)
 
           > This is a prototype that has undergone multiple rounds of code self-review and fuzzing but has not yet undergone an independent security audit. The project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage. Verify the MSIX SHA-256 and signing certificate fingerprint before installing.
           "@ | Set-Content -LiteralPath $notesPath -Encoding utf8
@@ -312,3 +390,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE." }
           Write-Host "Draft release created: $releaseUrl"
           Write-Host "- [``$tag``]($releaseUrl) — draft release created" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Remove imported signing certificate
+        if: always()
+        shell: powershell
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:MSIX_CERT_THUMBPRINT)) {
+            Remove-Item -LiteralPath ("Cert:\CurrentUser\My\" + $env:MSIX_CERT_THUMBPRINT) -Force -ErrorAction SilentlyContinue
+          }
+          Remove-Item -Path (Join-Path $env:RUNNER_TEMP 'shotnotrack-msix-*.pfx') -Force -ErrorAction SilentlyContinue

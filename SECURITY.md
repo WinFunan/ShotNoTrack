@@ -42,20 +42,20 @@ This is a volunteer project without a bug bounty or a formal response/fix SLA, b
 欢迎报告以下范围的问题：
 
 - Core 加密管线：v4 HeaderEnvelope、HK/HKDF 域分离、manifest/WAL/BaseHeader、逻辑 Slot 到物理 Slot 映射、分片媒体索引与重组、JPEG 元数据清洗器；
-- 密钥管理：密码/恢复密钥处理、Android Keystore/BiometricPrompt 绑定、Windows CNG/TPM 头密钥包装与本地包装文件、便捷自动解锁、密钥升级与回退；
+- 密钥管理：密码/恢复密钥处理、Android Keystore/BiometricPrompt 绑定、Windows Hello 门控的 CNG/TPM 头密钥包装与受保护 ACL 的本地包装文件、便捷自动解锁、密钥升级与回退；
 - 明文临时文件清理：视频临时 MP4、自动解锁 `.tmp`、启动清扫、危险模式退出时序；
 - Android 权限、Activity 导出、`FLAG_SECURE`、无障碍屏蔽与 OOBE/设置边界；
-- Windows 桌面/MSIX：`runFullTrust` 清单与无网络能力校验、窗口捕获排除（`SetWindowDisplayAffinity`）、文件导入/导出内存处理、USB 摄像头（MIT UsbCamera/MotionJPEGWriter）JPEG 清洗与内存 AVI 录制、恢复密钥/CNG 包装文件/便捷自动解锁、外部链接白名单与窗口生命周期；
-- 构建与发布链路：GitHub Actions 最小权限、Action SHA 固定、Artifact Attestation、签名密钥处理（Android keystore 与 Windows PFX）。
+- Windows 桌面/MSIX：`runFullTrust` 清单 XML allowlist 与无网络能力校验、单实例互斥锁、窗口捕获排除（`SetWindowDisplayAffinity`）、文件导入/导出内存处理与覆盖失败保护、USB 摄像头（MIT UsbCamera/MotionJPEGWriter）尺寸边界/帧清洗与内存 AVI 录制、恢复密钥/Windows Hello 门控 CNG 包装文件/便捷自动解锁、危险模式应急退出与强制进程终止、外部链接白名单与窗口生命周期；
+- 构建与发布链路：GitHub Actions 最小权限、Action SHA 固定、仅 APK 的 Artifact Attestation、签名密钥处理（Android keystore 与 Windows PFX/证书存储）以及 main + 受保护 `release` 环境审批。
 
 We welcome reports in these areas:
 
 - Core cryptography: v4 HeaderEnvelope, HK/HKDF domain separation, manifest/WAL/BaseHeader, logical-to-physical slot mapping, sharded media index/reassembly, and the JPEG metadata sanitizer;
-- Key management: password/recovery-key handling, Android Keystore/BiometricPrompt binding, Windows CNG/TPM header-key wrapping and local wrap file, convenience auto-unlock, key upgrade and fallback paths;
+- Key management: password/recovery-key handling, Android Keystore/BiometricPrompt binding, Windows Hello-gated Windows CNG/TPM header-key wrapping and ACL-protected local wrap file, convenience auto-unlock, key upgrade and fallback paths;
 - Plaintext temporary-file cleanup: temporary MP4 video, auto-unlock `.tmp` files, startup sweep, and Danger Mode exit timing;
 - Android permissions, exported Activities, `FLAG_SECURE`, accessibility blocking, and OOBE/Settings boundaries;
-- Windows desktop/MSIX: `runFullTrust` manifest and no-network-capability checks, window capture exclusion (`SetWindowDisplayAffinity`), file import/export memory handling, USB camera (MIT UsbCamera/MotionJPEGWriter) JPEG sanitization and in-memory AVI recording, recovery-key/CNG wrap-file/convenience auto-unlock handling, external-link allowlist, and window lifecycle;
-- Build and release pipeline: GitHub Actions least privilege, pinned action SHAs, Artifact Attestation, and signing-key handling (Android keystore and Windows PFX).
+- Windows desktop/MSIX: `runFullTrust` manifest XML allowlist and no-network-capability checks, single-instance mutex, window capture exclusion (`SetWindowDisplayAffinity`), file import/export memory handling and overwrite-failure protection, USB camera (MIT UsbCamera/MotionJPEGWriter) dimension bounds/frame sanitization and in-memory AVI recording, recovery-key/Windows Hello-gated CNG wrap-file/convenience auto-unlock handling, Danger Mode emergency exit with forced process termination, external-link allowlist, and window lifecycle;
+- Build and release pipeline: GitHub Actions least privilege, pinned action SHAs, APK-only Artifact Attestation, signing-key handling (Android keystore and Windows PFX/certificate store), and main + protected `release` environment approval.
 
 以下内容已在 [威胁模型与应对](THREAT_MODEL.md) 的“已知限制与残余风险”中披露，通常不属于新的漏洞报告；如果发现绕过已披露缓解措施的新路径，仍然欢迎报告：
 
@@ -79,10 +79,10 @@ The following are already documented in the "Known Limitations and Residual Risk
 
 - 第三方 GitHub Actions 在工作流中按完整 commit SHA 固定，并附带版本注释；
 - `.github/dependabot.yml` 每周检查 GitHub Actions 与 NuGet 依赖更新（含固定 Action SHA 的更新）；
-- 工作流按事件拆分权限：普通构建/PR 仅 `contents: read`，Artifact Attestation 仅在受信任事件授予 `id-token`/`attestations: write`，发布仅手动触发并授予 `contents: write`；
-- 发布 APK 附带 GitHub Artifact Attestation（SLSA build provenance）与 SHA-256/签名证书指纹。Attestation 验证方法见 README；它不能替代 Android APK 签名校验。Windows CI 普通构建只生成未签名 MSIX 用于验证；手动发布模式读取 PFX Secrets、校验签名并生成带 SHA-256/签名证书指纹的草稿 Release，PFX 临时文件在结束时删除。
+- 工作流按事件拆分权限：普通构建/PR 仅 `contents: read`；Artifact Attestation 仅用于 Android 受信任事件并授予 `id-token`/`attestations: write`；发布仅手动触发并授予 `contents: write`；Windows 签名发布仅允许 `refs/heads/main` 且必须经过受保护的 `release` GitHub Environment 审批（建议将 `WINDOWS_MSIX_*` Secrets 限定在该环境）；
+- 发布 APK 附带 GitHub Artifact Attestation（SLSA build provenance）与 SHA-256/签名证书指纹。Attestation 验证方法见 README；它不能替代 Android APK 签名校验。**Windows MSIX 当前不生成 SLSA Artifact Attestation**。Windows CI 普通构建只生成未签名 MSIX 用于验证；签名发布 job 在 `main` + `release` 环境审批后通过 SecureString 将 PFX 导入临时当前用户证书存储并立即删除 PFX，使用证书 thumbprint 调用 signtool（命令行不传密码），签名校验后移除证书，并直接创建带 SHA-256/签名证书指纹的草稿 Release；不会上传已签名 MSIX artifact。MSIX 清单通过 XML allowlist 仅允许 `runFullTrust`；包内附带 `licenses/SOURCE-OFFER.txt` 对应源码说明；时间戳 URL 强制 HTTPS。
 
 - Third-party GitHub Actions are pinned to full commit SHAs with version comments;
 - `.github/dependabot.yml` checks for GitHub Actions and NuGet dependency updates weekly (including updates to pinned action SHAs);
-- Workflow permissions are scoped by event: ordinary builds/PRs only get `contents: read`, Artifact Attestation receives `id-token`/`attestations: write` only on trusted events, and releases run only on manual dispatch with `contents: write`;
-- Release APKs carry GitHub Artifact Attestation (SLSA build provenance) plus SHA-256/signing-certificate fingerprints. See the README for verification; attestation does not replace Android APK signature verification. Windows CI regular builds only produce an unsigned MSIX for validation; manual release dispatch reads PFX secrets, verifies the signature and creates a draft Release with SHA-256/signing-certificate fingerprint; the temporary PFX is deleted at the end.
+- Workflow permissions are scoped by event: ordinary builds/PRs only get `contents: read`; Artifact Attestation is used for Android trusted events and receives `id-token`/`attestations: write`; releases run only on manual dispatch with `contents: write`. Signed Windows releases are allowed only from `refs/heads/main` and require approval through a protected `release` GitHub Environment (scope `WINDOWS_MSIX_*` secrets to that environment);
+- Release APKs carry GitHub Artifact Attestation (SLSA build provenance) plus SHA-256/signing-certificate fingerprints. See the README for verification; attestation does not replace Android APK signature verification. **Windows MSIX currently produces no SLSA Artifact Attestation.** Windows CI regular builds only produce an unsigned MSIX for validation; the signed release job runs after `main` + `release` environment approval, imports the PFX into a temporary current-user certificate store using SecureString and deletes the PFX immediately, signs with the certificate thumbprint (no password on the command line), verifies the signature, removes the certificate, and creates a draft Release directly with SHA-256/signing-certificate fingerprint; no signed MSIX artifact is uploaded. The MSIX manifest is validated by XML allowlist to permit only `runFullTrust`, the package includes `licenses/SOURCE-OFFER.txt`, and timestamp URLs must be HTTPS.

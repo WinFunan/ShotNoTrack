@@ -36,6 +36,19 @@
                            FontSize="11"
                            Opacity="0.7"
                            TextWrapping="Wrap" />
+                <StackPanel Spacing="4"
+                            IsVisible="{Binding IsDangerEmergencyExitVisible}"
+                            Margin="20,0,0,0">
+                    <Button Content="{Binding L.DangerEmergencyExitButton}"
+                            Command="{Binding DangerEmergencyExitCommand}"
+                            Background="#FF8B1E1E"
+                            Foreground="White"
+                            HorizontalAlignment="Left" />
+                    <TextBlock Text="{Binding L.DangerEmergencyExitHint}"
+                               FontSize="11"
+                               Opacity="0.7"
+                               TextWrapping="Wrap" />
+                </StackPanel>
                 <CheckBox Content="{Binding L.DangerEnhancedStressLabel}"
                           IsChecked="{Binding IsDangerEnhancedStressEnabled, Mode=TwoWay}"
                           IsVisible="{Binding IsDangerEnhancedStressOptionVisible}"

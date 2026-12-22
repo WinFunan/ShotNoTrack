@@ -131,6 +131,11 @@ public partial class MainViewModel : ViewModelBase
     public bool IsVideoOverflowPickerAvailable =>
         IsCameraAvailable && !PlatformServices.IsDesktopPlatform;
 
+    public bool IsDangerEmergencyExitVisible =>
+        IsDangerModeEnabled &&
+        PlatformServices.IsDesktopPlatform &&
+        PlatformServices.DangerStressTrigger is { IsSupported: true };
+
     public bool IsAccessibilityBlockAvailable =>
         PlatformServices.AccessibilityPrivacy is { IsSupported: true };
 
@@ -161,6 +166,7 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDangerEnhancedStressOptionVisible))]
+    [NotifyPropertyChangedFor(nameof(IsDangerEmergencyExitVisible))]
     private bool _isDangerModeEnabled;
 
     partial void OnIsDangerModeEnabledChanged(bool value)
@@ -283,8 +289,24 @@ public partial class MainViewModel : ViewModelBase
     public string KeystoreToggleButtonText =>
         IsKeystoreHeaderEnabled ? L.KeystoreDisableButton : L.KeystoreEnableButton;
 
-    public string KeystoreStatusText =>
-        IsKeystoreHeaderEnabled ? L.KeystoreStatusEnabled : L.KeystoreStatusDisabled;
+    public string KeystoreStatusText
+    {
+        get
+        {
+            if (!IsKeystoreHeaderEnabled)
+            {
+                return L.KeystoreStatusDisabled;
+            }
+
+            if (PlatformServices.HeaderKeyProtector is IHeaderKeyProtectorInfo info &&
+                !string.IsNullOrWhiteSpace(info.ActiveProviderName))
+            {
+                return L.KeystoreStatusEnabledWithProvider(info.ActiveProviderName, info.IsHardwareBacked);
+            }
+
+            return L.KeystoreStatusEnabled;
+        }
+    }
 
     public string LocalAutoUnlockToggleButtonText =>
         IsLocalAutoUnlockEnabled ? L.LocalAutoUnlockDisableButton : L.LocalAutoUnlockEnableButton;
@@ -553,6 +575,26 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsScreenOffMaintenanceAvailable));
         OnPropertyChanged(nameof(IsDangerEnhancedStressAvailable));
         OnPropertyChanged(nameof(IsDangerEnhancedStressOptionVisible));
+        OnPropertyChanged(nameof(IsDangerEmergencyExitVisible));
+    }
+
+    [RelayCommand]
+    private void DangerEmergencyExit()
+    {
+        if (!IsDangerModeEnabled)
+        {
+            return;
+        }
+
+        var trigger = PlatformServices.DangerStressTrigger;
+        if (trigger is { IsSupported: true })
+        {
+            trigger.Trigger();
+        }
+        else
+        {
+            Dispose();
+        }
     }
 
     private void RefreshLocalAutoUnlockProperties()

@@ -93,6 +93,12 @@
                             Command="{Binding ExportSlotCommand}"
                             IsEnabled="{Binding HasLoadedSlot}"
                             Margin="0,0,8,8" />
+                    <Button Content="{Binding L.DangerEmergencyExitButton}"
+                            Command="{Binding DangerEmergencyExitCommand}"
+                            IsVisible="{Binding IsDangerEmergencyExitVisible}"
+                            Background="#FF8B1E1E"
+                            Foreground="White"
+                            Margin="0,0,8,8" />
                     <Button Content="{Binding L.BaseOperationsCloseButton}"
                             Command="{Binding CloseCommand}"
                             Margin="0,0,8,8" />

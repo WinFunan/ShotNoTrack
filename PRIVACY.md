@@ -12,15 +12,15 @@
 
 ## 2. 相机与照片
 
-Android 版仅在您主动发起拍摄时请求并使用相机权限。拍摄得到的 JPEG 在内存中加密后写入本应用私有目录中的 vault；本应用不会将照片上传到服务器，也不会自动写入系统相册。只有您在已解锁的 Base 操作页面主动点击“导出”时，解密后的内容才会写入系统相册（`Pictures/ShotNoTrack`）或下载目录（`Download/ShotNoTrack`）；导出的文件不再受 vault 保护。Windows 桌面版在您主动打开相机窗口时，会通过 Windows DirectShow/UVC 摄像头接口（MIT UsbCamera）访问摄像头并显示本地预览；照片经应用内 JPEG 编码与元数据清洗后加密写入 vault；视频录制为无声 MJPEG AVI 并仅保存在内存中（不写明文临时视频文件），达到 Slot 预算或 64 MiB 上限自动停止。桌面版也可通过系统文件选择器将您主动选择的文件在内存中读取（JPEG 会先清洗元数据）后加密写入 vault；导出时由系统保存对话框选择保存位置，导出文件同样不再受 vault 保护。
+Android 版仅在您主动发起拍摄时请求并使用相机权限。拍摄得到的 JPEG 在内存中加密后写入本应用私有目录中的 vault；本应用不会将照片上传到服务器，也不会自动写入系统相册。只有您在已解锁的 Base 操作页面主动点击“导出”时，解密后的内容才会写入系统相册（`Pictures/ShotNoTrack`）或下载目录（`Download/ShotNoTrack`）；导出的文件不再受 vault 保护。Windows 桌面版在您主动打开相机窗口时，会通过 Windows DirectShow/UVC 摄像头接口（MIT UsbCamera）访问摄像头并显示本地预览；照片经应用内 JPEG 编码与元数据清洗后加密写入 vault；视频逐帧同样清洗后录制为无声 MJPEG AVI 并仅保存在内存中（不写明文临时视频文件），达到 Slot 预算或 64 MiB 上限自动停止。桌面版也可通过系统文件选择器将您主动选择的文件在内存中读取（JPEG 会先清洗元数据）后加密写入 vault；导出时由系统保存对话框选择保存位置，导出文件同样不再受 vault 保护。
 
 ## 3. 本地存储
 
-vault、配置与密钥派生数据保存在应用私有存储中。创建 Vault 时会生成 256 位恢复密钥并仅在界面上显示一次，本应用不会以明文保存该恢复密钥，请您自行保存到外部安全位置。在 Android 上，若您主动在设置中开启“使用 Keystore 生物识别/锁屏解锁 Vault 头”，本应用会在 Android Keystore 中生成不可导出的设备密钥（每次使用要求生物识别或锁屏认证）来包装 Vault 头密钥；关闭该设置时会删除相应 Keystore 密钥。Windows 桌面版提供可选的 Windows CNG/TPM 头密钥保护：本应用会通过 Windows CNG 密钥存储提供程序（优先 TPM 的 Platform Crypto Provider，不可用时回退 Microsoft Software Key Storage Provider）生成不可导出的 RSA-2048 持久密钥，用 RSA-OAEP-SHA256 包装随机 Vault 头密钥；包装密文保存在本机应用数据目录的 `vault_header.cngwrap`，Vault 头仅保存随机 60 字节查找令牌；关闭该设置时会尽力删除 CNG 密钥与包装文件。当前不包含 Windows Hello 按次认证，任何能以当前用户身份使用该 CNG 密钥的进程都可能触发解包。Windows 桌面版还提供可选的“便捷自动解锁”：本应用会在本机应用数据目录保存一把随机本地密钥来包装 Vault 头密钥，以便自动打开 Vault；该模式是便捷性妥协，关闭时会尽力删除本地密钥。Android 视频录制期间，本应用会短暂在应用私有缓存目录写入一个无声临时 MP4 文件；停止录制后会在后台读取到内存、尽力覆写并删除该临时文件，再将视频分片加密写入 vault 并清零内存缓冲。若进程被强制终止、清理失败或底层闪存/文件系统日志保留旧块，临时视频仍可能短暂或残留存在。Android 卸载本应用时，系统会删除应用私有数据（系统备份/迁移行为除外；本应用已声明 `allowBackup=false`）。Windows 桌面版的 vault、配置、可选本地密钥与 CNG 包装文件默认位于 `%LOCALAPPDATA%\ShotNoTrack\`；卸载 MSIX 不保证删除该目录，请您自行备份或清理。Windows 桌面窗口会尽力启用系统捕获排除（`SetWindowDisplayAffinity`），但该保护受系统版本、采集驱动和远程桌面环境影响，不代表绝对防止截图。
+vault、配置与密钥派生数据保存在应用私有存储中。创建 Vault 时会生成 256 位恢复密钥并仅在界面上显示一次，本应用不会以明文保存该恢复密钥，请您自行保存到外部安全位置。在 Android 上，若您主动在设置中开启“使用 Keystore 生物识别/锁屏解锁 Vault 头”，本应用会在 Android Keystore 中生成不可导出的设备密钥（每次使用要求生物识别或锁屏认证）来包装 Vault 头密钥；关闭该设置时会删除相应 Keystore 密钥。Windows 桌面版提供可选的 Windows Hello 门控 CNG/TPM 头密钥保护：本应用会通过 Windows CNG 的 TPM Platform Crypto Provider（Microsoft Platform Crypto Provider）生成不可导出的 RSA-2048 持久密钥，用 RSA-OAEP-SHA256 包装随机 Vault 头密钥；每次启用或解包前会弹出 Windows Hello 验证，未配置、不可用、取消或失败时不启用并回退恢复密钥，不会静默回退软件 KSP。包装密文保存在本机应用数据目录的 `vault_header.cngwrap`（仅当前用户/SYSTEM/Administrators 访问），Vault 头仅保存随机 60 字节查找令牌；关闭该设置时会尽力删除 CNG 密钥与包装文件。Windows Hello 门控属于应用级用户存在验证，同一用户上下文内能直接调用该 CNG 密钥的恶意进程仍可能绕过提示。Windows 桌面版还提供可选的“便捷自动解锁”：本应用会在本机应用数据目录保存一把随机本地密钥来包装 Vault 头密钥，以便自动打开 Vault；该模式是便捷性妥协，关闭时会尽力删除本地密钥。Android 视频录制期间，本应用会短暂在应用私有缓存目录写入一个无声临时 MP4 文件；停止录制后会在后台读取到内存、尽力覆写并删除该临时文件，再将视频分片加密写入 vault 并清零内存缓冲。若进程被强制终止、清理失败或底层闪存/文件系统日志保留旧块，临时视频仍可能短暂或残留存在。Android 卸载本应用时，系统会删除应用私有数据（系统备份/迁移行为除外；本应用已声明 `allowBackup=false`）。Windows 桌面版的 vault、配置、可选本地密钥与 CNG 包装文件默认位于 `%LOCALAPPDATA%\ShotNoTrack\`；卸载 MSIX 不保证删除该目录，请您自行备份或清理。Windows 桌面窗口会尽力启用系统捕获排除（`SetWindowDisplayAffinity`），但该保护受系统版本、采集驱动和远程桌面环境影响，不代表绝对防止截图。
 
 ## 4. 网络
 
-当前版本的业务代码不包含上传照片、密钥或使用数据的功能。Android 构建已显式移除由第三方框架合并的 `INTERNET` / `ACCESS_NETWORK_STATE` 权限，安装包不声明网络权限；Windows MSIX 清单仅声明 `runFullTrust`，不声明网络能力。Windows 桌面应用以当前用户权限运行，无网络能力声明不等价于操作系统级网络防火墙。
+当前版本的业务代码不包含上传照片、密钥或使用数据的功能。Android 构建已显式移除由第三方框架合并的 `INTERNET` / `ACCESS_NETWORK_STATE` 权限，安装包不声明网络权限；Windows MSIX 清单通过 XML allowlist 仅声明 `runFullTrust`，不声明网络能力。Windows 桌面应用以当前用户权限运行，无网络能力声明不等价于操作系统级网络防火墙或沙箱。
 
 当您点击“隐私政策”并确认后，本应用会在系统浏览器中打开 GitHub 上与当前界面语言对应的本政策版本；该页面由 GitHub 提供，适用 GitHub 自身的隐私政策。若未来版本加入网络功能，我们会更新本政策。
 
