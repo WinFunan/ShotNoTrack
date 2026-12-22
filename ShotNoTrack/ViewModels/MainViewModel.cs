@@ -35,9 +35,13 @@ public partial class MainViewModel : ViewModelBase
     private bool _pendingOobeKeystoreEnable;
     private Func<Task>? _screenOffMaintenanceHandler;
 
-    public string VaultPath { get; }
+    [ObservableProperty]
+    private string _vaultPath = string.Empty;
 
     public Localization L => Localization.Current;
+
+    public bool IsVaultLocationControlAvailable =>
+        PlatformServices.VaultLocationPicker is { IsSupported: true };
 
     public ObservableCollection<string> Bases { get; } = new();
 
@@ -214,6 +218,22 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [ObservableProperty]
+    private bool _doNotPersistVaultLocation;
+
+    partial void OnDoNotPersistVaultLocationChanged(bool value)
+    {
+        if (!PlatformServices.IsDesktopPlatform)
+        {
+            return;
+        }
+
+        VaultLocationStore.SetDoNotPersist(
+            value,
+            string.IsNullOrWhiteSpace(VaultPath) ? null : VaultPath);
+        Status = value ? L.VaultLocationEphemeralOnHint : L.VaultLocationEphemeralOffHint;
+    }
+
+    [ObservableProperty]
     private bool _isOobeKeystoreRequested = AppPreferences.OobeKeystoreRequested;
 
     partial void OnIsOobeKeystoreRequestedChanged(bool value)
@@ -233,6 +253,10 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsMainVisible))]
     private bool _isVaultLocked;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMainVisible))]
+    private bool _isVaultLocationSelectionRequired;
 
     [ObservableProperty]
     private bool _isRecoveryKeyDialogVisible;
@@ -273,7 +297,7 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isExternalLinkConfirmVisible;
 
-    public bool IsMainVisible => !IsOobeVisible && !IsVaultLocked;
+    public bool IsMainVisible => !IsOobeVisible && !IsVaultLocked && !IsVaultLocationSelectionRequired;
 
     public bool IsStartupMain => AppPreferences.StartupScreen == StartupScreenKind.Main;
 
@@ -323,9 +347,20 @@ public partial class MainViewModel : ViewModelBase
         _screenOffMaintenanceHandler = ApplyScreenOffMaintenanceAsync;
         PlatformServices.ScreenOffMaintenanceHandler = _screenOffMaintenanceHandler;
 
+        _doNotPersistVaultLocation =
+            PlatformServices.IsDesktopPlatform && VaultLocationStore.DoNotPersist;
+
         try
         {
-            VaultPath = VaultPaths.DefaultVaultPath;
+            if (PlatformServices.IsDesktopPlatform)
+            {
+                var resolved = VaultLocationStore.ResolveStartupVaultPath(out var requiresManualSelection);
+                VaultPath = requiresManualSelection ? string.Empty : resolved;
+            }
+            else
+            {
+                VaultPath = VaultPaths.DefaultVaultPath;
+            }
         }
         catch
         {
@@ -333,12 +368,16 @@ public partial class MainViewModel : ViewModelBase
             Status = L.VaultPathUnavailable;
         }
 
-        // First-run onboarding: show OOBE only when there is no vault file yet.
+        // First-run onboarding: show OOBE only when a location is selected but
+        // no vault file exists yet. If desktop configured "do not persist
+        // location", no path is loaded and the user must choose one first.
         // Existing vaults start locked: the header key must be recovered through
-        // Android Keystore authentication (opt-in via Settings) or the external
-        // recovery key before the main UI is revealed.
-        var vaultExists = !string.IsNullOrEmpty(VaultPath) && File.Exists(VaultPath);
-        IsOobeVisible = !string.IsNullOrEmpty(VaultPath) && !vaultExists;
+        // platform key protection (opt-in via Settings) or the external recovery
+        // key before the main UI is revealed.
+        var hasSelectedPath = !string.IsNullOrWhiteSpace(VaultPath);
+        var vaultExists = hasSelectedPath && File.Exists(VaultPath);
+        IsVaultLocationSelectionRequired = PlatformServices.IsDesktopPlatform && !hasSelectedPath;
+        IsOobeVisible = hasSelectedPath && !vaultExists;
         _oobeWasShown = IsOobeVisible;
         IsVaultLocked = vaultExists;
         IsVaultLayoutExpanded = !vaultExists;
@@ -576,6 +615,157 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsDangerEnhancedStressAvailable));
         OnPropertyChanged(nameof(IsDangerEnhancedStressOptionVisible));
         OnPropertyChanged(nameof(IsDangerEmergencyExitVisible));
+        OnPropertyChanged(nameof(IsVaultLocationControlAvailable));
+    }
+
+    [RelayCommand]
+    private async Task ChooseVaultLocationAsync()
+    {
+        if (IsBusy || _disposed)
+        {
+            return;
+        }
+
+        var picker = PlatformServices.VaultLocationPicker;
+        if (!PlatformServices.IsDesktopPlatform || picker is not { IsSupported: true })
+        {
+            Status = L.VaultLocationUnavailable;
+            return;
+        }
+
+        string? initialDirectory = null;
+        if (!DoNotPersistVaultLocation && !string.IsNullOrWhiteSpace(VaultPath))
+        {
+            try
+            {
+                initialDirectory = Path.GetDirectoryName(VaultPath);
+            }
+            catch
+            {
+                initialDirectory = null;
+            }
+        }
+
+        IsBusy = true;
+        try
+        {
+            var folder = await picker.PickFolderAsync(initialDirectory);
+            if (string.IsNullOrWhiteSpace(folder))
+            {
+                return;
+            }
+
+            await SwitchVaultLocationAsync(folder);
+        }
+        catch
+        {
+            Status = L.VaultLocationSelectionFailed;
+        }
+        finally
+        {
+            IsBusy = false;
+            RevokeDangerGraceSession();
+        }
+    }
+
+    private async Task SwitchVaultLocationAsync(string folder)
+    {
+        string newPath;
+        try
+        {
+            newPath = VaultLocationStore.CombineFolderAndVaultPath(folder);
+        }
+        catch
+        {
+            Status = L.VaultLocationInvalidSelection;
+            return;
+        }
+
+        if (PathsEqual(newPath, VaultPath))
+        {
+            VaultLocationStore.SaveSelection(newPath, DoNotPersistVaultLocation);
+            return;
+        }
+
+        var hadUnlockedVault = _vault is not null;
+        if (hadUnlockedVault)
+        {
+            // Changing the container location releases the active session;
+            // the old vault file stays untouched at its old location.
+            VaultHeaderSession.Clear();
+            try
+            {
+                _vault?.Dispose();
+            }
+            catch
+            {
+                // Best-effort disposal while switching containers.
+            }
+
+            _vault = null;
+            _headerKey?.Dispose();
+            _headerKey = null;
+            ResetUiFields();
+        }
+        else
+        {
+            // Location can also be changed from Settings while no vault is
+            // open; close overlays that would otherwise sit above OOBE/locked UI.
+            IsSettingsVisible = false;
+            IsAboutVisible = false;
+            IsExternalLinkConfirmVisible = false;
+            IsLocalAutoUnlockConfirmVisible = false;
+            IsCreateConfirmVisible = false;
+            IsCreateRangeWarningVisible = false;
+            _pendingCreateConfig = null;
+            _pendingExternalUrl = null;
+        }
+
+        VaultPath = newPath;
+        VaultLocationStore.SaveSelection(newPath, DoNotPersistVaultLocation);
+
+        var vaultExists = File.Exists(newPath);
+        IsVaultLocationSelectionRequired = false;
+        IsVaultLocked = vaultExists;
+        IsOobeVisible = !vaultExists;
+        _oobeWasShown = IsOobeVisible;
+        IsVaultLayoutExpanded = !vaultExists;
+
+        if (vaultExists)
+        {
+            Dispatcher.UIThread.Post(() => _ = TryInitialVaultUnlockAsync());
+            Status = hadUnlockedVault
+                ? L.VaultLocationSwitchedRelock
+                : L.RecoveryUnlockPrompt;
+        }
+        else if (hadUnlockedVault)
+        {
+            Status = L.VaultLocationSwitchedCreate;
+        }
+
+        RefreshKeystoreProperties();
+        RefreshLocalAutoUnlockProperties();
+        await Task.CompletedTask;
+    }
+
+    private static bool PathsEqual(string left, string right)
+    {
+        if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right))
+        {
+            return false;
+        }
+
+        try
+        {
+            return string.Equals(
+                Path.GetFullPath(left),
+                Path.GetFullPath(right),
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     [RelayCommand]
@@ -1141,6 +1331,12 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
+        if (string.IsNullOrWhiteSpace(VaultPath))
+        {
+            Status = L.VaultLocationRequiredToCreate;
+            return;
+        }
+
         if (IsPasswordBlank())
         {
             Status = L.PasswordForBase00First;
@@ -1184,6 +1380,12 @@ public partial class MainViewModel : ViewModelBase
         var config = _pendingCreateConfig;
         if (IsBusy || config is null)
         {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(VaultPath))
+        {
+            Status = L.VaultLocationRequiredToCreate;
             return;
         }
 

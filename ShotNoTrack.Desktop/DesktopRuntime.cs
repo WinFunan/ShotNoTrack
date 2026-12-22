@@ -27,6 +27,7 @@ public sealed class DesktopRuntime : IDisposable
     private DesktopDangerStressTrigger? _dangerStressTrigger;
     private WindowsCngHeaderKeyProtector? _headerKeyProtector;
     private WindowsCameraCaptureLauncher? _cameraLauncher;
+    private DesktopVaultLocationPicker? _vaultLocationPicker;
     private bool _servicesRegistered;
     private bool _disposed;
 
@@ -70,6 +71,7 @@ public sealed class DesktopRuntime : IDisposable
         _dangerStressTrigger = new DesktopDangerStressTrigger(TriggerDangerExit);
         _headerKeyProtector = new WindowsCngHeaderKeyProtector(ResolveActiveWindowHandle);
         _cameraLauncher = new WindowsCameraCaptureLauncher(() => ActiveWindow);
+        _vaultLocationPicker = new DesktopVaultLocationPicker(() => ActiveWindow ?? _mainWindow);
 
         PlatformServices.Camera = _cameraLauncher;
         PlatformServices.BaseOperationsCamera = _cameraLauncher;
@@ -81,6 +83,7 @@ public sealed class DesktopRuntime : IDisposable
         PlatformServices.BaseOperations = _baseOperationsLauncher;
         PlatformServices.SlotExporter = _slotExporter;
         PlatformServices.FileImport = _fileImportLauncher;
+        PlatformServices.VaultLocationPicker = _vaultLocationPicker;
         PlatformServices.DangerStressTrigger = _dangerStressTrigger;
     }
 
@@ -237,6 +240,11 @@ public sealed class DesktopRuntime : IDisposable
         if (ReferenceEquals(PlatformServices.BaseOperationsCamera, _cameraLauncher))
         {
             PlatformServices.BaseOperationsCamera = null;
+        }
+
+        if (ReferenceEquals(PlatformServices.VaultLocationPicker, _vaultLocationPicker))
+        {
+            PlatformServices.VaultLocationPicker = null;
         }
     }
 

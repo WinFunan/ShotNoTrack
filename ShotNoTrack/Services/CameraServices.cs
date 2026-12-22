@@ -106,6 +106,7 @@ public static class PlatformServices
     public static ITapjackingProtectionController? TapjackingProtection { get; set; }
     public static ICameraCaptureLauncher? BaseOperationsCamera { get; set; }
     public static IFileImportLauncher? FileImport { get; set; }
+    public static IVaultLocationPicker? VaultLocationPicker { get; set; }
 
     /// <summary>
     /// Registered by the active vault view model; invoked in the background

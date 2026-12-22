@@ -428,6 +428,69 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string OobeStartButton => Pick("开始使用", "Get started");
 
+    // Desktop vault container location.
+    public string VaultLocationHeading => Pick("容器位置", "Vault location");
+
+    public string VaultLocationHint => Pick(
+        "可选择任意文件夹作为容器位置，容器文件名固定为 vault.snt。选择位置使用应用内文件夹浏览器，不调用系统 Shell 文件夹对话框，也不会向系统记录最近打开的文件夹。恢复密钥、偏好设置、可选自动解锁密钥和 Windows CNG 包装文件仍保存在本机应用数据目录。切换容器位置会释放当前已解锁会话，并需要在新位置重新解锁或创建 Vault。",
+        "Choose any folder for the container; the file name is always vault.snt. Folder selection uses the in-app browser, not the Windows Shell folder dialog, so it does not add the container folder to Shell/Common Dialog recent-folder history. The recovery key, preferences, optional auto-unlock key and Windows CNG wrap file remain in the local app data directory. Switching locations releases the currently unlocked session and requires unlocking or creating a vault at the new location.");
+
+    public string VaultLocationChooseButton => Pick("选择容器文件夹…", "Choose container folder…");
+
+    public string VaultLocationDoNotPersistLabel => Pick(
+        "不在本机持久化记录容器位置（每次启动手动选择）",
+        "Do not persist the container location (choose it manually every launch)");
+
+    public string VaultLocationDoNotPersistHint => Pick(
+        "勾选后会立即覆盖并删除本机保存的容器路径文件，只保留“不保存位置”这一布尔设置。每次启动都必须重新选择容器文件夹；当前会话仍使用已选位置。应用内选择器不保存上次文件夹，也不写 Shell MRU/最近位置历史。",
+        "When checked, any locally stored container path file is overwritten and deleted immediately; only the \"do not persist location\" boolean setting is kept. Every launch requires choosing the container folder again. The current session keeps its chosen path. The in-app picker does not remember the last folder and does not write Shell MRU/recent-location history.");
+
+    public string VaultLocationRequiredTitle => Pick("选择 Vault 容器位置", "Choose vault container location");
+
+    public string VaultLocationRequiredHint => Pick(
+        "已启用“不在本机持久化记录容器位置”。请选择包含 vault.snt 的文件夹以打开现有 Vault，或选择文件夹创建新 Vault；每次启动都会重新询问。",
+        "Persisting the container location is disabled. Choose the folder containing vault.snt to open an existing vault, or choose a folder to create a new vault. You will be asked again on every launch.");
+
+    public string VaultLocationPickerTitle => Pick("选择容器文件夹", "Choose container folder");
+
+    public string VaultLocationPickerHint => Pick(
+        "应用内文件夹浏览器：不调用 Shell 文件对话框，不记录历史或上次打开位置。可直接在路径栏输入或粘贴文件夹路径。",
+        "In-app folder browser: no Shell file dialog, no history or last-folder record. You can type or paste a folder path in the path box.");
+
+    public string VaultLocationPickerDrivesLabel => Pick("驱动器", "Drive");
+
+    public string VaultLocationPickerPathLabel => Pick("文件夹路径", "Folder path");
+
+    public string VaultLocationPickerGoButton => Pick("转到", "Go");
+
+    public string VaultLocationPickerUpButton => Pick("上一级", "Up");
+
+    public string VaultLocationPickerOpenSelectedButton => Pick("进入所选文件夹", "Open selected folder");
+
+    public string VaultLocationPickerSelectButton => Pick("选择当前文件夹", "Select this folder");
+
+    public string VaultLocationPickerInvalidPath => Pick("无法打开该文件夹，请检查路径或访问权限。", "Cannot open that folder. Check the path or access permissions.");
+
+    public string VaultLocationUnavailable => Pick("当前平台不支持选择容器位置。", "Selecting a container location is not supported on this platform.");
+
+    public string VaultLocationSelectionFailed => Pick("选择容器位置失败或已取消。", "Container location selection failed or was cancelled.");
+
+    public string VaultLocationInvalidSelection => Pick("所选容器位置无效。", "The selected container location is invalid.");
+
+    public string VaultLocationSwitchedRelock => Pick("已切换容器位置，请在新位置重新解锁 Vault。", "Container location changed. Unlock the vault at the new location.");
+
+    public string VaultLocationSwitchedCreate => Pick("已切换容器位置，请在新位置创建 Vault。", "Container location changed. Create a vault at the new location.");
+
+    public string VaultLocationRequiredToCreate => Pick("请先选择容器位置。", "Choose a container location first.");
+
+    public string VaultLocationEphemeralOnHint => Pick(
+        "已关闭容器位置持久化并删除本机保存的路径；当前会话继续使用已选位置，下次启动需手动选择。",
+        "Container location persistence is off and the locally stored path was deleted. The current session keeps its chosen path; the next launch will ask again.");
+
+    public string VaultLocationEphemeralOffHint => Pick(
+        "已开启容器位置持久化；下次启动将使用当前容器位置。",
+        "Container location persistence is on; the next launch will use the current container location.");
+
     // About.
     public string AboutTitle => Pick("关于 Shot No Track", "About Shot No Track");
 

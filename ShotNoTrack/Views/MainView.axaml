@@ -212,11 +212,60 @@
                             Foreground="White"
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Center" />
+                    <StackPanel Spacing="4"
+                                IsVisible="{Binding IsVaultLocationControlAvailable}">
+                        <TextBlock Text="{Binding L.VaultLocationHeading}"
+                                   Foreground="White"
+                                   FontWeight="SemiBold"
+                                   Margin="0,8,0,0" />
+                        <TextBlock Text="{Binding VaultPath}"
+                                   Foreground="#B0B0B0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <Button Content="{Binding L.VaultLocationChooseButton}"
+                                Command="{Binding ChooseVaultLocationCommand}"
+                                Background="#33FFFFFF"
+                                Foreground="White"
+                                HorizontalAlignment="Left" />
+                    </StackPanel>
                     <TextBlock Text="{Binding Status}"
                                Foreground="#E0E0E0"
                                FontSize="12"
                                TextWrapping="Wrap"
                                Margin="0,4,0,0" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Desktop: manual container location selection when location persistence is off -->
+        <Border IsVisible="{Binding IsVaultLocationSelectionRequired}" Background="#FA141414">
+            <ScrollViewer>
+                <StackPanel Margin="24" Spacing="12" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding L.VaultLocationRequiredTitle}"
+                               FontSize="26"
+                               FontWeight="Bold"
+                               Foreground="White"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding L.VaultLocationRequiredHint}"
+                               Foreground="#C8C8C8"
+                               TextWrapping="Wrap" />
+                    <CheckBox Content="{Binding L.VaultLocationDoNotPersistLabel}"
+                              IsChecked="{Binding DoNotPersistVaultLocation, Mode=TwoWay}"
+                              Foreground="White" />
+                    <TextBlock Text="{Binding L.VaultLocationDoNotPersistHint}"
+                               Foreground="#B0B0B0"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
+                    <Button Content="{Binding L.VaultLocationChooseButton}"
+                            Command="{Binding ChooseVaultLocationCommand}"
+                            Background="#FF2D6CDF"
+                            Foreground="White"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center" />
+                    <TextBlock Text="{Binding Status}"
+                               Foreground="#E0E0E0"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
                 </StackPanel>
             </ScrollViewer>
         </Border>
@@ -320,6 +369,33 @@
                                Foreground="#B0B0B0"
                                FontSize="12"
                                TextWrapping="Wrap" />
+                    <StackPanel Spacing="4"
+                                IsVisible="{Binding IsVaultLocationControlAvailable}">
+                        <TextBlock Text="{Binding L.VaultLocationHeading}"
+                                   Foreground="White"
+                                   FontWeight="SemiBold"
+                                   Margin="0,8,0,0" />
+                        <TextBlock Text="{Binding L.VaultLocationHint}"
+                                   Foreground="#B0B0B0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding VaultPath}"
+                                   Foreground="#D0D0D0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <Button Content="{Binding L.VaultLocationChooseButton}"
+                                Command="{Binding ChooseVaultLocationCommand}"
+                                Background="#33FFFFFF"
+                                Foreground="White"
+                                HorizontalAlignment="Left" />
+                        <CheckBox Content="{Binding L.VaultLocationDoNotPersistLabel}"
+                                  IsChecked="{Binding DoNotPersistVaultLocation, Mode=TwoWay}"
+                                  Foreground="White" />
+                        <TextBlock Text="{Binding L.VaultLocationDoNotPersistHint}"
+                                   Foreground="#B0B0B0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
                     <Button Content="{Binding L.OobeStartButton}"
                             Command="{Binding CompleteOobeCommand}"
                             IsEnabled="{Binding IsPrivacyPolicyAccepted}"
@@ -433,6 +509,34 @@
                                             Foreground="White" />
                                 </StackPanel>
                             </StackPanel>
+                        </StackPanel>
+                        <StackPanel Spacing="6"
+                                    IsVisible="{Binding IsVaultLocationControlAvailable}">
+                            <TextBlock Text="{Binding L.VaultLocationHeading}"
+                                       FontWeight="SemiBold"
+                                       Foreground="White"
+                                       TextWrapping="Wrap"
+                                       Margin="0,10,0,0" />
+                            <TextBlock Text="{Binding L.VaultLocationHint}"
+                                       Foreground="#B0B0B0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding VaultPath}"
+                                       Foreground="#D0D0D0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                            <Button Content="{Binding L.VaultLocationChooseButton}"
+                                    Command="{Binding ChooseVaultLocationCommand}"
+                                    Background="#33FFFFFF"
+                                    Foreground="White"
+                                    HorizontalAlignment="Left" />
+                            <CheckBox Content="{Binding L.VaultLocationDoNotPersistLabel}"
+                                      IsChecked="{Binding DoNotPersistVaultLocation, Mode=TwoWay}"
+                                      Foreground="White" />
+                            <TextBlock Text="{Binding L.VaultLocationDoNotPersistHint}"
+                                       Foreground="#B0B0B0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
                         </StackPanel>
                         <CheckBox Content="{Binding L.SecureKeyboardLabel}"
                                   IsChecked="{Binding SecureKeyboardEnabled, Mode=TwoWay}"
