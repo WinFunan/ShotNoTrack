@@ -12,7 +12,7 @@ Android host or Avalonia UI projects, which are separately licensed under the
 WinFunan Partial Licence.
 
 > **Important:** Shot No Track has undergone multiple rounds of code self-review
-> and fuzzing, but it is still an Android prototype and this library has not
+> and fuzzing, but it is still an early prototype and this library has not
 > undergone an independent security audit. The project's current high-level goal
 > is to reach a stage where it has sufficient resources to obtain an independent
 > security audit. You may experimentally store some moderately sensitive
