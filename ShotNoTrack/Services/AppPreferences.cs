@@ -24,6 +24,7 @@ public static class AppPreferences
     private const string DangerEnhancedStressFileName = "danger_enhanced_stress.txt";
     private const string DangerPcHoldKeyFileName = "danger_pc_hold_key.txt";
     private const string PcRandomizeContainerDatesFileName = "pc_randomize_container_dates.txt";
+    private const string ScreenshotProtectionFileName = "screenshot_protection.txt";
     private const string VideoOverflowSlotPickerFileName = "video_overflow_slot_picker.txt";
     private const string AccessibilityBlockedFileName = "accessibility_blocked.txt";
     private const string TapjackingProtectionFileName = "tapjacking_protection.txt";
@@ -38,6 +39,7 @@ public static class AppPreferences
     private static bool? _dangerEnhancedStressEnabled;
     private static bool? _dangerPcHoldKeyEnabled;
     private static bool? _pcRandomizeContainerDatesEnabled;
+    private static bool? _screenshotProtectionEnabled;
     private static bool? _videoOverflowSlotPickerEnabled;
     private static bool? _accessibilityBlocked;
     private static bool? _tapjackingProtectionEnabled;
@@ -178,6 +180,28 @@ public static class AppPreferences
 
             _pcRandomizeContainerDatesEnabled = value;
             TrySaveBool(PcRandomizeContainerDatesFileName, value);
+        }
+    }
+
+    /// <summary>
+    /// Screenshot/screen-recording protection preference (default enabled).
+    /// On Android this controls FLAG_SECURE; on Windows it controls
+    /// SetWindowDisplayAffinity capture exclusion. It may only be changed from
+    /// Settings after completing the randomized-position challenge; OOBE does
+    /// not expose it.
+    /// </summary>
+    public static bool ScreenshotProtectionEnabled
+    {
+        get => _screenshotProtectionEnabled ??= TryLoadBool(ScreenshotProtectionFileName) ?? true;
+        set
+        {
+            if (_screenshotProtectionEnabled == value)
+            {
+                return;
+            }
+
+            _screenshotProtectionEnabled = value;
+            TrySaveBool(ScreenshotProtectionFileName, value);
         }
     }
 

@@ -16,6 +16,33 @@ public partial class MainView : UserControl
         InitializeComponent();
         SystemPasswordBox.TextChanged += OnSystemPasswordTextChanged;
         RecoveryCodeBox.TextChanged += OnRecoveryCodeTextChanged;
+        ScreenshotProtectionChallengeCanvas.ProgressChanged += OnScreenshotProtectionChallengeProgress;
+        ScreenshotProtectionChallengeCanvas.ChallengeFailed += OnScreenshotProtectionChallengeFailed;
+        ScreenshotProtectionChallengeCanvas.ChallengeCompleted += OnScreenshotProtectionChallengeCompleted;
+    }
+
+    private void OnScreenshotProtectionChallengeProgress(object? sender, int completed)
+    {
+        if (DataContext is MainViewModel viewModel)
+        {
+            viewModel.ReportScreenshotProtectionChallengeProgress(completed);
+        }
+    }
+
+    private void OnScreenshotProtectionChallengeFailed(object? sender, EventArgs e)
+    {
+        if (DataContext is MainViewModel viewModel)
+        {
+            viewModel.ReportScreenshotProtectionChallengeFailed();
+        }
+    }
+
+    private void OnScreenshotProtectionChallengeCompleted(object? sender, EventArgs e)
+    {
+        if (DataContext is MainViewModel viewModel)
+        {
+            viewModel.ReportScreenshotProtectionChallengeCompleted();
+        }
     }
 
     protected override void OnDataContextChanged(EventArgs e)

@@ -20,7 +20,7 @@ Shot No Track 是一个本地优先、以**合理推诿（plausible deniability�
 - **崩溃一致性**：Slot 写入与 Base 激活使用加密 WAL（预写日志），断电后可以确定性恢复。
 - **采集隐私**：照片入库前清洗 EXIF/XMP/ICC/IPTC/COM 与 EOI 后附加数据；视频/照片超过单 Slot 时使用加密索引分片；明文临时文件有明确生命周期。
 - **密钥可用性边界**：提供外部恢复密钥、可选 Android Keystore 生物识别/锁屏绑定，以及明确标注风险的可选便捷自动解锁。
-- **设备侧隐私与应急**：`FLAG_SECURE`、默认无障碍屏蔽（OOBE 可访问）、安全键盘、Danger Mode 及其增强应激选项。
+- **设备侧隐私与应急**：默认开启的防截图保护（Android `FLAG_SECURE` / Windows 窗口捕获排除，仅可在设置中通过随机位置点击验证修改，OOBE 不提供）、默认无障碍屏蔽（OOBE 可访问）、安全键盘、Danger Mode 及其增强应激选项。
 - **供应链可验证性**：CI 最小权限、第三方 Action 完整 SHA 固定、Dependabot、Android APK Artifact Attestation、测试与模拟器冒烟。
 
 ### 非目标 / 不保证
@@ -82,7 +82,7 @@ Shot No Track 是一个本地优先、以**合理推诿（plausible deniability�
 | 自动解锁本地密钥残留 | 默认关闭并需风险确认；文件仅用户读写、临时文件原子替换、删除前覆写；启动与读取时清理 `.tmp` | 任何能读取应用私有目录的对手可绕过恢复密钥；Danger Mode 缓存吊销无法阻止自动解锁（用户自担风险） |
 | 恢复密钥泄露 | 只显示一次；移除剪贴板复制按钮且不写入系统剪贴板；确认后清空显示；恢复码输入掩码 | 用户自行抄写/截图可能泄露；托管 `string` 无法可靠清零；丢失恢复密钥且 Keystore 失效则头密钥不可恢复 |
 | Keystore 绑定退化/失效 | 非导出 AES-256-GCM，StrongBox 优先；Android 11+ 按次认证、Android 10 时间绑定；Android 10→11+ 检测旧 key 后自动重认证升级；密钥失效检测删除；resume 等待 5 秒超时且销毁取消；失败回退恢复密钥 | Keystore wrap 更新不是 WAL 事务；Android 10 有 30 秒认证窗口；15 分钟进程内缓存不是逐操作认证；缺少 Android 仪器测试 |
-| 肩窥、截图与最近任务残留 | Activity 与相机确认/溢出对话框 `FLAG_SECURE`；Danger Mode 清空 UI、吊销缓存、移出最近任务并终止进程；危险模式强晃动/按住使能区应激退出 | 部分 OEM 最近任务/桌面会缓存旧卡片；系统截图/录屏或外部相机可绕过应用内保护；best-effort |
+| 肩窥、截图与最近任务残留 | 防截图保护默认开启（Android Activity/相机对话框 `FLAG_SECURE`；Windows 窗口 `SetWindowDisplayAffinity` 捕获排除），仅可在设置中按顺序点击随机生成的 1–4 号圆点并通过验证后修改（点错全量重置）；Danger Mode 清空 UI、吊销缓存、移出最近任务并终止进程；危险模式强晃动/按住使能区应激退出 | 用户可通过设置验证关闭保护，之后系统截图/录屏/最近任务可捕获内容；部分 OEM 最近任务/桌面会缓存旧卡片；系统/采集驱动、远程桌面、虚拟机、外部相机或高权限事件注入可绕过应用内保护；best-effort |
 | 无障碍服务读取界面 | 默认对 DecorView/content 设置 `importantForAccessibility=NoHideDescendants`，覆盖主界面/Base/相机/对话框；OOBE 保持可访问以便取消；可在设置关闭 | best-effort 标准 API；系统 IME、系统权限/安装器/导出界面、Toast、Root/特权/屏幕录制工具不在控制范围内 |
 | 点击劫持/悬浮窗遮挡触摸 | 默认对主界面/Base/相机/OOBE 窗口及相机对话框的 DecorView/content 启用 Android `filterTouchesWhenObscured`，丢弃被其他应用悬浮窗遮挡时的触摸事件；可在 OOBE 或设置关闭 | best-effort 标准触摸过滤；不隐藏或阻止其他应用绘制悬浮窗；忽略系统 IME/可信无障碍等平台判定为可信的窗口；关闭后无此保护 |
 | 异常信息、日志与外部链接泄露 | UI 使用固定本地化错误消息，不拼接原始异常文本；详细日志仅 Debug；Release 只输出通用消息；浏览器仅允许 `https://github.com/WinFunan/ShotNoTrack/...` 且检查可解析 Activity；恢复密钥不进入剪贴板 | Debug 日志仍可能含诊断信息，不应在敏感环境分发 Debug 构建；外部浏览器/系统网页行为不受应用控制 |
@@ -189,7 +189,7 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 ### 4.7 Android 平台与界面隐私控制
 
 - **权限与组件**：仅相机与生物识别权限；通过 Manifest Merger `tools:node="remove"` 显式移除第三方框架合并的 `INTERNET` / `ACCESS_NETWORK_STATE` 权限，CI 用 `aapt2 dump permissions` 验证 APK 不含网络权限；`allowBackup=false`、`usesCleartextTraffic=false`、Activity 未导出；不请求存储/FGS 权限。
-- **FLAG_SECURE**：主界面、Base 页面、相机界面及相机确认/溢出对话框设置 Secure，避免截图/最近任务缩略图；视频/预览路径与相机 Activity 同样设置。
+- **防截图保护（`FLAG_SECURE`）**：默认开启；开启时主界面、Base 页面、相机界面及相机确认/溢出对话框设置 Secure，避免截图/最近任务缩略图；视频/预览路径与相机 Activity 同样设置，Activity/Dialog 在创建与恢复时重新应用持久化偏好。该选项仅可在设置中（OOBE 不提供）通过随机位置点击验证修改：画布使用 CSPRNG 随机生成四个编号圆点，必须按 1→4 顺序点击，点错圆点或空白处立即重新生成全部位置并清零进度。关闭后清除当前与后续 Activity/Dialog 的 `FLAG_SECURE`。
 - **无障碍屏蔽**：默认对 DecorView/content 设置 `NoHideDescendants`，覆盖主界面、Base 页面、拍摄界面和相机对话框；OOBE 始终允许无障碍访问，方便屏幕阅读器用户取消；设置中可关闭。属于 Android 标准机制上的 best-effort，系统 IME、系统权限/安装器/导出界面、Toast、Root/特权或屏幕录制工具不在控制范围内。
 - **防点击劫持（tapjacking）**：默认开启（文件 `tapjacking_protection.txt`，缺省为真）。对主界面、Base 页面、拍摄界面、OOBE 和相机确认/溢出对话框的 DecorView/content 设置 `FilterTouchesWhenObscured = true`（Java `setFilterTouchesWhenObscured(true)`），被其他应用悬浮窗/遮挡窗口覆盖时丢弃触摸事件；可在 OOBE 或设置中关闭，关闭后设为 `false` 恢复系统默认行为。属于 best-effort 触摸过滤，不隐藏其他应用悬浮窗，也不改变系统 IME/可信无障碍窗口等平台可信窗口的处理。
 - **恢复密钥与密码**：恢复密钥只显示一次，无剪贴板复制按钮且不写入系统剪贴板；恢复码输入框掩码；创建/激活后清除密码；显式锁定后释放内存中的头密钥；Base 页面清空/销毁时清空解密预览、文本输入与状态；安全键盘可选，密码尽量保存在 pinned 缓冲并支持 `ZeroMemory`。
@@ -202,7 +202,7 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 
 - **复用与隔离**：Windows 宿主 `ShotNoTrack.Desktop/` 复用同一 `ShotNoTrack.Core` 与共享 Avalonia UI；Android 专属功能通过 `PlatformServices` 能力标记在桌面隐藏，平台胶水仅放在桌面工程中。
 - **无网络能力**：MSIX 清单通过 XML 解析与 allowlist 校验，必须且只能声明 `runFullTrust`；打包脚本与 Windows CI 同时检查清单和包内容，任何其他能力（包括所有网络能力）都会被拒绝。业务代码不调用网络（隐私政策外链仅通过系统默认浏览器打开白名单 GitHub URL）。`runFullTrust` 应用具有当前用户权限，无网络 capability 只是清单声明而非强制网络隔离边界，也不等于操作系统防火墙或 AppContainer 沙箱。
-- **窗口捕获排除**：主窗口、Base 操作窗口与相机窗口在首次显示前（句柄可用时）调用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`（Windows 10 2004+），失败时回退 `WDA_MONITOR`；若显示前句柄不可用，则延后到首帧呈现后应用，避免在首次合成中途修改 affinity 造成 Windows 11 输入命中延迟（需移动窗口才响应）或系统强调色边框残留。Windows 11 22000+ 将 `DWMWA_BORDER_COLOR` 设为 `DWMWA_COLOR_NONE` 抑制强调色边框；窗口打开后由 UI 线程主动激活；固定尺寸窗口按所属屏幕工作区/DPI 缩放收敛，避免标题栏越出屏幕。受系统版本/采集驱动/远程桌面/虚拟机影响，捕获排除仍属 best-effort，不保证阻止截图/录屏。
+- **窗口捕获排除**：默认开启；主窗口、Base 操作窗口与相机窗口在首次显示前（句柄可用时）调用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`（Windows 10 2004+），失败时回退 `WDA_MONITOR`；若显示前句柄不可用，则延后到首帧呈现后应用，避免在首次合成中途修改 affinity 造成 Windows 11 输入命中延迟（需移动窗口才响应）或系统强调色边框残留。Windows 11 22000+ 将 `DWMWA_BORDER_COLOR` 设为 `DWMWA_COLOR_NONE` 抑制强调色边框；窗口打开后由 UI 线程主动激活；固定尺寸窗口按所属屏幕工作区/DPI 缩放收敛，避免标题栏越出屏幕。该设置仅可在设置中（OOBE 不提供）通过同一套四目标随机位置点击验证修改；关闭后对已跟踪窗口应用 `WDA_NONE`，后续窗口读取偏好，从而允许截图/录屏。共享随机位置控件自绘且使用 CSPRNG 生成位置，要求 1→4 顺序点击，点错/空白即全量重置位置，以提高固定坐标盲选输入注入成本。受系统版本/采集驱动/远程桌面/虚拟机影响，捕获排除仍属 best-effort，不保证阻止截图/录屏。
 - **文件导入/导出**：导入使用系统文件选择器并仅在内存中读取（限制为单 Slot 容量，读到内存后清零临时 MemoryStream 缓冲；不保存原文件名/路径、不写明文临时文件）；JPEG 在导入和导出前均调用 `JpegSanitizer`；导出使用系统保存对话框，明文导出后不再受 vault 保护。导出写入/flush 失败时仅在目标文件是本次新建（原不存在）时才删除它，若覆盖已有文件失败则保留目标而不误删用户旧文件。
 - **容器位置与位置持久化**：Windows 桌面版支持在 OOBE、锁定页和设置中选择任意文件夹作为容器目录（Windows 文件名固定为 `vault.sntw`）；默认位置仍为 `%LOCALAPPDATA%\ShotNoTrack\vault.sntw`。持久化模式下自定义路径写入 `%LOCALAPPDATA%\ShotNoTrack\vault_location.txt`（默认路径不写覆盖文件）。用户可启用“不持久化记录容器位置”：此时只保存布尔开关 `vault_location_ephemeral.txt`，`vault_location.txt` 会先随机覆写再删除，每次启动必须重新选择容器文件夹；当前会话的路径仅保存在内存中。容器文件夹选择使用应用内目录浏览器，不调用 Windows Shell/Common Item Dialog，因此不会写入 `ComDlg32\LastVisitedPidlMRU`/`OpenSavePidlMRU` 等 Shell 最近位置历史，选择器本身也不保存上次目录、不写日志或临时记录。偏好设置与可选 `auto_unlock.key` 仍固定在 `%LOCALAPPDATA%\ShotNoTrack\`，不会随容器目录移动，也不会把自定义容器路径写入这些 sidecar 文件；CNG 包装数据内联在 `.sntw` 容器头中并随容器移动。切换容器位置会先释放当前已解锁会话；旧位置文件不删除，新位置需重新解锁或创建 Vault。残余风险：不持久化模式下“不保存位置”这一布尔设置仍会落盘（但不含路径）；路径文件删除/覆写为 best-effort，NTFS 日志/快照/备份仍可能保留旧路径；UI 在会话内仍显示当前 `vault.sntw` 路径；Windows/Microsoft 组件（Defender、搜索索引、备份、系统遥测等）可能在应用控制之外记录文件活动；恢复密钥与单 Vault 固定密钥名的既有限制仍适用。
 - **Windows 摄像头（MIT 第三方组件）**：桌面相机窗口使用 vendored MIT `secile/UsbCamera.cs`（DirectShow 捕获，原始 RGB24 帧）和 MIT `secile/MotionJPEGWriter` 的 `AviWriter/RiffFile`；JPEG 编码使用 MIT SkiaSharp。照片入库前经 `JpegSanitizer` 清洗，视频每帧编码后同样先经 `JpegSanitizer` 清洗再写入 AVI。视频为无声 MJPEG AVI，全程保存在内存（`NonClosingMemoryStream`，不写明文临时视频文件），受所选 Slot 预算与 64 MiB 上限约束，达到预算自动停止；导出时检测 `RIFF....AVI ` 并自动使用 `.avi`。相机窗口支持在解锁 Base 时仅列出空闲 Slot、主界面/Base 保存前仍由共享 ViewModel 复核空闲 Slot；窗口使用捕获排除并在 Danger Mode 失焦时取消关闭。桌面端不请求音频，也不提供 H.264/MP4 编码（后续可选接入 Media Foundation/Vortice）；DirectShow/UVC 摄像头可见性受设备驱动与 Windows 相机隐私设置约束。应用层对相机上报尺寸/帧长做边界校验（160×120 至 3840×2160，使用 checked/64 位计算）并拒绝异常 BufferLen；vendored UsbCamera 增加帧尺寸/stride 上限、`BufferCB` 长度校验，以及 `AM_MEDIA_TYPE`/capability 缓冲 try/finally 与按 `cbFormat` 释放的本地加固补丁（仍保持 MIT 许可，非完全等同上游原样拷贝）。画面帧缓冲、Skia 编码缓冲与 AVI 缓冲在返回后由调用方/相机窗口清零；vendored UsbCamera 内部最近一帧 managed buffer 及 DirectShow 驱动缓冲无法由本应用彻底清零。

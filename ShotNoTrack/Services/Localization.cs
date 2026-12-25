@@ -84,6 +84,53 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string PayloadPlaceholder => Pick("写入 Slot 的文本内容", "Payload for Write slot");
 
+    public string ScreenshotProtectionLabel => Pick("防截图保护", "Screenshot protection");
+
+    public string ScreenshotProtectionHint => Pick(
+        "默认开启。开启后应用窗口会启用系统防截图/录屏保护（Android FLAG_SECURE；Windows 窗口捕获排除）。只能在设置中修改，OOBE 不提供此选项；每次修改前都需要在随机位置验证画布上依次点击重新生成的编号圆点，点错任何位置都会立即重置全部位置并从 1 重新开始，以降低固定坐标盲选/输入注入攻击风险。防截图依赖系统、窗口合成与采集驱动，远程桌面、部分采集设备、外部摄像头或系统漏洞仍可能绕过，不构成绝对保护。",
+        "Enabled by default. When on, app windows enable system screenshot/screen-recording protection (Android FLAG_SECURE; Windows window capture exclusion). This can only be changed in Settings, not in OOBE; every change requires clicking freshly randomized numbered targets in order on a canvas, and clicking the wrong target or empty space immediately regenerates all positions and restarts from 1 to reduce fixed-coordinate blind-input/injection attacks. Screenshot protection depends on the OS, window compositor and capture drivers; remote desktop, some capture devices, external cameras or OS flaws may still bypass it, so it is not absolute protection.");
+
+    public string ScreenshotProtectionStatusEnabled => Pick(
+        "当前状态：已开启",
+        "Current status: enabled");
+
+    public string ScreenshotProtectionStatusDisabled => Pick(
+        "当前状态：已关闭（系统截图/录屏可能捕获应用内容）",
+        "Current status: disabled (system screenshots/recording may capture app content)");
+
+    public string ScreenshotProtectionDisableButton => Pick(
+        "关闭防截图保护…",
+        "Disable screenshot protection…");
+
+    public string ScreenshotProtectionEnableButton => Pick(
+        "开启防截图保护…",
+        "Enable screenshot protection…");
+
+    public string ScreenshotProtectionEnabledToast => Pick(
+        "防截图保护已开启。",
+        "Screenshot protection enabled.");
+
+    public string ScreenshotProtectionDisabledToast => Pick(
+        "防截图保护已关闭；系统截图/录屏可能捕获应用内容。",
+        "Screenshot protection disabled; system screenshots/recording may capture app content.");
+
+    public string ScreenshotProtectionChallengeTitle => Pick(
+        "防截图设置安全验证",
+        "Screenshot protection verification");
+
+    public string ScreenshotProtectionChallengeInstruction => Pick(
+        "请依次点击画布上的 1、2、3、4 号圆点。圆点位置每次随机生成；点错圆点或空白处会立即重新生成全部位置并重置进度。",
+        "Click the numbered circles 1, 2, 3, 4 in order. Positions are freshly randomized; clicking the wrong circle or empty space immediately regenerates every position and resets progress.");
+
+    public string ScreenshotProtectionChallengeProgress(int completed, int total)
+        => Pick(
+            $"已按顺序点击 {completed}/{total}",
+            $"Correct clicks: {completed}/{total}");
+
+    public string ScreenshotProtectionChallengeWrong => Pick(
+        "点击错误，已重新生成全部位置，请从 1 重新开始。",
+        "Wrong click; all positions were regenerated. Start again from 1.");
+
     public string SecureKeyboardLabel => Pick("使用安全键盘", "Use secure keyboard");
 
     public string SecureKeyboardHint => Pick(

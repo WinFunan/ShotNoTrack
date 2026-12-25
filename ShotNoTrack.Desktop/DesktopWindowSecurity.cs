@@ -2,6 +2,7 @@
 using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using ShotNoTrack.Services;
 
 namespace ShotNoTrack.Desktop;
 
@@ -21,11 +22,14 @@ namespace ShotNoTrack.Desktop;
 /// </summary>
 internal static class DesktopWindowSecurity
 {
+    private const uint WdaNone = 0x00000000;
     private const uint WdaMonitor = 0x00000001;
     private const uint WdaExcludeFromCapture = 0x00000011;
     private const int DwmwaBorderColor = 34;
     private const int DwmColorNone = unchecked((int)0xFFFFFFFE);
     private static readonly TimeSpan PostShowFallbackDelay = TimeSpan.FromMilliseconds(500);
+    private static readonly object TrackedWindowsGate = new();
+    private static readonly List<WeakReference<Window>> TrackedWindows = new();
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -45,15 +49,72 @@ internal static class DesktopWindowSecurity
             return;
         }
 
+        TrackWindow(window);
+        var protectionEnabled = AppPreferences.ScreenshotProtectionEnabled;
+
         // Preferred path: Avalonia creates the Win32 handle before Show /
         // ShowDialog, so affinity and border styling are applied before the
         // window is ever presented to DWM. No unprotected first-frame window.
-        var affinityApplied = TryApplyWindowProtection(window);
+        var affinityApplied = TryApplyWindowProtection(window, protectionEnabled);
 
         window.Opened += OnWindowOpenedForActivation;
-        if (!affinityApplied)
+        if (protectionEnabled && !affinityApplied)
         {
             window.Opened += OnWindowOpenedForDeferredAffinity;
+        }
+    }
+
+    public static void ApplyScreenshotProtection(bool enabled)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        List<Window> windows = new();
+        lock (TrackedWindowsGate)
+        {
+            for (var i = TrackedWindows.Count - 1; i >= 0; i--)
+            {
+                if (!TrackedWindows[i].TryGetTarget(out var window))
+                {
+                    TrackedWindows.RemoveAt(i);
+                    continue;
+                }
+
+                windows.Add(window);
+            }
+        }
+
+        foreach (var window in windows)
+        {
+            try
+            {
+                if (window.IsVisible)
+                {
+                    _ = TryApplyWindowProtection(window, enabled);
+                }
+            }
+            catch
+            {
+                // Best-effort affinity update while a window is closing.
+            }
+        }
+    }
+
+    private static void TrackWindow(Window window)
+    {
+        lock (TrackedWindowsGate)
+        {
+            for (var i = TrackedWindows.Count - 1; i >= 0; i--)
+            {
+                if (!TrackedWindows[i].TryGetTarget(out _))
+                {
+                    TrackedWindows.RemoveAt(i);
+                }
+            }
+
+            TrackedWindows.Add(new WeakReference<Window>(window));
         }
     }
 
@@ -100,12 +161,14 @@ internal static class DesktopWindowSecurity
                     return;
                 }
 
-                _ = TryApplyWindowProtection(window);
+                _ = TryApplyWindowProtection(
+                    window,
+                    AppPreferences.ScreenshotProtectionEnabled);
             },
             PostShowFallbackDelay);
     }
 
-    private static bool TryApplyWindowProtection(Window window)
+    private static bool TryApplyWindowProtection(Window window, bool enabled)
     {
         try
         {
@@ -116,6 +179,11 @@ internal static class DesktopWindowSecurity
             }
 
             ApplyNeutralBorderColor(handle);
+
+            if (!enabled)
+            {
+                return SetWindowDisplayAffinity(handle, WdaNone);
+            }
 
             return SetWindowDisplayAffinity(handle, WdaExcludeFromCapture) ||
                    SetWindowDisplayAffinity(handle, WdaMonitor);
@@ -146,6 +214,23 @@ internal static class DesktopWindowSecurity
         catch
         {
             // Best-effort visual polish; never block window creation.
+        }
+    }
+}
+
+internal sealed class DesktopScreenshotProtectionController : IScreenshotProtectionController
+{
+    public bool IsSupported => true;
+
+    public void Apply(bool enabled)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            DesktopWindowSecurity.ApplyScreenshotProtection(enabled);
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(() => DesktopWindowSecurity.ApplyScreenshotProtection(enabled));
         }
     }
 }

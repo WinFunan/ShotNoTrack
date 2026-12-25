@@ -40,7 +40,7 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia** 的隐私相机与本地加
 - **隐藏写入位置**：每个 Base 拥有加密的“逻辑 Slot → 物理 Slot”随机排列映射；UI、分片索引和 API 只使用稳定逻辑 Slot 编号，未使用 Slot 保持随机字节。
 - **崩溃安全存储**：加密 WAL 以 AEAD tag 作为提交标记，支持 Slot 写入/Base 激活断电恢复；Vault 创建使用临时文件 + 原子重命名。
 - **拍摄前隐私处理**：JPEG 入库前与导出前移除 EXIF/XMP/ICC/IPTC/COM 及 EOI 后附加数据，仅保留最小方向标签；大媒体自动分片并写入加密索引；视频有确认、Slot 上限、溢出选择与临时文件清理流程。
-- **面向真实设备威胁的防护**：可选 Android Keystore 严格绑定（含 Android 10→11+ 旧密钥自动升级）、外部恢复密钥、安全键盘、`FLAG_SECURE`、无障碍屏蔽、默认开启的防点击劫持（`SetFilterTouchesWhenObscured`）、Danger Mode 应激退出，以及不写入剪贴板的恢复密钥流程。
+- **面向真实设备威胁的防护**：可选 Android Keystore 严格绑定（含 Android 10→11+ 旧密钥自动升级）、外部恢复密钥、安全键盘、默认开启的防截图保护（Android `FLAG_SECURE` / Windows 窗口捕获排除，仅可在设置中通过随机位置点击验证关闭，OOBE 不提供开关）、无障碍屏蔽、默认开启的防点击劫持（`SetFilterTouchesWhenObscured`）、Danger Mode 应激退出，以及不写入剪贴板的恢复密钥流程。
 
 ### 功能概览
 
@@ -52,7 +52,7 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia** 的隐私相机与本地加
 | 相机与媒体 | 单张 JPEG + 无声视频（Android CameraX）；JPEG 元数据清洗；分片/非连续分片；视频确认/Slot 预算/溢出选择/接近上限提示 |
 | 解锁与查看 | Base 独立密码与操作界面；单 Slot 文件导入（JPEG 自动清洗，其他按原样加密）、清空 Slot（索引槽连同分片一起随机覆写）、仅写入空 Slot；拍摄自动使用当前 Base 空闲 Slot；照片预览/全屏查看；受控导出并再次清洗 JPEG |
 | Danger Mode | 仅本次运行；清空敏感 UI/吊销缓存；支持息屏、强晃动或松开使能区触发应激退出并移出最近任务 |
-| 隐私与无障碍 | OOBE 合法使用警告、隐私政策门禁、Keystore 推荐、默认无障碍屏蔽（OOBE 可访问）、默认防点击劫持（可在 OOBE/设置关闭）、安全键盘、`FLAG_SECURE` |
+| 隐私与无障碍 | OOBE 合法使用警告、隐私政策门禁、Keystore 推荐、默认无障碍屏蔽（OOBE 可访问）、默认防点击劫持（可在 OOBE/设置关闭）、默认防截图保护（仅设置中通过随机位置点击验证修改）、安全键盘、`FLAG_SECURE`/Windows 窗口捕获排除 |
 | Windows 桌面预览 | 同一产品下的共享 Core/UI 预览；范围、限制、构建与安全说明统一见 [WINDOWS.md](WINDOWS.md) |
 | 构建与验证 | GitHub Actions APK（Artifact Attestation 仅适用于 APK）与桌面预览构建、每周模拟器冒烟、Dependabot、80 项 Core 测试与确定性模糊测试 |
 
@@ -141,7 +141,7 @@ Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, 
 - **Hidden write locations**: each Base has an encrypted random "logical Slot → physical Slot" permutation; UI, shard indexes, and APIs use stable logical Slot numbers, while unused Slots stay random bytes.
 - **Crash-safe storage**: the encrypted WAL uses the AEAD tag as the commit marker and supports power-loss recovery for Slot writes/Base activation; vault creation uses a temp file + atomic rename.
 - **Privacy before capture/storage**: JPEG photos are stripped of EXIF/XMP/ICC/IPTC/COM and post-EOI data before storage and again before export, keeping only a minimal orientation tag. Oversized media is sharded with an encrypted index; video recording has confirmation, Slot budgets, overflow selection, and temp-file cleanup.
-- **Protections for real device threats**: optional strict Android Keystore binding (with Android 10→11+ legacy-key upgrade), external recovery key, secure keyboard, `FLAG_SECURE`, accessibility blocking, tapjacking protection (`SetFilterTouchesWhenObscured`) enabled by default, Danger Mode stress exit, and a recovery-key flow that never writes to the clipboard.
+- **Protections for real device threats**: optional strict Android Keystore binding (with Android 10→11+ legacy-key upgrade), external recovery key, secure keyboard, screenshot protection enabled by default (Android `FLAG_SECURE` / Windows window capture exclusion, configurable only in Settings after a randomized-position click challenge, not in OOBE), accessibility blocking, tapjacking protection (`SetFilterTouchesWhenObscured`) enabled by default, Danger Mode stress exit, and a recovery-key flow that never writes to the clipboard.
 
 ### Feature overview
 
@@ -153,7 +153,7 @@ Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, 
 | Camera & media | single JPEG + silent video (Android CameraX); JPEG metadata sanitization; sharding/non-contiguous shards; video confirmation/Slot budget/overflow picker/near-limit warnings |
 | Unlock & viewing | independent Base passwords and operations UI; single-Slot file import (JPEG sanitized automatically, other files encrypted as-is), Slot clearing (index Slots clear their shards too via random overwrite), only-write-empty-Slot protection; capture automatically uses free Slots in the current Base; photo preview/full-screen viewer; controlled export with JPEG re-sanitization |
 | Danger Mode | session-only; clears sensitive UI/revokes caches; supports screen-off, strong shake, or releasing hold-to-enable to trigger stress exit and remove app tasks |
-| Privacy & accessibility | OOBE legal-use warning, privacy policy gate, Keystore recommendation, accessibility blocking by default (OOBE accessible), tapjacking protection by default (configurable in OOBE/Settings), secure keyboard, `FLAG_SECURE` |
+| Privacy & accessibility | OOBE legal-use warning, privacy policy gate, Keystore recommendation, accessibility blocking by default (OOBE accessible), tapjacking protection by default (configurable in OOBE/Settings), screenshot protection by default (configurable only in Settings after randomized-position click verification), secure keyboard, `FLAG_SECURE`/Windows capture exclusion |
 | Windows desktop preview | Shared Core/UI preview under the same product; scope, limitations, build and security notes are in [WINDOWS.md](WINDOWS.md) |
 | Build & verification | GitHub Actions APK (Artifact Attestation applies to APKs only) and desktop preview builds, weekly emulator smoke, Dependabot, 80 Core tests and deterministic fuzzing |
 

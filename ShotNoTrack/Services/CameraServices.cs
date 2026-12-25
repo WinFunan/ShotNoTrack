@@ -80,6 +80,18 @@ public interface ITapjackingProtectionController
     void Apply(bool enabled);
 }
 
+/// <summary>
+/// Platform screenshot/screen-recording protection controller. Enabling uses
+/// Android FLAG_SECURE or Windows display-affinity capture exclusion; disabling
+/// clears the protection on current and future app windows.
+/// </summary>
+public interface IScreenshotProtectionController
+{
+    bool IsSupported { get; }
+
+    void Apply(bool enabled);
+}
+
 public static class PlatformServices
 {
     /// <summary>
@@ -104,6 +116,7 @@ public static class PlatformServices
     public static IToastNotifier? ToastNotifier { get; set; }
     public static IAccessibilityPrivacyController? AccessibilityPrivacy { get; set; }
     public static ITapjackingProtectionController? TapjackingProtection { get; set; }
+    public static IScreenshotProtectionController? ScreenshotProtection { get; set; }
     public static ICameraCaptureLauncher? BaseOperationsCamera { get; set; }
     public static IFileImportLauncher? FileImport { get; set; }
     public static IVaultLocationPicker? VaultLocationPicker { get; set; }

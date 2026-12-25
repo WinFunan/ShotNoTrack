@@ -103,6 +103,45 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isSecureKeyboardVisible;
 
+    public const int ScreenshotProtectionChallengeTargetCount = 4;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScreenshotProtectionStatusText))]
+    [NotifyPropertyChangedFor(nameof(ScreenshotProtectionToggleButtonText))]
+    private bool _isScreenshotProtectionEnabled = AppPreferences.ScreenshotProtectionEnabled;
+
+    partial void OnIsScreenshotProtectionEnabledChanged(bool value)
+    {
+        AppPreferences.ScreenshotProtectionEnabled = value;
+        PlatformServices.ScreenshotProtection?.Apply(value);
+    }
+
+    [ObservableProperty]
+    private bool _isScreenshotProtectionChallengeVisible;
+
+    [ObservableProperty]
+    private int _screenshotProtectionChallengeGeneration;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScreenshotProtectionChallengeProgressText))]
+    private int _screenshotProtectionChallengeProgress;
+
+    [ObservableProperty]
+    private string _screenshotProtectionChallengeMessage = string.Empty;
+
+    public string ScreenshotProtectionStatusText => IsScreenshotProtectionEnabled
+        ? L.ScreenshotProtectionStatusEnabled
+        : L.ScreenshotProtectionStatusDisabled;
+
+    public string ScreenshotProtectionToggleButtonText => IsScreenshotProtectionEnabled
+        ? L.ScreenshotProtectionDisableButton
+        : L.ScreenshotProtectionEnableButton;
+
+    public string ScreenshotProtectionChallengeProgressText =>
+        L.ScreenshotProtectionChallengeProgress(
+            ScreenshotProtectionChallengeProgress,
+            ScreenshotProtectionChallengeTargetCount);
+
     public bool UseSystemPasswordBox => !SecureKeyboardEnabled;
 
     public string MaskedPassword => new('*', _password.Length);
@@ -682,6 +721,7 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsDangerPcHoldKeyOptionVisible));
         OnPropertyChanged(nameof(IsPcContainerDateSettingAvailable));
         OnPropertyChanged(nameof(IsVaultLocationControlAvailable));
+        PlatformServices.ScreenshotProtection?.Apply(IsScreenshotProtectionEnabled);
         SyncBoundHeaderKeyProtectorVaultPath();
     }
 
@@ -868,6 +908,75 @@ public partial class MainViewModel : ViewModelBase
         {
             return false;
         }
+    }
+
+    [RelayCommand]
+    private void BeginScreenshotProtectionChallenge()
+    {
+        // Only Settings may change screenshot protection; OOBE has no control
+        // and cannot invoke this path.
+        if (!IsSettingsVisible)
+        {
+            return;
+        }
+
+        ScreenshotProtectionChallengeProgress = 0;
+        ScreenshotProtectionChallengeMessage = string.Empty;
+        ScreenshotProtectionChallengeGeneration++;
+        IsScreenshotProtectionChallengeVisible = true;
+    }
+
+    [RelayCommand]
+    private void CancelScreenshotProtectionChallenge()
+    {
+        IsScreenshotProtectionChallengeVisible = false;
+        ScreenshotProtectionChallengeProgress = 0;
+        ScreenshotProtectionChallengeMessage = string.Empty;
+    }
+
+    public void ReportScreenshotProtectionChallengeProgress(int completed)
+    {
+        if (!IsScreenshotProtectionChallengeVisible)
+        {
+            return;
+        }
+
+        ScreenshotProtectionChallengeProgress = Math.Clamp(
+            completed,
+            0,
+            ScreenshotProtectionChallengeTargetCount);
+        if (completed > 0)
+        {
+            ScreenshotProtectionChallengeMessage = string.Empty;
+        }
+    }
+
+    public void ReportScreenshotProtectionChallengeFailed()
+    {
+        if (!IsScreenshotProtectionChallengeVisible)
+        {
+            return;
+        }
+
+        ScreenshotProtectionChallengeProgress = 0;
+        ScreenshotProtectionChallengeMessage = L.ScreenshotProtectionChallengeWrong;
+    }
+
+    public void ReportScreenshotProtectionChallengeCompleted()
+    {
+        if (!IsScreenshotProtectionChallengeVisible || !IsSettingsVisible)
+        {
+            return;
+        }
+
+        IsScreenshotProtectionChallengeVisible = false;
+        ScreenshotProtectionChallengeProgress = 0;
+        ScreenshotProtectionChallengeMessage = string.Empty;
+        var newValue = !IsScreenshotProtectionEnabled;
+        IsScreenshotProtectionEnabled = newValue;
+        Status = newValue
+            ? L.ScreenshotProtectionEnabledToast
+            : L.ScreenshotProtectionDisabledToast;
     }
 
     [RelayCommand]
@@ -2449,6 +2558,9 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(LocalAutoUnlockToggleButtonText));
         OnPropertyChanged(nameof(LocalAutoUnlockStatusText));
         OnPropertyChanged(nameof(VaultLayoutToggleButtonText));
+        OnPropertyChanged(nameof(ScreenshotProtectionStatusText));
+        OnPropertyChanged(nameof(ScreenshotProtectionToggleButtonText));
+        OnPropertyChanged(nameof(ScreenshotProtectionChallengeProgressText));
         RebuildSecureKeyboard();
     }
 

@@ -28,6 +28,7 @@ public sealed class DesktopRuntime : IDisposable
     private WindowsCngHeaderKeyProtector? _headerKeyProtector;
     private WindowsCameraCaptureLauncher? _cameraLauncher;
     private DesktopVaultLocationPicker? _vaultLocationPicker;
+    private DesktopScreenshotProtectionController? _screenshotProtection;
     private bool _servicesRegistered;
     private bool _disposed;
 
@@ -72,11 +73,13 @@ public sealed class DesktopRuntime : IDisposable
         _headerKeyProtector = new WindowsCngHeaderKeyProtector(ResolveActiveWindowHandle);
         _cameraLauncher = new WindowsCameraCaptureLauncher(() => ActiveWindow);
         _vaultLocationPicker = new DesktopVaultLocationPicker(() => ActiveWindow ?? _mainWindow);
+        _screenshotProtection = new DesktopScreenshotProtectionController();
 
         PlatformServices.Camera = _cameraLauncher;
         PlatformServices.BaseOperationsCamera = _cameraLauncher;
         PlatformServices.AccessibilityPrivacy = null;
         PlatformServices.TapjackingProtection = null;
+        PlatformServices.ScreenshotProtection = _screenshotProtection;
         PlatformServices.ToastNotifier = null;
         PlatformServices.HeaderKeyProtector = _headerKeyProtector;
         PlatformServices.Browser = _browserLauncher;
@@ -225,6 +228,11 @@ public sealed class DesktopRuntime : IDisposable
         if (ReferenceEquals(PlatformServices.DangerStressTrigger, _dangerStressTrigger))
         {
             PlatformServices.DangerStressTrigger = null;
+        }
+
+        if (ReferenceEquals(PlatformServices.ScreenshotProtection, _screenshotProtection))
+        {
+            PlatformServices.ScreenshotProtection = null;
         }
 
         if (ReferenceEquals(PlatformServices.HeaderKeyProtector, _headerKeyProtector))
