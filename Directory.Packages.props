@@ -6,9 +6,9 @@
     <ItemGroup>
         <!-- Avalonia packages -->
         <!-- Important: keep version in sync! -->
-        <PackageVersion Include="Avalonia" Version="12.2.1" />
-        <PackageVersion Include="Avalonia.Themes.Fluent2" Version="12.2.1" />
-        <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+        <PackageVersion Include="Avalonia" Version="12.2.2" />
+        <PackageVersion Include="Avalonia.Themes.Fluent2" Version="12.2.2" />
+        <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.2" />
         <PackageVersion Include="Avalonia.Desktop" Version="12.2.1" />
         <PackageVersion Include="Avalonia.iOS" Version="12.2.1" />
         <PackageVersion Include="Avalonia.Browser" Version="12.2.1" />
@@ -40,8 +40,8 @@
 
         <!-- Test packages -->
         <PackageVersion Include="coverlet.collector" Version="6.0.4" />
-        <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+        <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
         <PackageVersion Include="xunit" Version="2.9.3" />
-        <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />
+        <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
     </ItemGroup>
 </Project>
