@@ -1,0 +1,61 @@
+# Simple workflow for deploying static content to GitHub Pages
+name: Deploy static content to Pages
+
+on:
+  # Runs on pushes targeting the default branch
+  push:
+    branches: ["main"]
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
+# However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  # Single deploy job since we're just deploying
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        
+      # 新增步骤：准备需要发布的文件到临时目录
+      - name: Prepare publish files
+        run: |
+          # 创建用于存放发布文件的临时目录
+          mkdir publish_dir
+          
+          # 1. 复制指定的 Markdown 文件 (如果文件存在则复制，避免报错)
+          [ -f PRIVACY.md ] && cp PRIVACY.md publish_dir/ || true
+          [ -f PRIVACY_en.md ] && cp PRIVACY_en.md publish_dir/ || true
+          
+          # 2. 复制 docs 文件夹 (如果存在则递归复制)
+          if [ -d "docs" ]; then
+            cp -r docs publish_dir/
+          fi
+          
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          # 修改点：上传刚刚准备好的临时目录，而不是整个仓库根目录
+          path: 'publish_dir'
+          
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
