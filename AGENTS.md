@@ -1,0 +1,225 @@
+# AGENTS.md — Shot No Track 开发指引
+
+本文件供 AI 编码代理和自动化工具快速理解仓库。开始修改前请先阅读本文件，再按任务查阅
+`README.md`、`WINDOWS.md`、`THREAT_MODEL.md` / `THREAT_MODEL.en.md`、`SNTEX.md`、
+`SECURITY.md`、`PRIVACY.md` / `PRIVACY.en.md` 与 `LICENSING.md`。
+
+本文件位于 `main` 分支根目录。架构、命令、安全边界、平台约定或发布流程变化时，请同步更新本文件；
+保持内容简洁、可执行，不要复制大段代码或完整文档。
+
+## 项目概览
+
+- **产品名**：Shot No Track（保留空格与大小写）。WinFunan 拥有名称、图标与商标权。
+- **定位**：本地优先、可否认存储（plausible deniability）的隐私相机与单文件加密容器。
+  照片/视频与任意文件直接加密进入单文件 Vault，支持多个独立密码的 Base 与 Slot。
+- **技术栈**：.NET 10（`global.json` 要求 SDK `10.0.100`，`rollForward: latestFeature`）
+  + Avalonia `12.2.1` + CommunityToolkit.Mvvm，依赖版本集中管理在 `Directory.Packages.props`。
+- **平台**：Android 与 Windows 桌面端共享 `ShotNoTrack.Core` 与 Avalonia UI。
+  文档中应自然地把二者表述为同一产品的不同平台，避免“Android 原型 vs Windows 桌面预览/MVP”
+  式割裂说法，也不要用“单一产品、共享核心”这类刻意表述。
+- **状态**：早期原型。已进行多轮代码自我审查与模糊测试，但尚未经过独立安全审计；
+  不要在文档或提交信息中暗示已完成独立审计或达到取证级安全。
+
+## 仓库结构
+
+| 路径 | 作用 | 许可 |
+|---|---|---|
+| `ShotNoTrack.Core/` | 纯 .NET 10 核心库：Vault/密码学/布局/WAL/分片/JPEG 清洗/`.sntex` 交换格式 | `LGPL-3.0-or-later` |
+| `ShotNoTrack.Core.Tests/` | xUnit 集成、故障注入、确定性模糊测试 | `LGPL-3.0-or-later` |
+| `ShotNoTrack/` | 共享 Avalonia UI：`Views/`、`ViewModels/`、`Services/`、本地化与偏好 | `LicenseRef-WinFunan-Partial-1.1` |
+| `ShotNoTrack.Android/` | Android 宿主：CameraX、Keystore/BiometricPrompt、`FLAG_SECURE`、Danger Mode | WFPL |
+| `ShotNoTrack.Desktop/` | Windows 宿主：CNG/TPM + Windows Hello、DirectShow 相机、窗口捕获排除、危险模式、MSIX 资源 | WFPL |
+| `ShotNoTrack.Desktop/Packaging/` | MSIX 打包资源与 `SelfSignAndInstallMsix.bat` | WFPL，第三方除外 |
+| `ShotNoTrack.Desktop/ThirdParty/secile/` | vendored MIT `UsbCamera` / `MotionJPEGWriter`；保留上游许可与本地补丁说明 | MIT |
+| `.github/workflows/` | Android、Windows、模拟器冒烟、CodeQL、NuGet、Pages CI | 项目配置许可 |
+| 根目录文档与 `LICENSING.md` | 产品、安全、威胁模型、交换格式、许可与政策 | WFPL，除非另有说明 |
+
+关键 Core 文件：
+
+- `Vault.cs`：Vault 创建/打开/解锁/关闭、Base 生命周期、Slot 读写与 WAL 恢复。
+- `VaultLayout.cs`：`VaultEnvelopeProfile`（Standard/Windows）、512 字节头封装布局、CNG 槽常量、
+  `VaultFileTimestampObfuscation`。
+- `VaultCrypto.cs` / `MlKem.cs` / `SecureMemory.cs`：HKDF、Argon2id、ML-KEM-768、AES-256-GCM、
+  固定缓冲与清零。
+- `VaultHeaderSession.cs`：头密钥 HK 的驻留、认证缓存与平台密钥保护协作。
+- `JpegSanitizer.cs` / `ShardedMediaFormat.cs` / `MediaSlotSizing.cs`：JPEG 元数据清洗与大媒体分片。
+- `SntexFormat.cs` / `SntexExchange.cs` / `SntexKey.cs` / `Vault.Sntex.cs`：`.sntex` 整 Vault 交换格式。
+- `VaultFileTimestampObfuscator.cs`：Windows 容器时间戳随机化与回退逻辑。
+
+共享 UI 注意：
+
+- `PlatformServices` / `VaultHeaderServices.cs` / `CameraServices.cs` / `FileImportServices.cs` /
+  `SlotExportServices.cs` 等定义平台能力边界。Android/Windows 专属实现应留在对应宿主工程；
+  共享 UI 通过能力接口与标记适配，不要直接引用平台专用 API。
+- `MainViewModel.cs` 集中管理 OOBE、Vault、锁定、设置、CNG/Keystore、防截图挑战、偏好同步等状态。
+- 偏好与设置大多由 `AppPreferences.cs` 读写；敏感操作前需要确认的流程参考现有模态/挑战控件。
+- 本地化在 `Localization.cs`：新增或修改用户可见文案时，必须同时更新中文与英文字符串。
+
+## 构建、运行与测试
+
+所有命令在仓库根目录执行。
+
+```powershell
+# Core 测试（当前基线 80 项；修改 Core 时必须通过）
+dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj -c Release
+
+# 确定性模糊测试压力运行（倍率 1–100；CI 默认 1）
+$env:SHOTNOTRACK_FUZZ_SCALE = '20'
+dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj -c Release --filter "FullyQualifiedName~Fuzz"
+```
+
+Windows 桌面端（需要 Windows x64 与 .NET 10 SDK；不需要 Android workload）：
+
+```powershell
+dotnet build ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Debug
+dotnet run --project ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Debug
+
+# 自检需 Release 可执行文件；输出 TFM 为 net10.0-windows10.0.19041.0
+dotnet build ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Release
+ShotNoTrack.Desktop\bin\Release\net10.0-windows10.0.19041.0\ShotNoTrack.Desktop.exe --self-test-cng
+ShotNoTrack.Desktop\bin\Release\net10.0-windows10.0.19041.0\ShotNoTrack.Desktop.exe --self-test-camera
+```
+
+- `--self-test-cng` 在无可用 CNG KSP 的机器上返回 `2`（跳过），不代表生产路径使用软件 KSP；
+  软件 provider 只存在于这个隔离自检构造中。
+- `--self-test-camera` 验证合成帧 → SkiaSharp JPEG → `JpegSanitizer` → MJPEG AVI，不需要真实摄像头。
+- 真实 TPM/Windows Hello、物理 DirectShow 摄像头、截图捕获排除与已签名 MSIX 仍依赖真实 Windows
+  硬件/签名环境验证；不要在没有验证的情况下声称它们已通过真机测试。
+- MSIX 打包脚本：`.github/scripts/build_windows_msix.ps1`。本地需要 Windows SDK 的
+  `makeappx.exe` / `signtool.exe`；具体签名与自签名安装流程见 `WINDOWS.md`。不要把私钥、PFX、
+  密码或签名证书提交到仓库。
+
+Android（需要 Android workload 与 Android SDK；本地环境可能未安装，可用 CI 验证编译）：
+
+```powershell
+dotnet workload install android
+dotnet build ShotNoTrack.Android/ShotNoTrack.Android.csproj -c Debug -f net10.0-android -p:EmbedAssembliesIntoApk=true
+```
+
+- 目标框架 `net10.0-android`，最低 API 24，`ApplicationId` 为 `com.shotnotrack.app`。
+- 不要侧载 Fast Deployment 构建；CI/手工安装使用 `EmbedAssembliesIntoApk=true` 的 APK。
+- Android 完整构建在 Linux CI 上执行；本仓库当前没有 Android instrumentation tests，平台胶水依赖
+  编译检查、模拟器冒烟与人工验证。
+
+NuGet 只发布 `ShotNoTrack.Core`：
+
+```powershell
+dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
+```
+
+- 版本在 `ShotNoTrack.Core/ShotNoTrack.Core.csproj`（当前 `0.1.0-preview.5`）；
+  发布 tag 必须是 `core-v<package-version>`，例如 `core-v0.1.0-preview.5`。
+- NuGet 包只包含 `ShotNoTrack.Core/` 及 `licenses/` 下的许可/声明与 icon/README，
+  不要把 UI/Android/Desktop 代码或 WFPL 资源打入包中。
+
+## 安全与密码学不变量（修改前必读）
+
+这些是项目安全边界，除非有完整设计评审与测试，否则不要放宽：
+
+1. **合规许可**：Core 与 Core.Tests 必须保持 `LGPL-3.0-or-later`；UI/Android/Desktop/文档保持
+   WFPL 或各自第三方许可。保留源文件 SPDX 头；不要移动代码跨越许可边界而不更新 `LICENSING.md`。
+2. **认证加密与失败关闭**：Vault 结构、密钥派生、WAL、Slot 映射和 `.sntex` 不得引入未认证的
+   明文/密文修改路径；平台密钥保护失败、取消、不可用或数据不匹配时必须失败关闭并回退恢复密钥，
+   不得静默降级到软件 KSP 或跳过认证。
+3. **平台密钥保护基线**：
+   - Android 使用 Android Keystore 中不可导出的 AES-GCM 密钥与 BiometricPrompt；严格绑定
+     按次/时间认证，支持旧密钥升级；删除/重建时要清理对应 Keystore 条目。
+   - Windows CNG 生产路径只允许 `Microsoft Platform Crypto Provider`（TPM），固定密钥名
+     `ShotNoTrack_VaultHeader_v4`，不可导出 RSA-2048 + RSA-OAEP-SHA256；默认每次 wrap/unwrap
+     需要 Windows Hello。仅设置页可显式开启默认关闭的无用户在场兼容模式
+     （`cng_no_presence_compat.txt`，持续橙色风险提示），该模式仍只允许 TPM；OOBE 不得自动开启。
+   - 加密槽写入不是 WAL 事务；不要把它描述为原子事务，除非真正实现并测试。
+4. **可否认性与元数据最小化**：
+   - 不向 Vault 增加明文 magic/版本/偏移/布局、稳定 Vault ID、时间戳、来源平台标识等元数据。
+   - 不为方便而固定写入位置、跳过随机预填充或缩短随机布局；未使用 Slot 必须保持随机字节。
+   - `.sntex` v1 只能使用一次性交换密钥、整 Vault 交换与单次流式 AES-256-GCM；不要擅自增加
+     可复用密钥、口令模式、部分导出或 UI 入口，除非任务明确要求并经过设计讨论。
+   - 导出的 JPEG 在入库前与导出前都要经过 `JpegSanitizer`；大媒体分片和清零逻辑不能绕过。
+5. **`sntex` 与容器格式**：
+   - Android 使用标准 `.snt` v4；Windows 使用 `.sntw`，保持 512 字节随机外观头与相同文件几何，
+     内部布局为 recovery 76 + manifest 92 + auto-unlock 76 + inline CNG slot 268。
+   - Core 在 manifest 认证后自动识别封装 profile；新增/修改 envelope profile 时同步更新
+     `VaultLayout.cs`、profile 相关 API、测试与文档。旧桌面 `vault.snt` 不自动迁移。
+   - `.sntex` 外层 64 字节头 magic `SNTEX001`，HKDF info 为 `ShotNoTrack/sntex/key/v1`，
+     64 KiB 长度分桶填充；导入在 staging 中完成完整 tag 校验后再原子替换目标 Vault。
+6. **运行时隐私**：
+   - 应用不请求网络权限/不联网/不收集遥测；Android 合并后的 manifest 中不得出现网络权限，
+     Windows MSIX 清单不得声明网络 capability。
+   - 恢复密钥只显示一次，不写剪贴板、不写明文文件；日志与错误 UI 不泄露原始异常路径、密钥、密码、
+     明文媒体或 Vault 内容。Release 构建只输出通用错误信息。
+   - 明文临时文件最小化：桌面相机视频在内存中组装 MJPEG AVI（64 MiB 上限）；Android 视频临时
+     MP4 文件用后覆写/删除并启动时清扫；新增流程必须说明并清理临时数据。
+   - 防截图保护默认开启，只能在设置页通过随机位置点击挑战修改，OOBE 不提供开关；
+     Windows `SetWindowDisplayAffinity` 为 best-effort，Android 使用 `FLAG_SECURE`。
+   - Windows Danger Mode 按住 F8 子选项默认关闭（`danger_pc_hold_key.txt`），松开/失焦/未按住关闭
+     会触发强制退出；不要把它描述为物理按键证明。
+   - Windows PC 容器日期随机化默认启用（`pc_randomize_container_dates.txt`），只承诺修改容器文件
+     时间戳，不承诺清除 NTFS 日志、快照、云同步或目录时间。
+7. **OOBE 与法律文案**：保留 AS IS 免责声明、合法使用警告、隐私政策阅读门禁、自我审查/模糊测试与
+   独立审计尚未完成的表述，以及实验性存储警告。不要删除或弱化这些文案来“精简”UI 或 README。
+
+## 平台偏好与数据位置
+
+- Android：Vault 默认 `vault.snt`，位于应用私有存储；偏好、Keystore 绑定与恢复密钥保护均在应用内。
+- Windows：默认容器 `%LOCALAPPDATA%\ShotNoTrack\vault.sntw`，可在 OOBE、锁定页或设置中选择
+  任意文件夹；偏好文件与可选 `auto_unlock.key` 固定在 `%LOCALAPPDATA%\ShotNoTrack\`。
+  - `vault_location.txt`：持久化容器位置；不持久化模式 `vault_location_ephemeral.txt` 只保留
+    布尔开关并删除路径文件，每次启动手动选择。
+  - `auto_unlock.key`：可选便捷自动解锁（本地密钥，明确风险，与 CNG 互斥）。
+  - `screenshot_protection.txt`：防截图偏好。
+  - `cng_no_presence_compat.txt`：CNG 无用户在场兼容选项（默认关闭）。
+  - `pc_randomize_container_dates.txt`：容器时间戳随机化（默认开启）。
+  - `danger_pc_hold_key.txt`：Danger Mode 按住 F8 子选项（默认关闭）。
+- 这些文件是运行时用户数据，不是仓库资产；测试时不要提交任何生成的偏好、密钥、Vault 或临时 harness。
+
+## 代码与文档约定
+
+- 先搜索再修改，保持周围代码风格：文件级 SPDX 头、`Nullable`、`ImplicitUsings`、最新 C#
+  语法、现有注释语言与命名。不要无理由大改格式化或重排无关代码。
+- 共享 UI 的改动要同时考虑 Android 与 Windows：新平台分支通过 `PlatformServices` 能力暴露，
+  不要在一个全局文件中混入另一个平台的 P/Invoke 或 manifest 逻辑。
+- 修改 Core 的密码学/存储/格式逻辑时，在 `ShotNoTrack.Core.Tests` 增加或更新测试，覆盖正常路径
+  以及错误密钥、篡改、截断、失败不留输出、跨 profile/跨平台往返等边界；保留并更新既有 fuzz 测试。
+- 修改用户可见界面或本地化时同时更新 `Localization.cs` 中英文；修改英文/中文文档时保持两种语言
+  内容同步（`README.md` 内含中英双语，`README.en.md` 是独立英文版；`WINDOWS.md`、
+  `THREAT_MODEL*.md`、`PRIVACY*.md`、`SECURITY.md` 也需同步）。
+- 文档定位：Windows 作为与 Android 并列的支持平台表述；功能表合并描述，不单列“Windows 桌面预览”；
+  不写“单一产品、共享核心”之类刻意文案。`.sntex` 当前仅 Core 实现、客户端 UI 未接入；不要误写成
+  已接入 UI。
+- 提交信息用简洁英文祈使句；一个提交聚焦一个主题。不要提交 `bin/`、`obj/`、构建产物、测试 Vault、
+  本地偏好、签名密钥/证书、软件著作权草稿或任何隐私数据；软件著作权材料应留在仓库外。
+- 代码注释与文档中不要宣称未经验证的结论；已知限制和残余风险应记录到 `THREAT_MODEL*.md`、
+  `WINDOWS.md` 或 `SECURITY.md`，而不是隐藏在实现细节里。
+
+## CI、发布与自动化
+
+- `.github/workflows/android.yml`：Core 测试（含 fuzz 环境）+ Android Debug/Release 构建、
+  网络权限剥离校验、APK Artifact Attestation 与手动签名 Draft Release。
+- `.github/workflows/windows.yml`：Core 测试、Desktop Release 构建、`--self-test-cng` 与
+  `--self-test-camera`、未签名 MSIX 打包/manifest allowlist 校验、附带 `SelfSignAndInstallMsix.bat`；
+  签名 Release 仅允许从 `refs/heads/main` 手动派发并经受保护的 `release` GitHub Environment 审批。
+- `.github/workflows/android-emulator.yml`：每周 API 29 模拟器 OOBE/隐私门禁冒烟 + 10x fuzz，
+  只读权限，不上传资产。
+- `.github/workflows/nuget.yml`：`core-v<version>` tag 触发 Core 测试、pack 与 NuGet 发布；
+  需要 `nuget` 环境保护/审批配置。
+- `.github/workflows/codeql.yml` 与 Pages workflow：分别做代码扫描与文档 Pages 发布。
+- 不要削弱工作流最小权限、去掉第三方 Action 的完整 commit SHA 固定或把签名 Secrets 暴露给普通
+  构建。Windows MSIX 当前不生成 SLSA Artifact Attestation；Artifact Attestation 仅适用于
+  Android APK，不要在文档或 release note 中混淆。
+
+## 常见陷阱与验证清单
+
+- **本地 CNG/Hello 不可用**：`--self-test-cng` 可能跳过；不要为了本地通过而把生产路径改成软件
+  KSP，也不要删除 Windows Hello 默认门控。兼容选项必须保持默认关闭、设置页显式开启并显示风险警告。
+- **本地缺少 Android workload**：先检查 `dotnet workload list`；无法本地构建时说明依赖 CI，不要通过
+  修改目标框架/裁剪平台代码来绕过构建。
+- **Windows 工作区/编码**：仓库使用 `.gitattributes` 管理 LF/CRLF；以 `read`/`edit` 工具的 UTF-8
+  内容为准，不要用会破坏中文的终端管道重写文档。
+- **不要删除运行期保护来简化测试**：例如 Windows 捕获排除、Danger Mode 清理、随机位置挑战、
+  Slot 空闲校验、`.sntex` staging 清理；测试应适配这些保护而非绕过它们。
+- **提交前检查**：
+  1. 受影响平台能编译（至少 Core 测试通过；Windows 改动构建 Desktop Release；Android 改动关注 CI）。
+  2. 新增/修改的行为有测试或说明无法本地验证的原因。
+  3. 安全、隐私、许可与双语文档已同步，且未引入新的网络、遥测、明文临时文件或日志泄露。
+  4. `git status` 只包含本次任务的源文件与必要文档；没有本地偏好、Vault、密钥、证书或临时 harness。
+  5. `AGENTS.md` 如与新的架构/流程不一致已同步更新。
