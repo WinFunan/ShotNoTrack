@@ -33,7 +33,7 @@ dotnet add package ShotNoTrack.Core --prerelease
 or pin the preview version explicitly:
 
 ```bash
-dotnet add package ShotNoTrack.Core --version 0.1.0-preview.4
+dotnet add package ShotNoTrack.Core --version 0.1.0-preview.5
 ```
 
 ## Quick start
@@ -86,6 +86,19 @@ using (var session = reopened.UnlockBase(0, basePassword))
 `Vault.Create` produces the one-time recovery code; the Base password protects
 the Base's ML-KEM private key. Writing to a Base that has never been activated
 is possible with only its public key, but that data is permanently unrecoverable.
+
+### `.sntex` whole-vault exchange
+
+`SntexExchange.ExportVault(vault, outputPath)` exports a whole vault into a
+platform-neutral `.sntex` file and returns a one-time 256-bit exchange key.
+`SntexExchange.ImportVault(...)` imports it into a newly created native vault
+on the target platform, preserving Base passwords while generating a new header
+key, recovery code and random Slot mapping. `.sntex` uses one streaming
+AES-256-GCM encryption per export with a fresh random salt/nonce and HKDF key
+derived from the one-time exchange key; it strips `.snt`/`.sntw` envelopes,
+Keystore/CNG/auto-unlock wraps, timestamps, paths and platform metadata. See
+[SNTEX.md](https://github.com/WinFunan/ShotNoTrack/blob/main/SNTEX.md) for the
+wire format and security notes.
 
 ### File timestamp obfuscation
 

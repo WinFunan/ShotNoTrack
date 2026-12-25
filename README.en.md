@@ -50,7 +50,7 @@ Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, 
 | Danger Mode | session-only; clears sensitive UI/revokes caches; supports screen-off, strong shake, or releasing hold-to-enable to trigger stress exit and remove app tasks |
 | Privacy & accessibility | OOBE legal-use warning, privacy policy gate, Keystore recommendation, accessibility blocking by default (OOBE accessible), tapjacking protection by default (configurable in OOBE/Settings), secure keyboard, `FLAG_SECURE` |
 | Windows desktop preview | Shared Core/UI preview under the same product; scope, limitations, build and security notes are in [WINDOWS.md](WINDOWS.md) |
-| Build & verification | GitHub Actions APK (Artifact Attestation applies to APKs only) and desktop preview builds, weekly emulator smoke, Dependabot, 76 Core tests and deterministic fuzzing |
+| Build & verification | GitHub Actions APK (Artifact Attestation applies to APKs only) and desktop preview builds, weekly emulator smoke, Dependabot, 80 Core tests and deterministic fuzzing |
 
 ## Building and APK
 
@@ -86,6 +86,7 @@ For building the Windows desktop preview, MSIX packaging/signing, the self-sign/
 - [LICENSING.md](LICENSING.md), [LICENSE](LICENSE), [COPYING.LESSER](COPYING.LESSER), [COPYING](COPYING), [NOTICE](NOTICE) — split licensing and third-party components
 - [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md) — LGPL/GPLv3 section 7 additional permission for Google Play distribution
 - [CLA.md](CLA.md) — contributor license agreement for the LGPL core
+- [SNTEX.md](SNTEX.md) — `.sntex` whole-vault exchange format, one-time key and anti-differential design
 - [Windows desktop preview & MSIX](WINDOWS.md) — desktop preview scope, limitations, build/sign/install and residual risks
 - [Roadmap and future design](THREAT_MODEL.en.md#6-future-work-and-technical-design) — KeySlot, slot-level steganography, floating-window capture, etc.
 

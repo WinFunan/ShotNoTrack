@@ -54,7 +54,7 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia** 的隐私相机与本地加
 | Danger Mode | 仅本次运行；清空敏感 UI/吊销缓存；支持息屏、强晃动或松开使能区触发应激退出并移出最近任务 |
 | 隐私与无障碍 | OOBE 合法使用警告、隐私政策门禁、Keystore 推荐、默认无障碍屏蔽（OOBE 可访问）、默认防点击劫持（可在 OOBE/设置关闭）、安全键盘、`FLAG_SECURE` |
 | Windows 桌面预览 | 同一产品下的共享 Core/UI 预览；范围、限制、构建与安全说明统一见 [WINDOWS.md](WINDOWS.md) |
-| 构建与验证 | GitHub Actions APK（Artifact Attestation 仅适用于 APK）与桌面预览构建、每周模拟器冒烟、Dependabot、76 项 Core 测试与确定性模糊测试 |
+| 构建与验证 | GitHub Actions APK（Artifact Attestation 仅适用于 APK）与桌面预览构建、每周模拟器冒烟、Dependabot、80 项 Core 测试与确定性模糊测试 |
 
 ### 构建与获取 APK
 
@@ -90,6 +90,7 @@ Windows 桌面预览的构建、MSIX 打包/签名/自签名安装与限制统�
 - [LICENSING.md](LICENSING.md)、[LICENSE](LICENSE)、[COPYING.LESSER](COPYING.LESSER)、[COPYING](COPYING)、[NOTICE](NOTICE) — 分层许可与第三方组件
 - [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md) — LGPL/GPLv3 第 7 条 Google Play 分发附加许可
 - [CLA.md](CLA.md) — 核心贡献者许可协议
+- [SNTEX.md](SNTEX.md) — `.sntex` 整 Vault 交换格式、一次性密钥与抗差分设计
 - [Windows 桌面预览与 MSIX](WINDOWS.md) — 桌面预览范围、限制、构建/签名/安装与残余风险
 - [路线图与后续设计](THREAT_MODEL.md#6-后续路线与技术设计) — KeySlot、槽级隐写、悬浮窗拍摄等设计目标
 
@@ -154,7 +155,7 @@ Current status: CameraX photo/silent-video capture, JPEG metadata sanitization, 
 | Danger Mode | session-only; clears sensitive UI/revokes caches; supports screen-off, strong shake, or releasing hold-to-enable to trigger stress exit and remove app tasks |
 | Privacy & accessibility | OOBE legal-use warning, privacy policy gate, Keystore recommendation, accessibility blocking by default (OOBE accessible), tapjacking protection by default (configurable in OOBE/Settings), secure keyboard, `FLAG_SECURE` |
 | Windows desktop preview | Shared Core/UI preview under the same product; scope, limitations, build and security notes are in [WINDOWS.md](WINDOWS.md) |
-| Build & verification | GitHub Actions APK (Artifact Attestation applies to APKs only) and desktop preview builds, weekly emulator smoke, Dependabot, 76 Core tests and deterministic fuzzing |
+| Build & verification | GitHub Actions APK (Artifact Attestation applies to APKs only) and desktop preview builds, weekly emulator smoke, Dependabot, 80 Core tests and deterministic fuzzing |
 
 ### Build and APK
 
@@ -190,6 +191,7 @@ For building the Windows desktop preview, MSIX packaging/signing, the self-sign/
 - [LICENSING.md](LICENSING.md), [LICENSE](LICENSE), [COPYING.LESSER](COPYING.LESSER), [COPYING](COPYING), [NOTICE](NOTICE) — split licensing and third-party components
 - [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md) — LGPL/GPLv3 section 7 additional permission for Google Play distribution
 - [CLA.md](CLA.md) — contributor license agreement for the LGPL core
+- [SNTEX.md](SNTEX.md) — `.sntex` whole-vault exchange format, one-time key and anti-differential design
 - [Windows desktop preview & MSIX](WINDOWS.md) — desktop preview scope, limitations, build/sign/install and residual risks
 - [Roadmap and future design](THREAT_MODEL.en.md#6-future-work-and-technical-design) — KeySlot, slot-level steganography, floating-window capture, etc.
 

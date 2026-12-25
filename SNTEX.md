@@ -1,0 +1,204 @@
+# SNTEX — Shot No Track Exchange (.sntex)
+
+**简体中文** | [English](#english)
+
+`.sntex` 是 Shot No Track 的统一整 Vault 交换格式。它只携带平台无关的密码学状态，剥离 `.snt`/`.sntw` 外层容器、Android Keystore、Windows CNG/TPM、自动解锁密钥、物理 Slot 映射、路径、时间戳、设置和平台标识；导入后在目标平台创建全新的原生 Vault，并保留原有 Base 密码保护。当前 v1 只支持**整 Vault 交换**与**一次性交换密钥**模式，不提供口令模式或部分导出。
+
+> 当前实现位于 `ShotNoTrack.Core`（`SntexExchange`、`SntexKey`）；客户端 UI 的导出/导入入口尚未接入。
+
+## 外层文件格式
+
+固定 64 字节头 + 单次流式 AES-256-GCM 密文 + 16 字节认证标签：
+
+| 偏移 | 长度 | 字段 |
+|---|---|---|
+| 0 | 8 | magic：`SNTEX001` |
+| 8 | 1 | 外层格式版本：`1` |
+| 9 | 1 | 算法套件：`1`（HKDF-SHA256 + AES-256-GCM） |
+| 10 | 2 | 保留，必须为 0 |
+| 12 | 16 | 每次导出随机生成的 salt |
+| 28 | 12 | 每次导出随机生成的 96-bit nonce |
+| 40 | 8 | `paddedPlaintextLength`（u64 小端） |
+| 48 | 16 | 保留，必须为 0 |
+| 64 | paddedPlaintextLength | 加密后的 Inner 明文 + 随机填充 |
+| 末尾 | 16 | AES-GCM 认证标签 |
+
+文件总长度必须严格等于 `64 + paddedPlaintextLength + 16`。
+
+- **密钥**：一次性 256-bit 交换密钥由导出端随机生成，以与恢复密钥相同的分组大写十六进制字符串展示，通过带外方式交给导入端；密钥不写入 `.sntex`，不落盘保存。
+- **密钥派生**：`outerKey = HKDF-SHA256(ikm = exchangeKey, salt = header.salt, info = "ShotNoTrack/sntex/key/v1", length = 32)`。
+- **加密**：使用一个 AES-256-GCM 实例对“Inner 载荷 + 随机填充”整个明文流加密，`AAD = 完整 64 字节外层头部`，16 字节 tag 附在末尾。实现使用 BouncyCastle `GcmBlockCipher` 流式处理，支持大 Vault 且不产生明文临时文件。
+- **每次导出重新随机化**：每次导出都生成新的 salt、nonce、随机 Inner 填充和一次性交换密钥；相同内容两次导出的密文与 tag 完全不相关。
+- **长度填充**：`paddedPlaintextLength` 为 Inner 长度向上取整到 64 KiB 的倍数，填充字节由 CSPRNG 生成并位于 GCM 明文内；填充长度不依赖 Slot 是否被使用。
+
+## Inner 可移植载荷
+
+外层 GCM 解密并认证通过后的明文由 canonical 小端 TLV 组成，无压缩、无平台字段、无稳定 ID/时间戳：
+
+| 偏移 | 长度 | 字段 |
+|---|---|---|
+| 0 | 8 | magic：`SNTEXPV1` |
+| 8 | 2 | Inner 版本：`1` |
+| 10 | 2 | 保留，必须为 0 |
+| 12 | 4 | `baseCount`（u32） |
+| 16 | 4 | `slotsPerBase`（u32） |
+| 20 | 4 | `slotBodySize`（u32） |
+| 24 | 8 | `innerLength`（u64，不含外层填充） |
+
+几何参数校验沿用 Core 的 `VaultConfig` 范围（Base 1–32、Slots/Base 1–128、SlotBody 16 KiB–10 MiB、总尺寸不超过 4 GiB）。
+
+随后按逻辑 Base 顺序重复 `baseCount` 次：
+
+1. **可移植 Base 头部**
+   - `publicKeyLength`（u32）+ ML-KEM-768 公钥
+   - `salt`（16）
+   - `argonMemoryKib`、`argonIterations`、`argonParallelism`（各 u32）
+   - `privateNonce`（12）
+   - `privateCiphertextLength`（u32）+ 被 Base 密码加密的 ML-KEM 私钥密文
+   - `privateTag`（16）
+   - `flags`（u32，保留原 BaseHeader flags）
+2. **逻辑 Slot 记录**
+   - 按逻辑索引 `0 .. slotsPerBase-1` 依次排列
+   - 每条为 `slotRecordSize = SlotHeaderSize + slotBodySize` 字节的原始 Slot 记录（包括未使用的随机 Slot 记录）
+   - 不导出 `SlotMapping`；导入时重新生成随机逻辑→物理映射
+
+### 导入/导出语义
+
+- **导出**：只需要已解锁的 Vault 头密钥 HK，不需要输入 Base 密码；读取每个 Base 的密码保护私钥密文和逻辑 Slot 原始记录。
+- **导入**：校验外层 GCM 后，在目标平台创建新的原生容器（Android `.snt` / Windows `.sntw`），生成新的 HK、新恢复密钥、新 Journal、新随机物理 Slot 映射，并把可移植 Base 头部用新 HK 重新加密后写入；原 Base 密码继续有效，未激活 Base 保持不可解锁状态。
+- **剥离内容**：`.snt`/`.sntw` 头部配置、HK 与恢复密钥包装、Android Keystore、Windows CNG/TPM 槽、自动解锁包装、`VaultFlags`、平台设置、路径、文件时间戳、Journal 历史和来源平台信息。
+- **重新导出**：导入后的 Vault 可再次导出为新的 `.sntex`，生成新的 Inner（内容由目标 Vault 的平台无关字段重建）与全新外层密文，不携带来源平台痕迹。
+
+## 抗中间方差分分析
+
+完整单次 AES-GCM 的作用：
+
+- 每次导出使用全新 salt/nonce/一次性密钥，整个明文在同一 GCM 流中加密；修改任意一个 Slot 或字节都会改变整个密文与 tag，不会暴露“未变化的记录密文块”。
+- 不使用 per-record 稳定 nonce 或固定分块加密，避免中间方通过密文相等/差异定位变化位置。
+- 可移植载荷长度只由 Vault 几何决定，不随 Slot 占用或内容变化；外层再按 64 KiB 分桶填充，隐藏几何细节。
+- 无平台、路径、时间、设备 ID 或稳定 Vault ID 等明文元数据；外层 magic/版本/套件固定且平台中立。
+
+残余风险：
+
+- 中间方仍可观察交换发生的时间、频率、文件数量、大小分桶和传输路径，这些无法靠文件格式消除。
+- 一次性密钥模式下，只要用户按一次性原则使用并在导入后丢弃密钥，旧 `.sntex` 在密钥不再可得后具备前向保密效果；若复用密钥或密钥被记录，则不能保证。
+- 外层密钥泄露后，Inner 中仍保存原有 Base 密码保护的私钥密文和 Slot 密文；Base 密码仍保护内容，但原始 Slot 密文在不同导出间保持稳定，持有交换密钥者可差分出哪些记录发生变化，却不能读取内容。
+- 不能防御端点被攻破、内存/键盘记录、弱密钥、旧文件重放、临时 staging 文件或文件系统/云盘残留。
+- GCM 单次调用限制远高于当前 4 GiB Vault 上限；大文件导入需要磁盘空间创建 staging Vault，且只有完整 tag 验证通过后才原子提交。
+
+## Core API
+
+```csharp
+using ShotNoTrack.Core;
+
+// 导出整 Vault；返回一次性交换密钥（只显示/传递一次）
+SntexExportResult export = SntexExchange.ExportVault(vault, @"C:\path\vault.sntex");
+
+// 导入为目标平台原生 Vault；保留原 Base 密码，需要保存返回的新恢复密钥
+using SntexImportResult import = SntexExchange.ImportVault(
+    @"C:\path\vault.sntex",
+    @"C:\path\new-vault.sntw",
+    export.ExchangeKey,
+    VaultEnvelopeProfile.Windows,
+    VaultFileTimestampObfuscation.AllTimestamps);
+```
+
+`sntex` v1 的 `ExportVault` 每次调用都会生成新的随机一次性密钥；不提供复用密钥或口令模式。导入时输出路径成功后原子替换，失败时不留下目标 Vault 或临时文件。
+
+---
+
+<a id="english"></a>
+
+## English
+
+`.sntex` is Shot No Track's unified whole-vault exchange format. It carries only platform-neutral cryptographic state and strips `.snt`/`.sntw` envelopes, Android Keystore, Windows CNG/TPM, convenience auto-unlock keys, physical Slot mappings, paths, timestamps, settings and platform identifiers. Import creates a fresh native vault on the target platform while preserving existing Base-password protection. V1 supports **whole-vault exchange** and **one-time exchange keys** only (no passphrase mode or partial export).
+
+> The implementation lives in `ShotNoTrack.Core` (`SntexExchange`, `SntexKey`); client UI export/import entry points are not wired yet.
+
+### Outer file format
+
+Fixed 64-byte header + one streaming AES-256-GCM ciphertext + 16-byte tag:
+
+| Offset | Length | Field |
+|---|---|---|
+| 0 | 8 | magic: `SNTEX001` |
+| 8 | 1 | outer format version: `1` |
+| 9 | 1 | algorithm suite: `1` (HKDF-SHA256 + AES-256-GCM) |
+| 10 | 2 | reserved, must be zero |
+| 12 | 16 | fresh random salt per export |
+| 28 | 12 | fresh random 96-bit nonce per export |
+| 40 | 8 | `paddedPlaintextLength` (u64 LE) |
+| 48 | 16 | reserved, must be zero |
+| 64 | paddedPlaintextLength | encrypted Inner payload + random padding |
+| end | 16 | AES-GCM authentication tag |
+
+File length must equal `64 + paddedPlaintextLength + 16`.
+
+- **Key**: a one-time random 256-bit exchange key generated per export and shown in grouped uppercase hex (same format as the recovery key), transferred out-of-band; it is never stored in the `.sntex` file.
+- **Key derivation**: `outerKey = HKDF-SHA256(ikm = exchangeKey, salt = header.salt, info = "ShotNoTrack/sntex/key/v1", length = 32)`.
+- **Encryption**: one AES-256-GCM instance encrypts the entire “Inner payload + random padding” stream with `AAD = full 64-byte outer header` and the 16-byte tag appended. BouncyCastle `GcmBlockCipher` streams the data, supporting large vaults without plaintext temporary files.
+- **Fresh randomness every export**: fresh salt, nonce, padding and one-time exchange key; two exports of identical content produce unrelated ciphertext and tags.
+- **Length padding**: `paddedPlaintextLength` rounds Inner length up to a multiple of 64 KiB; CSPRNG padding is inside the GCM plaintext and its length does not depend on Slot occupancy.
+
+### Inner portable payload
+
+Canonical little-endian TLV, uncompressed, with no platform fields, stable IDs or timestamps:
+
+| Offset | Length | Field |
+|---|---|---|
+| 0 | 8 | magic: `SNTEXPV1` |
+| 8 | 2 | Inner version: `1` |
+| 10 | 2 | reserved, must be zero |
+| 12 | 4 | `baseCount` (u32) |
+| 16 | 4 | `slotsPerBase` (u32) |
+| 20 | 4 | `slotBodySize` (u32) |
+| 24 | 8 | `innerLength` (u64, excludes outer padding) |
+
+Geometry uses Core's `VaultConfig` bounds (1–32 Bases, 1–128 Slots/Base, 16 KiB–10 MiB Slot body, total ≤ 4 GiB).
+
+Then, for each logical Base (`baseCount` times):
+
+1. **Portable Base header**
+   - `publicKeyLength` (u32) + ML-KEM-768 public key
+   - `salt` (16)
+   - `argonMemoryKib`, `argonIterations`, `argonParallelism` (u32 each)
+   - `privateNonce` (12)
+   - `privateCiphertextLength` (u32) + Base-password-encrypted ML-KEM private key ciphertext
+   - `privateTag` (16)
+   - `flags` (u32, preserving BaseHeader flags)
+2. **Logical Slot records**
+   - In logical index order `0 .. slotsPerBase-1`
+   - Raw fixed-size `slotRecordSize = SlotHeaderSize + slotBodySize` records, including unused random Slot records
+   - `SlotMapping` is omitted and regenerated randomly on import
+
+### Export/import semantics
+
+- **Export** needs only the unlocked vault header key HK; no Base passwords are required. It reads each Base's password-protected private-key material and logical Slot records.
+- **Import** verifies the outer GCM first, then creates a new native container (Android `.snt` / Windows `.sntw`) with a fresh HK, fresh recovery code, fresh journal and fresh random physical Slot mapping. Portable Base headers are re-encrypted under the new HK; Base passwords continue to work and unactivated Bases remain unactivated.
+- **Stripped**: `.snt`/`.sntw` envelope profiles, HK/recovery wraps, Android Keystore, Windows CNG/TPM slots, auto-unlock wraps, `VaultFlags`, platform settings, paths, file timestamps, journal history and source-platform metadata.
+- **Re-export**: an imported vault can be exported to a new `.sntex` with a freshly rebuilt portable Inner and fresh outer ciphertext, carrying no source-platform traces.
+
+### Anti-differential-analysis properties and limits
+
+Full-file single AES-GCM means every export uses a fresh salt/nonce/one-time key and re-encrypts every plaintext byte in one GCM stream; changing any Slot or byte changes the whole ciphertext/tag, and unchanged records do not share ciphertext blocks. There are no per-record stable nonces or fixed chunks. Portable payload length depends only on vault geometry (all fixed-size Slot records are present), and 64 KiB padding buckets hide geometry details. The header has no platform, path, time, device ID or stable vault ID.
+
+Residual risks: an intermediary still observes exchange timing, frequency, file count, size bucket and transport metadata; one-time-key forward secrecy depends on discarding the key and not reusing or exposing it; if the outer key leaks, Base passwords still protect content but stable raw Slot ciphertext inside the Inner can reveal which records changed (not their contents); endpoint compromise, memory/keyloggers, weak keys, old-file replay and staging/filesystem residue are out of scope; large imports need temporary disk space for a staging vault that is committed only after full tag verification.
+
+### Core API
+
+```csharp
+using ShotNoTrack.Core;
+
+// Export a whole vault; returns a one-time exchange key (show/transfer once)
+SntexExportResult export = SntexExchange.ExportVault(vault, @"C:\path\vault.sntex");
+
+// Import into a native target-platform vault; Base passwords survive, save the new recovery code
+using SntexImportResult import = SntexExchange.ImportVault(
+    @"C:\path\vault.sntex",
+    @"C:\path\new-vault.sntw",
+    export.ExchangeKey,
+    VaultEnvelopeProfile.Windows,
+    VaultFileTimestampObfuscation.AllTimestamps);
+```
+
+`ExportVault` generates a fresh random one-time key on every call; key reuse and passphrase mode are intentionally not provided in v1. Output is atomically replaced on success and no target vault or temporary file is left behind on failure.

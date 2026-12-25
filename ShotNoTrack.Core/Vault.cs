@@ -15,7 +15,7 @@ namespace ShotNoTrack.Core;
 /// Android Keystore authentication or the external recovery key) the file looks
 /// like random bytes.
 /// </summary>
-public sealed class Vault : IDisposable
+public sealed partial class Vault : IDisposable
 {
     private static readonly byte[] SlotMagic = "SNTSLOT1"u8.ToArray();
     private static readonly byte[] RecoveryKdfInfo = "ShotNoTrack/recovery-key/v4"u8.ToArray();
