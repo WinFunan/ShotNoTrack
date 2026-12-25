@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShotNoTrack.Core API Reference — Shot No Track</title>
+<meta name="description" content="Public API reference for the ShotNoTrack.Core library.">
+<link rel="icon" href="../assets/icon.png" type="image/png">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="header-inner">
+<a class="brand" href="../index.html"><img src="../assets/icon.png" alt="" width="30" height="30"><span>Shot No Track</span></a>
+<nav class="top-nav" aria-label="Primary"><a href="../index.html">Docs</a><a href="../core-api/index.html">Core API</a><a href="https://github.com/WinFunan/ShotNoTrack">GitHub</a><a href="https://github.com/WinFunan/ShotNoTrack/blob/main/LICENSE">License</a></nav>
+</div>
+</header>
+<div class="layout">
+<aside class="sidebar" aria-label="Core API navigation"><a class="sidebar-home" href="../index.html">← Docs home</a><a class="sidebar-title" href="index.html">ShotNoTrack.Core</a><div class="sidebar-label">API Reference</div><ul class="type-nav"><li><a href="InsufficientSlotsException.html"><span>InsufficientSlotsException</span><span class="kind-mini">Exception</span></a></li><li><a href="InvalidPasswordException.html"><span>InvalidPasswordException</span><span class="kind-mini">Exception</span></a></li><li><a href="JournalTransactionType.html"><span>JournalTransactionType</span><span class="kind-mini">Enum</span></a></li><li><a href="JpegSanitizer.html"><span>JpegSanitizer</span><span class="kind-mini">Static class</span></a></li><li><a href="MediaSlotSizing.html"><span>MediaSlotSizing</span><span class="kind-mini">Static class</span></a></li><li><a href="PinnedByteBuffer.html"><span>PinnedByteBuffer</span><span class="kind-mini">Sealed class</span></a></li><li><a href="PinnedCharBuffer.html"><span>PinnedCharBuffer</span><span class="kind-mini">Sealed class</span></a></li><li><a href="ShardedMediaReadResult.html"><span>ShardedMediaReadResult</span><span class="kind-mini">Record</span></a></li><li><a href="ShardedMediaWriteResult.html"><span>ShardedMediaWriteResult</span><span class="kind-mini">Record</span></a></li><li><a href="SlotClearPlan.html"><span>SlotClearPlan</span><span class="kind-mini">Record</span></a></li><li><a href="SlotClearResult.html"><span>SlotClearResult</span><span class="kind-mini">Record</span></a></li><li><a href="SlotInfo.html"><span>SlotInfo</span><span class="kind-mini">Record</span></a></li><li><a href="SlotMediaType.html"><span>SlotMediaType</span><span class="kind-mini">Enum</span></a></li><li><a href="SlotReadResult.html"><span>SlotReadResult</span><span class="kind-mini">Record</span></a></li><li><a href="SntexExchange.html"><span>SntexExchange</span><span class="kind-mini">Static class</span></a></li><li><a href="SntexExportResult.html"><span>SntexExportResult</span><span class="kind-mini">Record</span></a></li><li><a href="SntexImportResult.html"><span>SntexImportResult</span><span class="kind-mini">Record</span></a></li><li><a href="SntexKey.html"><span>SntexKey</span><span class="kind-mini">Static class</span></a></li><li><a href="Vault.html"><span>Vault</span><span class="kind-mini">Sealed class</span></a></li><li><a href="VaultConfig.html"><span>VaultConfig</span><span class="kind-mini">Record</span></a></li><li><a href="VaultEnvelopeLayout.html"><span>VaultEnvelopeLayout</span><span class="kind-mini">Record struct</span></a></li><li><a href="VaultEnvelopeProfile.html"><span>VaultEnvelopeProfile</span><span class="kind-mini">Enum</span></a></li><li><a href="VaultFileTimestampObfuscation.html"><span>VaultFileTimestampObfuscation</span><span class="kind-mini">Enum</span></a></li><li><a href="VaultFlags.html"><span>VaultFlags</span><span class="kind-mini">Enum</span></a></li><li><a href="VaultHeaderSession.html"><span>VaultHeaderSession</span><span class="kind-mini">Static class</span></a></li><li><a href="VaultLayout.html"><span>VaultLayout</span><span class="kind-mini">Static class</span></a></li><li><a href="VaultPaths.html"><span>VaultPaths</span><span class="kind-mini">Static class</span></a></li><li><a href="VaultRecoveryKey.html"><span>VaultRecoveryKey</span><span class="kind-mini">Static class</span></a></li><li><a href="VaultSession.html"><span>VaultSession</span><span class="kind-mini">Sealed class</span></a></li></ul></aside><main id="main" class="content">
+<nav class="breadcrumb" aria-label="Breadcrumb"><a href="../index.html">Docs</a><span>/</span><span>Core API</span></nav>
+<h1 class="page-title">ShotNoTrack.Core API</h1>
+<p class="lead">Public API reference for <code>ShotNoTrack.Core</code> 0.1.0-preview.5 (<code>net10.0</code>, <code>LGPL-3.0-or-later</code>).</p>
+<div class="notice"><strong>Experimental preview.</strong> The public API and vault format may change before <code>1.0.0</code>. This library has not undergone an independent security audit; do not use it as the sole archive for sensitive material.</div>
+<section id="quickstart"><h2>Quick start</h2><p>Install the preview package from NuGet, then create an encrypted vault with an external recovery code and Base passwords:</p><pre class="code-block"><code>dotnet add package ShotNoTrack.Core --prerelease</code></pre><pre class="code-block"><code>using ShotNoTrack.Core;
+
+var vaultPath = Path.Combine(Path.GetTempPath(), "shotnotrack-demo.snt");
+using var vault = Vault.Create(
+    vaultPath,
+    activatedPassword: "replace-with-a-strong-password",
+    activatedBaseIndex: 0);
+var recoveryCode = vault.TakeRecoveryCode(); // show once; store offline
+using var session = vault.UnlockBase(0, "replace-with-a-strong-password");
+session.SaveSlot(0, Encoding.UTF8.GetBytes("hello"), SlotMediaType.Text);</code></pre><p>See the <a href="https://github.com/WinFunan/ShotNoTrack/blob/main/ShotNoTrack.Core/README.md">Core README</a>, <a href="https://github.com/WinFunan/ShotNoTrack/blob/main/SNTEX.md">SNTEX.md</a> and the <a href="https://github.com/WinFunan/ShotNoTrack/blob/main/THREAT_MODEL.en.md">threat model</a> for security boundaries and limitations.</p></section>
+<section id="types"><h2>Public types</h2><div class="table-wrap"><table class="api-table"><thead><tr><th>Type</th><th>Kind</th><th>Summary</th></tr></thead><tbody><tr><td><a href="InsufficientSlotsException.html"><code>InsufficientSlotsException</code></a></td><td><span class="kind-badge">Exception</span></td><td><div class="doc doc-compact"><p>
+            Thrown when sharded media does not fit in the available contiguous free slots.
+            </p></div></td></tr><tr><td><a href="InvalidPasswordException.html"><code>InvalidPasswordException</code></a></td><td><span class="kind-badge">Exception</span></td><td><div class="doc doc-compact"><p>
+            Thrown when a Base password does not authenticate its encrypted private key.
+            </p></div></td></tr><tr><td><a href="JournalTransactionType.html"><code>JournalTransactionType</code></a></td><td><span class="kind-badge">Enum</span></td><td><div class="doc doc-compact"><p>
+            Type of encrypted write-ahead journal transaction.
+            </p></div></td></tr><tr><td><a href="JpegSanitizer.html"><code>JpegSanitizer</code></a></td><td><span class="kind-badge">Static class</span></td><td><div class="doc doc-compact"><p>
+            Rebuilds a JPEG while dropping metadata segments that can identify the
+            device, capture time, or location. All APPn and COM segments are removed
+            (EXIF, XMP, ICC, IPTC/Photoshop, maker notes, embedded thumbnails, etc.),
+            trailing bytes after EOI are discarded, and a minimal EXIF segment carrying
+            only the orientation tag is re-emitted when needed for correct display.
+            </p></div></td></tr><tr><td><a href="MediaSlotSizing.html"><code>MediaSlotSizing</code></a></td><td><span class="kind-badge">Static class</span></td><td><div class="doc doc-compact"><p>
+            Shared slot-count arithmetic for media capture/sharding. These helpers keep
+            the camera&#39;s size limit and the vault&#39;s write validation in agreement.
+            </p></div></td></tr><tr><td><a href="PinnedByteBuffer.html"><code>PinnedByteBuffer</code></a></td><td><span class="kind-badge">Sealed class</span></td><td><div class="doc doc-compact"><p>
+            Fixed-size pinned managed byte buffer for short-lived secrets (keys,
+            encoded passwords, recovery material). Pinning avoids extra GC compaction
+            copies; Dispose/clear overwrite the bytes with zeros. Managed memory cannot
+            be guaranteed to resist a privileged memory dump or swap, so this reduces
+            exposure rather than making it forensically impossible.
+            </p></div></td></tr><tr><td><a href="PinnedCharBuffer.html"><code>PinnedCharBuffer</code></a></td><td><span class="kind-badge">Sealed class</span></td><td><div class="doc doc-compact"><p>
+            Fixed-capacity pinned UTF-16 buffer used by the UI for password / recovery
+            input so typed secrets are not accumulated in immutable managed strings.
+            </p></div></td></tr><tr><td><a href="ShardedMediaReadResult.html"><code>ShardedMediaReadResult</code></a></td><td><span class="kind-badge">Record</span></td><td><div class="doc doc-compact"><p>
+            Reassembled media read from an encrypted index slot and its shard slots.
+            </p></div></td></tr><tr><td><a href="ShardedMediaWriteResult.html"><code>ShardedMediaWriteResult</code></a></td><td><span class="kind-badge">Record</span></td><td><div class="doc doc-compact"><p>
+            Result of writing a media object split across an index slot and shard slots.
+            </p></div></td></tr><tr><td><a href="SlotClearPlan.html"><code>SlotClearPlan</code></a></td><td><span class="kind-badge">Record</span></td><td><div class="doc doc-compact"><p>
+            Describes what clearing a slot will erase. For an Index slot,
+            <a href="SlotClearPlan.html#prop-ShardSlots"><code>ShardSlots</code></a> lists the shard slots referenced by its encrypted
+            index; clearing the index therefore clears the whole media group.
+            </p></div></td></tr><tr><td><a href="SlotClearResult.html"><code>SlotClearResult</code></a></td><td><span class="kind-badge">Record</span></td><td><div class="doc doc-compact"><p>
+            Result of clearing one standalone slot or an index plus all its shards.
+            </p></div></td></tr><tr><td><a href="SlotInfo.html"><code>SlotInfo</code></a></td><td><span class="kind-badge">Record</span></td><td><div class="doc doc-compact"><p>
+            Logical slot metadata: slot index, media type and plaintext length in bytes.
+            </p></div></td></tr><tr><td><a href="SlotMediaType.html"><code>SlotMediaType</code></a></td><td><span class="kind-badge">Enum</span></td><td><div class="doc doc-compact"><p>
+            Media type stored in a slot&#39;s encrypted manifest metadata.
+            </p></div></td></tr><tr><td><a href="SlotReadResult.html"><code>SlotReadResult</code></a></td><td><span class="kind-badge">Record</span></td><td><div class="doc doc-compact"><p>
+            Logical slot metadata together with its decrypted payload bytes.
+            </p></div></td></tr><tr><td><a href="SntexExchange.html"><code>SntexExchange</code></a></td><td><span class="kind-badge">Static class</span></td><td><div class="doc doc-compact"><p>
+             Whole-vault Shot No Track Exchange (<code>.sntex</code>) export/import.
+            
+             The exchange file carries portable, platform-neutral vault cryptography
+             (Base password-protected ML-KEM private keys and opaque fixed-size logical
+             Slot records) and never platform envelopes such as .snt/.sntw headers,
+             Keystore/CNG wraps, auto-unlock keys, timestamps, paths or settings.
+            
+             The whole portable payload is encrypted with one AES-256-GCM invocation
+             using a fresh random salt, nonce and key derived from a one-time exchange
+             key for every export. Import creates a fresh native vault (new header key,
+             new recovery code, new Slot mapping) while preserving Base passwords.
+             </p></div></td></tr><tr><td><a href="SntexExportResult.html"><code>SntexExportResult</code></a></td><td><span class="kind-badge">Record</span></td><td><div class="doc doc-compact"><p>
+            Result of exporting a whole vault to a <code>.sntex</code> file. The exchange key
+            is a one-time 256-bit secret that the caller must show/transfer out-of-band;
+            it is not stored in the file.
+            </p></div></td></tr><tr><td><a href="SntexImportResult.html"><code>SntexImportResult</code></a></td><td><span class="kind-badge">Record</span></td><td><div class="doc doc-compact"><p>
+            Result of importing a <code>.sntex</code> file into a newly created native vault.
+            The recovery code belongs to the new vault and must be saved by the user.
+            </p></div></td></tr><tr><td><a href="SntexKey.html"><code>SntexKey</code></a></td><td><span class="kind-badge">Static class</span></td><td><div class="doc doc-compact"><p>
+            One-time 256-bit exchange key for <code>.sntex</code> files. The key is generated
+            per export, shown to the user as grouped uppercase hex, and must be passed
+            out-of-band to the importer. It is never stored inside the exchange file.
+            </p></div></td></tr><tr><td><a href="Vault.html"><code>Vault</code></a></td><td><span class="kind-badge">Sealed class</span></td><td><div class="doc doc-compact"><p>
+             A single pre-allocated, random-filled container.
+            
+             Version 4 removes the plaintext manifest and encrypts the header envelope,
+             journal metadata and base headers. Without the header key (unwrapped via
+             Android Keystore authentication or the external recovery key) the file looks
+             like random bytes.
+             </p></div></td></tr><tr><td><a href="VaultConfig.html"><code>VaultConfig</code></a></td><td><span class="kind-badge">Record</span></td><td><div class="doc doc-compact"><p>
+            Per-vault geometry. Stored in the plaintext manifest at offset 0.
+            </p></div></td></tr><tr><td><a href="VaultEnvelopeLayout.html"><code>VaultEnvelopeLayout</code></a></td><td><span class="kind-badge">Record struct</span></td><td><div class="doc doc-compact"><p>
+            Resolved byte offsets for one header-envelope layout profile
+            (<code>.snt</code> standard or <code>.sntw</code> Windows).
+            </p></div></td></tr><tr><td><a href="VaultEnvelopeProfile.html"><code>VaultEnvelopeProfile</code></a></td><td><span class="kind-badge">Enum</span></td><td><div class="doc doc-compact"><p>
+            Header-envelope field layout. Both profiles use the same 512-byte
+            random-looking outer envelope and the same manifest/journal/Base geometry;
+            only the field positions inside the envelope differ so that the Windows
+            profile can carry a full inline CNG wrap slot without an external sidecar
+            file. Standard is the Android/tests v4 layout (.snt); Windows is the
+            desktop layout (.sntw).
+            </p></div></td></tr><tr><td><a href="VaultFileTimestampObfuscation.html"><code>VaultFileTimestampObfuscation</code></a></td><td><span class="kind-badge">Enum</span></td><td><div class="doc doc-compact"><p>
+            Host-selected file timestamp obfuscation policy for an open vault.
+            ManifestDefault preserves the v4 manifest bit behavior (mtime only when
+            AutoMtimeObfuscation is set). Disabled skips timestamp changes after
+            container operations. AllTimestamps randomizes creation, last-access,
+            last-write and (on Windows, best-effort) change timestamps to varied past
+            values after container operations.
+            </p></div></td></tr><tr><td><a href="VaultFlags.html"><code>VaultFlags</code></a></td><td><span class="kind-badge">Enum</span></td><td><div class="doc doc-compact"><p>
+            Manifest flags at offset 24. Bits other than the ones listed here are
+            reserved and must be zero. Bit 0 enables automatic mtime obfuscation after
+            writes and cover traffic; new vaults enable it by default.
+            </p></div></td></tr><tr><td><a href="VaultHeaderSession.html"><code>VaultHeaderSession</code></a></td><td><span class="kind-badge">Static class</span></td><td><div class="doc doc-compact"><p>
+            In-process header-key cache implementing the N-minute authentication grace
+            period. Nothing here is persisted; a process restart always requires
+            Keystore authentication or the external recovery key. The cached key lives
+            in a pinned buffer and is zeroed on expiry or explicit clear.
+            </p></div></td></tr><tr><td><a href="VaultLayout.html"><code>VaultLayout</code></a></td><td><span class="kind-badge">Static class</span></td><td><div class="doc doc-compact"><p>
+             Container layout constants. Per-vault values (base count, slots per base,
+             slot body size) live in <a href="VaultConfig.html"><code>VaultConfig</code></a> and in the 64-byte
+             manifest at the start of the container.
+            
+             The remainder of the container is filled with CSPRNG bytes at creation.
+             A base is a logical region inside the container. Its header contains the
+             base ML-KEM public key and an encrypted ML-KEM private key. Slots are
+             fixed-size records; unused slots are left as random bytes, so there is no
+             on-disk &quot;used&quot; bitmap.
+             </p></div></td></tr><tr><td><a href="VaultPaths.html"><code>VaultPaths</code></a></td><td><span class="kind-badge">Static class</span></td><td><div class="doc doc-compact"><p>
+            Default local vault directory and container path helpers.
+            </p></div></td></tr><tr><td><a href="VaultRecoveryKey.html"><code>VaultRecoveryKey</code></a></td><td><span class="kind-badge">Static class</span></td><td><div class="doc doc-compact"><p>
+            256-bit external recovery key for the encrypted vault header. The code is
+            formatted as uppercase hex groups and must be stored outside the app.
+            </p></div></td></tr><tr><td><a href="VaultSession.html"><code>VaultSession</code></a></td><td><span class="kind-badge">Sealed class</span></td><td><div class="doc doc-compact"><p>
+            An unlocked view of one base. The ML-KEM private key lives only in this
+            object&#39;s memory and is released on Dispose.
+            </p></div></td></tr></tbody></table></div></section>
+</main>
+</div>
+<footer class="site-footer"><div class="footer-inner"><span>Shot No Track Core API · <code>LGPL-3.0-or-later</code> · Experimental preview, not independently security-audited.</span><span><a href="https://github.com/WinFunan/ShotNoTrack">Source on GitHub</a></span></div></footer>
+</body>
+</html>

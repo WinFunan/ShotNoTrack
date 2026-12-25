@@ -1,28 +1,28 @@
-# Simple workflow for deploying static content to GitHub Pages
-name: Deploy static content to Pages
+# Publish the static documentation site under docs/ to GitHub Pages.
+name: Deploy docs to GitHub Pages
 
 on:
-  # Runs on pushes targeting the default branch
   push:
     branches: ["main"]
-
-  # Allows you to run this workflow manually from the Actions tab
+    paths:
+      - "docs/**"
+      - ".github/workflows/PagesUpload.yml"
   workflow_dispatch:
 
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
+# Least privilege for Pages deployment: read the repo, publish the Pages artifact,
+# and exchange the OIDC token used by deploy-pages.
 permissions:
   contents: read
   pages: write
   id-token: write
 
-# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
-# However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
+# Allow only one concurrent deployment, skipping runs queued between the
+# in-progress and latest queued run; do not cancel an in-progress deployment.
 concurrency:
   group: "pages"
   cancel-in-progress: false
 
 jobs:
-  # Single deploy job since we're just deploying
   deploy:
     environment:
       name: github-pages
@@ -30,32 +30,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-        
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
       - name: Setup Pages
-        uses: actions/configure-pages@v5
-        
-      # 新增步骤：准备需要发布的文件到临时目录
-      - name: Prepare publish files
-        run: |
-          # 创建用于存放发布文件的临时目录
-          mkdir publish_dir
-          
-          # 1. 复制指定的 Markdown 文件 (如果文件存在则复制，避免报错)
-          [ -f PRIVACY.md ] && cp PRIVACY.md publish_dir/ || true
-          [ -f PRIVACY_en.md ] && cp PRIVACY_en.md publish_dir/ || true
-          
-          # 2. 复制 docs 文件夹 (如果存在则递归复制)
-          if [ -d "docs" ]; then
-            cp -r docs publish_dir/
-          fi
-          
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+
+      - name: Upload docs artifact
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
-          # 修改点：上传刚刚准备好的临时目录，而不是整个仓库根目录
-          path: 'publish_dir'
-          
+          path: docs
+
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

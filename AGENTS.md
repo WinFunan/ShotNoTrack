@@ -26,12 +26,14 @@
 |---|---|---|
 | `ShotNoTrack.Core/` | 纯 .NET 10 核心库：Vault/密码学/布局/WAL/分片/JPEG 清洗/`.sntex` 交换格式 | `LGPL-3.0-or-later` |
 | `ShotNoTrack.Core.Tests/` | xUnit 集成、故障注入、确定性模糊测试 | `LGPL-3.0-or-later` |
+| `docs/` | GitHub Pages 静态站点：目前只发布 Core API 文档（`index.html`、`core-api/`、`assets/`、`.nojekyll`） | WFPL，除非另有说明 |
 | `ShotNoTrack/` | 共享 Avalonia UI：`Views/`、`ViewModels/`、`Services/`、本地化与偏好 | `LicenseRef-WinFunan-Partial-1.1` |
 | `ShotNoTrack.Android/` | Android 宿主：CameraX、Keystore/BiometricPrompt、`FLAG_SECURE`、Danger Mode | WFPL |
 | `ShotNoTrack.Desktop/` | Windows 宿主：CNG/TPM + Windows Hello、DirectShow 相机、窗口捕获排除、危险模式、MSIX 资源 | WFPL |
 | `ShotNoTrack.Desktop/Packaging/` | MSIX 打包资源与 `SelfSignAndInstallMsix.bat` | WFPL，第三方除外 |
 | `ShotNoTrack.Desktop/ThirdParty/secile/` | vendored MIT `UsbCamera` / `MotionJPEGWriter`；保留上游许可与本地补丁说明 | MIT |
 | `.github/workflows/` | Android、Windows、模拟器冒烟、CodeQL、NuGet、Pages CI | 项目配置许可 |
+| `.github/scripts/CoreApiDocs/` | 从 Core 程序集与 XML 注释生成 `docs/` 静态 API 文档的小工具 | WFPL |
 | 根目录文档与 `LICENSING.md` | 产品、安全、威胁模型、交换格式、许可与政策 | WFPL，除非另有说明 |
 
 关键 Core 文件：
@@ -100,6 +102,21 @@ dotnet build ShotNoTrack.Android/ShotNoTrack.Android.csproj -c Debug -f net10.0-
 - 不要侧载 Fast Deployment 构建；CI/手工安装使用 `EmbedAssembliesIntoApk=true` 的 APK。
 - Android 完整构建在 Linux CI 上执行；本仓库当前没有 Android instrumentation tests，平台胶水依赖
   编译检查、模拟器冒烟与人工验证。
+
+Core API 文档（GitHub Pages，输出到 `docs/`）：
+
+```powershell
+dotnet run --project .github/scripts/CoreApiDocs/CoreApiDocs.csproj -- docs
+```
+
+- 生成器通过反射读取 `ShotNoTrack.Core` 的公开类型/成员，并合并 XML 文档注释，输出
+  `docs/index.html`、`docs/core-api/*.html`、`docs/assets/site.css`、`docs/assets/icon.png` 与
+  `docs/.nojekyll`（同时清理旧的 `docs/core-api/`）。
+- `docs/core-api/` 下的 HTML 与 `docs/index.html` 是生成产物，不要手工编辑；改生成器或 Core 的
+  公开 API/XML 注释后重新运行上述命令并提交。`docs/` 目前只放 Core API 文档，不把其他项目文档复制进去。
+- Pages workflow（`.github/workflows/PagesUpload.yml`）直接上传 `docs/`，仅在 `docs/**` 或该 workflow
+  变更时自动部署，也支持手动 `workflow_dispatch`；Action 固定到完整 commit SHA。修改文档结构调整生成器
+  和 workflow 的路径配置。
 
 NuGet 只发布 `ShotNoTrack.Core`：
 
@@ -202,7 +219,9 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
   只读权限，不上传资产。
 - `.github/workflows/nuget.yml`：`core-v<version>` tag 触发 Core 测试、pack 与 NuGet 发布；
   需要 `nuget` 环境保护/审批配置。
-- `.github/workflows/codeql.yml` 与 Pages workflow：分别做代码扫描与文档 Pages 发布。
+- `.github/workflows/codeql.yml` 与 `.github/workflows/PagesUpload.yml`：分别做代码扫描与
+  `docs/` 的 GitHub Pages 发布（目前只发布 Core API 文档与 `index.html`；使用最小权限和固定 SHA 的
+  Actions）。
 - 不要削弱工作流最小权限、去掉第三方 Action 的完整 commit SHA 固定或把签名 Secrets 暴露给普通
   构建。Windows MSIX 当前不生成 SLSA Artifact Attestation；Artifact Attestation 仅适用于
   Android APK，不要在文档或 release note 中混淆。
@@ -215,6 +234,9 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
   修改目标框架/裁剪平台代码来绕过构建。
 - **Windows 工作区/编码**：仓库使用 `.gitattributes` 管理 LF/CRLF；以 `read`/`edit` 工具的 UTF-8
   内容为准，不要用会破坏中文的终端管道重写文档。
+- **`docs/` 生成物**：不要手工编辑 `docs/core-api/*.html`、`docs/index.html`、`docs/assets/site.css`
+  或 `docs/assets/icon.png`；运行 `.github/scripts/CoreApiDocs` 重新生成并检查链接。不要把其他文档
+  或临时文件放进 `docs/`，除非任务明确要求扩展 Pages 内容。
 - **不要删除运行期保护来简化测试**：例如 Windows 捕获排除、Danger Mode 清理、随机位置挑战、
   Slot 空闲校验、`.sntex` staging 清理；测试应适配这些保护而非绕过它们。
 - **提交前检查**：

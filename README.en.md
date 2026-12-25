@@ -85,6 +85,7 @@ For building the Windows desktop app, MSIX packaging/signing, the self-sign/inst
 - [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md) — LGPL/GPLv3 section 7 additional permission for Google Play distribution
 - [CLA.md](CLA.md) — contributor license agreement for the LGPL core
 - [SNTEX.md](SNTEX.md) — `.sntex` whole-vault exchange format, one-time key and anti-differential design
+- [Core API reference (GitHub Pages)](https://winfunan.github.io/ShotNoTrack/core-api/) — `ShotNoTrack.Core` public API reference published from `docs/`
 - [Windows desktop & MSIX](WINDOWS.md) — Windows desktop capabilities, limitations, build/sign/install and validation status
 - [Roadmap and future design](THREAT_MODEL.en.md#6-future-work-and-technical-design) — KeySlot, slot-level steganography, floating-window capture, etc.
 

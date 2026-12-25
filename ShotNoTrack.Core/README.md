@@ -125,11 +125,13 @@ stored in the inline slot. `Vault.Open`/`Vault.OpenWithHeaderKey` auto-detect
 the envelope profile from authenticated manifest decryption, and
 `Vault.ReadKeystoreWrap(path, VaultEnvelopeProfile.Windows)` or the instance
 `ReadKeystoreWrap()` reads the profile-appropriate keystore wrap slot. Standard
-`.snt` Android/test behavior is unchanged. A future unified exchange format is
-planned to reconcile the two profiles.
+`.snt` Android/test behavior is unchanged. Cross-platform whole-vault exchange
+is provided by `.sntex` (`SntexExchange`, see `SNTEX.md`); client import/export
+UI is not wired yet.
 
 ## Documentation
 
+- [Core API reference (GitHub Pages)](https://winfunan.github.io/ShotNoTrack/core-api/)
 - [Project README](https://github.com/WinFunan/ShotNoTrack/blob/main/README.en.md)
 - [Threat model and technical design](https://github.com/WinFunan/ShotNoTrack/blob/main/THREAT_MODEL.en.md)
 - [Security policy](https://github.com/WinFunan/ShotNoTrack/blob/main/SECURITY.md)

@@ -2,6 +2,9 @@
 // LGPL/GPLv3 additional permission for Google Play distribution: see GPL-ADDITIONAL-PERMISSIONS.md.
 namespace ShotNoTrack.Core;
 
+/// <summary>
+/// Media type stored in a slot's encrypted manifest metadata.
+/// </summary>
 public enum SlotMediaType : uint
 {
     Unknown = 0,
@@ -14,8 +17,14 @@ public enum SlotMediaType : uint
     File = 7,
 }
 
+/// <summary>
+/// Logical slot metadata: slot index, media type and plaintext length in bytes.
+/// </summary>
 public sealed record SlotInfo(int Index, SlotMediaType Type, int Length);
 
+/// <summary>
+/// Logical slot metadata together with its decrypted payload bytes.
+/// </summary>
 public sealed record SlotReadResult(SlotInfo Info, byte[] Data);
 
 /// <summary>
@@ -58,6 +67,9 @@ public sealed record SlotClearResult(
     SlotMediaType Type,
     IReadOnlyList<int> ClearedSlots);
 
+/// <summary>
+/// Thrown when a Base password does not authenticate its encrypted private key.
+/// </summary>
 public sealed class InvalidPasswordException : Exception
 {
     public InvalidPasswordException(string message) : base(message)
@@ -65,6 +77,9 @@ public sealed class InvalidPasswordException : Exception
     }
 }
 
+/// <summary>
+/// Thrown when sharded media does not fit in the available contiguous free slots.
+/// </summary>
 public sealed class InsufficientSlotsException : Exception
 {
     public InsufficientSlotsException(int requiredSlots, int availableSlots, int startSlotIndex)

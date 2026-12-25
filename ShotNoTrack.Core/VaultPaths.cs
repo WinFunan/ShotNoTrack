@@ -2,6 +2,9 @@
 // LGPL/GPLv3 additional permission for Google Play distribution: see GPL-ADDITIONAL-PERMISSIONS.md.
 namespace ShotNoTrack.Core;
 
+/// <summary>
+/// Default local vault directory and container path helpers.
+/// </summary>
 public static class VaultPaths
 {
     public static string DefaultVaultDirectory

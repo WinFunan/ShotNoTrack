@@ -31,6 +31,10 @@ public enum VaultFileTimestampObfuscation
     AllTimestamps = 2,
 }
 
+/// <summary>
+/// Resolved byte offsets for one header-envelope layout profile
+/// (<c>.snt</c> standard or <c>.sntw</c> Windows).
+/// </summary>
 public readonly record struct VaultEnvelopeLayout(
     VaultEnvelopeProfile Profile,
     int ManifestNonceOffset,
@@ -227,6 +231,9 @@ public static class VaultLayout
     public const int DefaultArgonParallelism = 4;
 }
 
+/// <summary>
+/// Type of encrypted write-ahead journal transaction.
+/// </summary>
 public enum JournalTransactionType : uint
 {
     SlotWrite = 1,
