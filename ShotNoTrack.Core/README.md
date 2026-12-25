@@ -12,7 +12,7 @@ Android host or Avalonia UI projects, which are separately licensed under the
 WinFunan Partial Licence.
 
 > **Important:** Shot No Track has undergone multiple rounds of code self-review
-> and fuzzing, but it is still an Android prototype and this library has not
+> and fuzzing, but it is still an early prototype and this library has not
 > undergone an independent security audit. The project's current high-level goal
 > is to reach a stage where it has sufficient resources to obtain an independent
 > security audit. You may experimentally store some moderately sensitive
@@ -33,7 +33,7 @@ dotnet add package ShotNoTrack.Core --prerelease
 or pin the preview version explicitly:
 
 ```bash
-dotnet add package ShotNoTrack.Core --version 0.1.0-preview.2
+dotnet add package ShotNoTrack.Core --version 0.1.0-preview.5
 ```
 
 ## Quick start
@@ -86,6 +86,47 @@ using (var session = reopened.UnlockBase(0, basePassword))
 `Vault.Create` produces the one-time recovery code; the Base password protects
 the Base's ML-KEM private key. Writing to a Base that has never been activated
 is possible with only its public key, but that data is permanently unrecoverable.
+
+### `.sntex` whole-vault exchange
+
+`SntexExchange.ExportVault(vault, outputPath)` exports a whole vault into a
+platform-neutral `.sntex` file and returns a one-time 256-bit exchange key.
+`SntexExchange.ImportVault(...)` imports it into a newly created native vault
+on the target platform, preserving Base passwords while generating a new header
+key, recovery code and random Slot mapping. `.sntex` uses one streaming
+AES-256-GCM encryption per export with a fresh random salt/nonce and HKDF key
+derived from the one-time exchange key; it strips `.snt`/`.sntw` envelopes,
+Keystore/CNG/auto-unlock wraps, timestamps, paths and platform metadata. See
+[SNTEX.md](https://github.com/WinFunan/ShotNoTrack/blob/main/SNTEX.md) for the
+wire format and security notes.
+
+### File timestamp obfuscation
+
+`Vault.FileTimestampObfuscation` lets a host choose the post-operation file
+timestamp policy: `ManifestDefault` (existing v4 manifest-driven mtime
+randomization only), `Disabled` (no timestamp changes), or `AllTimestamps`
+(best-effort randomization of creation, last-access, last-write and, on
+Windows, change timestamps to varied times 2–365 days in the past). The same
+value can be passed to `Vault.Create`, `Vault.Open` and
+`Vault.OpenWithHeaderKey`; `Vault.ApplyFileTimestampObfuscation()` applies it
+immediately. Timestamp changes are best-effort and filesystem, sync, backup or
+filesystem-log behavior may still retain real activity metadata.
+
+### Envelope profiles (`.snt` / `.sntw`)
+
+`Vault.Create(..., envelopeProfile: VaultEnvelopeProfile.Windows)` creates a
+Windows-profile container (conventionally `vault.sntw`) that keeps the same
+512-byte random-looking header and file geometry as the standard `.snt` v4
+layout, but re-lays the header envelope to include a 268-byte inline CNG wrap
+slot (recovery 76 + manifest 92 + auto-unlock 76 + CNG 268 = 512 bytes). The
+non-exportable CNG private key remains in the platform key store; only its
+RSA-2048 OAEP-SHA256 wrapped vault header key, metadata and a 10-byte token are
+stored in the inline slot. `Vault.Open`/`Vault.OpenWithHeaderKey` auto-detect
+the envelope profile from authenticated manifest decryption, and
+`Vault.ReadKeystoreWrap(path, VaultEnvelopeProfile.Windows)` or the instance
+`ReadKeystoreWrap()` reads the profile-appropriate keystore wrap slot. Standard
+`.snt` Android/test behavior is unchanged. A future unified exchange format is
+planned to reconcile the two profiles.
 
 ## Documentation
 

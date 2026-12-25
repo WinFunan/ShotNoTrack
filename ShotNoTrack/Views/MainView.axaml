@@ -36,12 +36,35 @@
                            FontSize="11"
                            Opacity="0.7"
                            TextWrapping="Wrap" />
+                <StackPanel Spacing="4"
+                            IsVisible="{Binding IsDangerEmergencyExitVisible}"
+                            Margin="20,0,0,0">
+                    <Button Content="{Binding L.DangerEmergencyExitButton}"
+                            Command="{Binding DangerEmergencyExitCommand}"
+                            Background="#FF8B1E1E"
+                            Foreground="White"
+                            HorizontalAlignment="Left" />
+                    <TextBlock Text="{Binding L.DangerEmergencyExitHint}"
+                               FontSize="11"
+                               Opacity="0.7"
+                               TextWrapping="Wrap" />
+                </StackPanel>
                 <CheckBox Content="{Binding L.DangerEnhancedStressLabel}"
                           IsChecked="{Binding IsDangerEnhancedStressEnabled, Mode=TwoWay}"
-                          IsVisible="{Binding IsDangerModeEnabled}"
+                          IsVisible="{Binding IsDangerEnhancedStressOptionVisible}"
                           Margin="20,0,0,0" />
                 <TextBlock Text="{Binding L.DangerEnhancedStressHint}"
-                           IsVisible="{Binding IsDangerModeEnabled}"
+                           IsVisible="{Binding IsDangerEnhancedStressOptionVisible}"
+                           FontSize="11"
+                           Opacity="0.7"
+                           TextWrapping="Wrap"
+                           Margin="20,0,0,0" />
+                <CheckBox Content="{Binding L.DangerPcHoldKeyLabel}"
+                          IsChecked="{Binding IsDangerPcHoldKeyEnabled, Mode=TwoWay}"
+                          IsVisible="{Binding IsDangerPcHoldKeyOptionVisible}"
+                          Margin="20,0,0,0" />
+                <TextBlock Text="{Binding L.DangerPcHoldKeyHint}"
+                           IsVisible="{Binding IsDangerPcHoldKeyOptionVisible}"
                            FontSize="11"
                            Opacity="0.7"
                            TextWrapping="Wrap"
@@ -134,9 +157,11 @@
                             Margin="0,0,8,8" />
                     <Button Content="{Binding L.CapturePhotoButton}"
                             Command="{Binding CapturePhotoCommand}"
+                            IsVisible="{Binding IsCameraAvailable}"
                             Margin="0,0,8,8" />
                     <Button Content="{Binding L.CaptureVideoButton}"
                             Command="{Binding CaptureVideoCommand}"
+                            IsVisible="{Binding IsCameraAvailable}"
                             Margin="0,0,8,8" />
                     <Button Content="{Binding L.ActivateButton}"
                             Command="{Binding ActivateBaseCommand}"
@@ -197,11 +222,60 @@
                             Foreground="White"
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Center" />
+                    <StackPanel Spacing="4"
+                                IsVisible="{Binding IsVaultLocationControlAvailable}">
+                        <TextBlock Text="{Binding L.VaultLocationHeading}"
+                                   Foreground="White"
+                                   FontWeight="SemiBold"
+                                   Margin="0,8,0,0" />
+                        <TextBlock Text="{Binding VaultPath}"
+                                   Foreground="#B0B0B0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <Button Content="{Binding L.VaultLocationChooseButton}"
+                                Command="{Binding ChooseVaultLocationCommand}"
+                                Background="#33FFFFFF"
+                                Foreground="White"
+                                HorizontalAlignment="Left" />
+                    </StackPanel>
                     <TextBlock Text="{Binding Status}"
                                Foreground="#E0E0E0"
                                FontSize="12"
                                TextWrapping="Wrap"
                                Margin="0,4,0,0" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Desktop: manual container location selection when location persistence is off -->
+        <Border IsVisible="{Binding IsVaultLocationSelectionRequired}" Background="#FA141414">
+            <ScrollViewer>
+                <StackPanel Margin="24" Spacing="12" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding L.VaultLocationRequiredTitle}"
+                               FontSize="26"
+                               FontWeight="Bold"
+                               Foreground="White"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding L.VaultLocationRequiredHint}"
+                               Foreground="#C8C8C8"
+                               TextWrapping="Wrap" />
+                    <CheckBox Content="{Binding L.VaultLocationDoNotPersistLabel}"
+                              IsChecked="{Binding DoNotPersistVaultLocation, Mode=TwoWay}"
+                              Foreground="White" />
+                    <TextBlock Text="{Binding L.VaultLocationDoNotPersistHint}"
+                               Foreground="#B0B0B0"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
+                    <Button Content="{Binding L.VaultLocationChooseButton}"
+                            Command="{Binding ChooseVaultLocationCommand}"
+                            Background="#FF2D6CDF"
+                            Foreground="White"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center" />
+                    <TextBlock Text="{Binding Status}"
+                               Foreground="#E0E0E0"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
                 </StackPanel>
             </ScrollViewer>
         </Border>
@@ -259,36 +333,42 @@
                               IsChecked="{Binding IsPrivacyPolicyAccepted, Mode=TwoWay}"
                               Foreground="White"
                               Margin="0,4,0,0" />
-                    <CheckBox Content="{Binding L.AccessibilityBlockLabel}"
-                              IsChecked="{Binding IsAccessibilityBlocked, Mode=TwoWay}"
-                              Foreground="White"
-                              Margin="0,6,0,0" />
-                    <TextBlock Text="{Binding L.AccessibilityBlockOobeHint}"
-                               Foreground="#B0B0B0"
-                               FontSize="12"
-                               TextWrapping="Wrap" />
-                    <CheckBox Content="{Binding L.TapjackingProtectionLabel}"
-                              IsChecked="{Binding IsTapjackingProtectionEnabled, Mode=TwoWay}"
-                              Foreground="White"
-                              Margin="0,6,0,0" />
-                    <TextBlock Text="{Binding L.TapjackingProtectionOobeHint}"
-                               Foreground="#B0B0B0"
-                               FontSize="12"
-                               TextWrapping="Wrap" />
-                    <CheckBox Content="{Binding L.CoverTrafficLabel}"
-                              IsChecked="{Binding AutoCoverTrafficOnScreenOff, Mode=TwoWay}"
-                              Foreground="White" />
-                    <TextBlock Text="{Binding L.CoverTrafficHint}"
-                               Foreground="#B0B0B0"
-                               FontSize="12"
-                               TextWrapping="Wrap" />
-                    <CheckBox Content="{Binding L.MtimeFlipLabel}"
-                              IsChecked="{Binding FlipMtimeOnScreenOff, Mode=TwoWay}"
-                              Foreground="White" />
-                    <TextBlock Text="{Binding L.MtimeFlipHint}"
-                               Foreground="#B0B0B0"
-                               FontSize="12"
-                               TextWrapping="Wrap" />
+                    <StackPanel Spacing="4"
+                                IsVisible="{Binding IsAndroidPrivacyControlsAvailable}">
+                        <CheckBox Content="{Binding L.AccessibilityBlockLabel}"
+                                  IsChecked="{Binding IsAccessibilityBlocked, Mode=TwoWay}"
+                                  Foreground="White"
+                                  Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding L.AccessibilityBlockOobeHint}"
+                                   Foreground="#B0B0B0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <CheckBox Content="{Binding L.TapjackingProtectionLabel}"
+                                  IsChecked="{Binding IsTapjackingProtectionEnabled, Mode=TwoWay}"
+                                  Foreground="White"
+                                  Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding L.TapjackingProtectionOobeHint}"
+                                   Foreground="#B0B0B0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Spacing="4"
+                                IsVisible="{Binding IsScreenOffMaintenanceAvailable}">
+                        <CheckBox Content="{Binding L.CoverTrafficLabel}"
+                                  IsChecked="{Binding AutoCoverTrafficOnScreenOff, Mode=TwoWay}"
+                                  Foreground="White" />
+                        <TextBlock Text="{Binding L.CoverTrafficHint}"
+                                   Foreground="#B0B0B0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <CheckBox Content="{Binding L.MtimeFlipLabel}"
+                                  IsChecked="{Binding FlipMtimeOnScreenOff, Mode=TwoWay}"
+                                  Foreground="White" />
+                        <TextBlock Text="{Binding L.MtimeFlipHint}"
+                                   Foreground="#B0B0B0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
                     <CheckBox Content="{Binding L.OobeKeystoreLabel}"
                               IsChecked="{Binding IsOobeKeystoreRequested, Mode=TwoWay}"
                               IsVisible="{Binding IsKeystoreHeaderAvailable}"
@@ -299,6 +379,33 @@
                                Foreground="#B0B0B0"
                                FontSize="12"
                                TextWrapping="Wrap" />
+                    <StackPanel Spacing="4"
+                                IsVisible="{Binding IsVaultLocationControlAvailable}">
+                        <TextBlock Text="{Binding L.VaultLocationHeading}"
+                                   Foreground="White"
+                                   FontWeight="SemiBold"
+                                   Margin="0,8,0,0" />
+                        <TextBlock Text="{Binding L.VaultLocationHint}"
+                                   Foreground="#B0B0B0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding VaultPath}"
+                                   Foreground="#D0D0D0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <Button Content="{Binding L.VaultLocationChooseButton}"
+                                Command="{Binding ChooseVaultLocationCommand}"
+                                Background="#33FFFFFF"
+                                Foreground="White"
+                                HorizontalAlignment="Left" />
+                        <CheckBox Content="{Binding L.VaultLocationDoNotPersistLabel}"
+                                  IsChecked="{Binding DoNotPersistVaultLocation, Mode=TwoWay}"
+                                  Foreground="White" />
+                        <TextBlock Text="{Binding L.VaultLocationDoNotPersistHint}"
+                                   Foreground="#B0B0B0"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
                     <Button Content="{Binding L.OobeStartButton}"
                             Command="{Binding CompleteOobeCommand}"
                             IsEnabled="{Binding IsPrivacyPolicyAccepted}"
@@ -384,29 +491,93 @@
                                     Background="#33FFFFFF"
                                     Foreground="White" />
                         </StackPanel>
-                        <TextBlock Text="{Binding L.StartupScreenHeading}"
-                                   FontWeight="SemiBold"
-                                   Foreground="White"
-                                   Margin="0,8,0,0" />
-                        <TextBlock Text="{Binding L.StartupScreenHint}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding L.StartupCurrentMain}"
-                                   IsVisible="{Binding IsStartupMain}"
-                                   Foreground="#D0D0D0" />
-                        <TextBlock Text="{Binding L.StartupCurrentCamera}"
-                                   IsVisible="{Binding IsStartupCamera}"
-                                   Foreground="#D0D0D0" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Content="{Binding L.StartupMainOption}"
-                                    Command="{Binding SetStartupMainCommand}"
+                        <StackPanel Spacing="8"
+                                    IsVisible="{Binding IsCameraAvailable}">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="{Binding L.StartupScreenHeading}"
+                                           FontWeight="SemiBold"
+                                           Foreground="White"
+                                           Margin="0,8,0,0" />
+                                <TextBlock Text="{Binding L.StartupScreenHint}"
+                                           Foreground="#B0B0B0"
+                                           FontSize="12"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding L.StartupCurrentMain}"
+                                           IsVisible="{Binding IsStartupMain}"
+                                           Foreground="#D0D0D0" />
+                                <TextBlock Text="{Binding L.StartupCurrentCamera}"
+                                           IsVisible="{Binding IsStartupCamera}"
+                                           Foreground="#D0D0D0" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="{Binding L.StartupMainOption}"
+                                            Command="{Binding SetStartupMainCommand}"
+                                            Background="#33FFFFFF"
+                                            Foreground="White" />
+                                    <Button Content="{Binding L.StartupCameraOption}"
+                                            Command="{Binding SetStartupCameraCommand}"
+                                            Background="#33FFFFFF"
+                                            Foreground="White" />
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel Spacing="6"
+                                    IsVisible="{Binding IsVaultLocationControlAvailable}">
+                            <TextBlock Text="{Binding L.VaultLocationHeading}"
+                                       FontWeight="SemiBold"
+                                       Foreground="White"
+                                       TextWrapping="Wrap"
+                                       Margin="0,10,0,0" />
+                            <TextBlock Text="{Binding L.VaultLocationHint}"
+                                       Foreground="#B0B0B0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding VaultPath}"
+                                       Foreground="#D0D0D0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                            <Button Content="{Binding L.VaultLocationChooseButton}"
+                                    Command="{Binding ChooseVaultLocationCommand}"
                                     Background="#33FFFFFF"
-                                    Foreground="White" />
-                            <Button Content="{Binding L.StartupCameraOption}"
-                                    Command="{Binding SetStartupCameraCommand}"
+                                    Foreground="White"
+                                    HorizontalAlignment="Left" />
+                            <CheckBox Content="{Binding L.VaultLocationDoNotPersistLabel}"
+                                      IsChecked="{Binding DoNotPersistVaultLocation, Mode=TwoWay}"
+                                      Foreground="White" />
+                            <TextBlock Text="{Binding L.VaultLocationDoNotPersistHint}"
+                                       Foreground="#B0B0B0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Spacing="4"
+                                    IsVisible="{Binding IsPcContainerDateSettingAvailable}">
+                            <CheckBox Content="{Binding L.PcRandomizeContainerDatesLabel}"
+                                      IsChecked="{Binding PcRandomizeContainerDatesEnabled, Mode=TwoWay}"
+                                      Foreground="White"
+                                      Margin="0,8,0,0" />
+                            <TextBlock Text="{Binding L.PcRandomizeContainerDatesHint}"
+                                       Foreground="#B0B0B0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{Binding L.ScreenshotProtectionLabel}"
+                                       FontWeight="SemiBold"
+                                       Foreground="White"
+                                       TextWrapping="Wrap"
+                                       Margin="0,10,0,0" />
+                            <TextBlock Text="{Binding L.ScreenshotProtectionHint}"
+                                       Foreground="#B0B0B0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding ScreenshotProtectionStatusText}"
+                                       Foreground="#D0D0D0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                            <Button Content="{Binding ScreenshotProtectionToggleButtonText}"
+                                    Command="{Binding BeginScreenshotProtectionChallengeCommand}"
                                     Background="#33FFFFFF"
-                                    Foreground="White" />
+                                    Foreground="White"
+                                    HorizontalAlignment="Left" />
                         </StackPanel>
                         <CheckBox Content="{Binding L.SecureKeyboardLabel}"
                                   IsChecked="{Binding SecureKeyboardEnabled, Mode=TwoWay}"
@@ -416,56 +587,82 @@
                                    Foreground="#B0B0B0"
                                    FontSize="12"
                                    TextWrapping="Wrap" />
-                        <CheckBox Content="{Binding L.CoverTrafficLabel}"
-                                  IsChecked="{Binding AutoCoverTrafficOnScreenOff, Mode=TwoWay}"
-                                  Foreground="White"
-                                  Margin="0,8,0,0" />
-                        <TextBlock Text="{Binding L.CoverTrafficHint}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <CheckBox Content="{Binding L.MtimeFlipLabel}"
-                                  IsChecked="{Binding FlipMtimeOnScreenOff, Mode=TwoWay}"
-                                  Foreground="White"
-                                  Margin="0,8,0,0" />
-                        <TextBlock Text="{Binding L.MtimeFlipHint}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <CheckBox Content="{Binding L.AccessibilityBlockLabel}"
-                                  IsChecked="{Binding IsAccessibilityBlocked, Mode=TwoWay}"
-                                  Foreground="White"
-                                  Margin="0,8,0,0" />
-                        <TextBlock Text="{Binding L.AccessibilityBlockSettingsHint}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <CheckBox Content="{Binding L.TapjackingProtectionLabel}"
-                                  IsChecked="{Binding IsTapjackingProtectionEnabled, Mode=TwoWay}"
-                                  Foreground="White"
-                                  Margin="0,8,0,0" />
-                        <TextBlock Text="{Binding L.TapjackingProtectionSettingsHint}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding L.KeystoreHeaderLabel}"
-                                   FontWeight="SemiBold"
-                                   Foreground="White"
-                                   TextWrapping="Wrap"
-                                   Margin="0,10,0,0" />
-                        <TextBlock Text="{Binding L.KeystoreHeaderHint}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding KeystoreStatusText}"
-                                   Foreground="#D0D0D0"
-                                   FontSize="12" />
-                        <Button Content="{Binding KeystoreToggleButtonText}"
-                                Command="{Binding ToggleKeystoreHeaderCommand}"
-                                IsEnabled="{Binding IsKeystoreHeaderAvailable}"
-                                Background="#33FFFFFF"
-                                Foreground="White"
-                                HorizontalAlignment="Left" />
+                        <StackPanel Spacing="4"
+                                    IsVisible="{Binding IsScreenOffMaintenanceAvailable}">
+                            <CheckBox Content="{Binding L.CoverTrafficLabel}"
+                                      IsChecked="{Binding AutoCoverTrafficOnScreenOff, Mode=TwoWay}"
+                                      Foreground="White"
+                                      Margin="0,8,0,0" />
+                            <TextBlock Text="{Binding L.CoverTrafficHint}"
+                                       Foreground="#B0B0B0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                            <CheckBox Content="{Binding L.MtimeFlipLabel}"
+                                      IsChecked="{Binding FlipMtimeOnScreenOff, Mode=TwoWay}"
+                                      Foreground="White"
+                                      Margin="0,8,0,0" />
+                            <TextBlock Text="{Binding L.MtimeFlipHint}"
+                                       Foreground="#B0B0B0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Spacing="4"
+                                    IsVisible="{Binding IsAndroidPrivacyControlsAvailable}">
+                            <CheckBox Content="{Binding L.AccessibilityBlockLabel}"
+                                      IsChecked="{Binding IsAccessibilityBlocked, Mode=TwoWay}"
+                                      Foreground="White"
+                                      Margin="0,8,0,0" />
+                            <TextBlock Text="{Binding L.AccessibilityBlockSettingsHint}"
+                                       Foreground="#B0B0B0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                            <CheckBox Content="{Binding L.TapjackingProtectionLabel}"
+                                      IsChecked="{Binding IsTapjackingProtectionEnabled, Mode=TwoWay}"
+                                      Foreground="White"
+                                      Margin="0,8,0,0" />
+                            <TextBlock Text="{Binding L.TapjackingProtectionSettingsHint}"
+                                       Foreground="#B0B0B0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Spacing="6"
+                                    IsVisible="{Binding IsKeystoreHeaderAvailable}">
+                            <TextBlock Text="{Binding L.KeystoreHeaderLabel}"
+                                       FontWeight="SemiBold"
+                                       Foreground="White"
+                                       TextWrapping="Wrap"
+                                       Margin="0,10,0,0" />
+                            <TextBlock Text="{Binding L.KeystoreHeaderHint}"
+                                       Foreground="#B0B0B0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding KeystoreStatusText}"
+                                       Foreground="#D0D0D0"
+                                       FontSize="12" />
+                            <Button Content="{Binding KeystoreToggleButtonText}"
+                                    Command="{Binding ToggleKeystoreHeaderCommand}"
+                                    IsEnabled="{Binding IsKeystoreHeaderAvailable}"
+                                    Background="#33FFFFFF"
+                                    Foreground="White"
+                                    HorizontalAlignment="Left" />
+                            <StackPanel Spacing="4"
+                                        IsVisible="{Binding IsCngNoPresenceCompatibilityAvailable}">
+                                <CheckBox Content="{Binding L.CngNoPresenceCompatibilityLabel}"
+                                          IsChecked="{Binding IsWindowsCngNoPresenceCompatEnabled, Mode=TwoWay}"
+                                          Foreground="#FFFFB74D"
+                                          Margin="0,6,0,0" />
+                                <TextBlock Text="{Binding L.CngNoPresenceCompatibilityHint}"
+                                           Foreground="#FFFFB74D"
+                                           FontSize="12"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding L.CngNoPresenceActiveWarning}"
+                                           IsVisible="{Binding IsWindowsCngNoPresenceCompatEnabled}"
+                                           Foreground="#FFFF8A65"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </StackPanel>
                         <TextBlock Text="{Binding L.LocalAutoUnlockLabel}"
                                    FontWeight="SemiBold"
                                    Foreground="White"
@@ -484,19 +681,22 @@
                                 Background="#33FFFFFF"
                                 Foreground="White"
                                 HorizontalAlignment="Left" />
-                        <TextBlock Text="{Binding L.VideoOverflowSlotPickerLabel}"
-                                   FontWeight="SemiBold"
-                                   Foreground="White"
-                                   TextWrapping="Wrap"
-                                   Margin="0,10,0,0" />
-                        <TextBlock Text="{Binding L.VideoOverflowSlotPickerHint}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <CheckBox Content="{Binding L.VideoOverflowSlotPickerCheckbox}"
-                                  IsChecked="{Binding IsVideoOverflowSlotPickerEnabled, Mode=TwoWay}"
-                                  Foreground="White"
-                                  Margin="0,0,0,0" />
+                        <StackPanel Spacing="4"
+                                    IsVisible="{Binding IsVideoOverflowPickerAvailable}">
+                            <TextBlock Text="{Binding L.VideoOverflowSlotPickerLabel}"
+                                       FontWeight="SemiBold"
+                                       Foreground="White"
+                                       TextWrapping="Wrap"
+                                       Margin="0,10,0,0" />
+                            <TextBlock Text="{Binding L.VideoOverflowSlotPickerHint}"
+                                       Foreground="#B0B0B0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                            <CheckBox Content="{Binding L.VideoOverflowSlotPickerCheckbox}"
+                                      IsChecked="{Binding IsVideoOverflowSlotPickerEnabled, Mode=TwoWay}"
+                                      Foreground="White"
+                                      Margin="0,0,0,0" />
+                        </StackPanel>
                         <Button Content="{Binding L.CloseButton}"
                                 Command="{Binding CloseSettingsCommand}"
                                 Background="#33FFFFFF"
@@ -507,6 +707,52 @@
                     </StackPanel>
                 </Border>
             </ScrollViewer>
+        </Border>
+
+        <!-- Screenshot protection change challenge (Settings only) -->
+        <Border IsVisible="{Binding IsScreenshotProtectionChallengeVisible}" Background="#CC000000">
+            <Border Background="#FF1E1E1E"
+                    CornerRadius="10"
+                    Padding="20"
+                    Margin="24"
+                    MaxWidth="440"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="{Binding L.ScreenshotProtectionChallengeTitle}"
+                               FontSize="20"
+                               FontWeight="Bold"
+                               Foreground="White"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding L.ScreenshotProtectionChallengeInstruction}"
+                               Foreground="#D0D0D0"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
+                    <Border Background="#FF2A2A2A"
+                            CornerRadius="8"
+                            Padding="8"
+                            HorizontalAlignment="Center">
+                        <views:RandomPositionChallengeControl x:Name="ScreenshotProtectionChallengeCanvas"
+                                                              ChallengeGeneration="{Binding ScreenshotProtectionChallengeGeneration}"
+                                                              Width="280"
+                                                              Height="200"
+                                                              HorizontalAlignment="Center"
+                                                              VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="{Binding ScreenshotProtectionChallengeProgressText}"
+                               Foreground="#D0D0D0"
+                               FontSize="12" />
+                    <TextBlock Text="{Binding ScreenshotProtectionChallengeMessage}"
+                               Foreground="#FFFFB74D"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
+                    <Button Content="{Binding L.CancelButton}"
+                            Command="{Binding CancelScreenshotProtectionChallengeCommand}"
+                            Background="#33FFFFFF"
+                            Foreground="White"
+                            HorizontalAlignment="Right" />
+                </StackPanel>
+            </Border>
         </Border>
 
         <!-- Create vault confirmation -->

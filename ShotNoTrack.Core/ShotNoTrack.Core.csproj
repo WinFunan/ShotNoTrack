@@ -11,7 +11,7 @@
          corresponding source tag when publishing. -->
     <PackageId>ShotNoTrack.Core</PackageId>
     <VersionPrefix>0.1.0</VersionPrefix>
-    <VersionSuffix>preview.2</VersionSuffix>
+    <VersionSuffix>preview.5</VersionSuffix>
     <Authors>WinFunan</Authors>
     <Company>WinFunan</Company>
     <Copyright>Copyright (c) 2026 WinFunan</Copyright>

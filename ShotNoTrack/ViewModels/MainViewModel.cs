@@ -35,9 +35,25 @@ public partial class MainViewModel : ViewModelBase
     private bool _pendingOobeKeystoreEnable;
     private Func<Task>? _screenOffMaintenanceHandler;
 
-    public string VaultPath { get; }
+    [ObservableProperty]
+    private string _vaultPath = string.Empty;
 
     public Localization L => Localization.Current;
+
+    public bool IsVaultLocationControlAvailable =>
+        PlatformServices.VaultLocationPicker is { IsSupported: true };
+
+    private static VaultEnvelopeProfile PlatformVaultEnvelopeProfile =>
+        PlatformServices.IsDesktopPlatform
+            ? VaultEnvelopeProfile.Windows
+            : VaultEnvelopeProfile.Standard;
+
+    private static VaultFileTimestampObfuscation PlatformFileTimestampObfuscation =>
+        PlatformServices.IsDesktopPlatform
+            ? (AppPreferences.PcRandomizeContainerDatesEnabled
+                ? VaultFileTimestampObfuscation.AllTimestamps
+                : VaultFileTimestampObfuscation.Disabled)
+            : VaultFileTimestampObfuscation.ManifestDefault;
 
     public ObservableCollection<string> Bases { get; } = new();
 
@@ -87,6 +103,45 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isSecureKeyboardVisible;
 
+    public const int ScreenshotProtectionChallengeTargetCount = 4;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScreenshotProtectionStatusText))]
+    [NotifyPropertyChangedFor(nameof(ScreenshotProtectionToggleButtonText))]
+    private bool _isScreenshotProtectionEnabled = AppPreferences.ScreenshotProtectionEnabled;
+
+    partial void OnIsScreenshotProtectionEnabledChanged(bool value)
+    {
+        AppPreferences.ScreenshotProtectionEnabled = value;
+        PlatformServices.ScreenshotProtection?.Apply(value);
+    }
+
+    [ObservableProperty]
+    private bool _isScreenshotProtectionChallengeVisible;
+
+    [ObservableProperty]
+    private int _screenshotProtectionChallengeGeneration;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScreenshotProtectionChallengeProgressText))]
+    private int _screenshotProtectionChallengeProgress;
+
+    [ObservableProperty]
+    private string _screenshotProtectionChallengeMessage = string.Empty;
+
+    public string ScreenshotProtectionStatusText => IsScreenshotProtectionEnabled
+        ? L.ScreenshotProtectionStatusEnabled
+        : L.ScreenshotProtectionStatusDisabled;
+
+    public string ScreenshotProtectionToggleButtonText => IsScreenshotProtectionEnabled
+        ? L.ScreenshotProtectionDisableButton
+        : L.ScreenshotProtectionEnableButton;
+
+    public string ScreenshotProtectionChallengeProgressText =>
+        L.ScreenshotProtectionChallengeProgress(
+            ScreenshotProtectionChallengeProgress,
+            ScreenshotProtectionChallengeTargetCount);
+
     public bool UseSystemPasswordBox => !SecureKeyboardEnabled;
 
     public string MaskedPassword => new('*', _password.Length);
@@ -126,6 +181,39 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isCreateRangeWarningVisible;
 
+    public bool IsCameraAvailable => PlatformServices.Camera is { IsSupported: true };
+
+    public bool IsVideoOverflowPickerAvailable =>
+        IsCameraAvailable && !PlatformServices.IsDesktopPlatform;
+
+    public bool IsDangerEmergencyExitVisible =>
+        IsDangerModeEnabled &&
+        PlatformServices.IsDesktopPlatform &&
+        PlatformServices.DangerStressTrigger is { IsSupported: true };
+
+    public bool IsAccessibilityBlockAvailable =>
+        PlatformServices.AccessibilityPrivacy is { IsSupported: true };
+
+    public bool IsTapjackingProtectionAvailable =>
+        PlatformServices.TapjackingProtection is { IsSupported: true };
+
+    public bool IsAndroidPrivacyControlsAvailable =>
+        IsAccessibilityBlockAvailable || IsTapjackingProtectionAvailable;
+
+    public bool IsScreenOffMaintenanceAvailable => !PlatformServices.IsDesktopPlatform;
+
+    public bool IsDangerEnhancedStressAvailable => !PlatformServices.IsDesktopPlatform;
+
+    public bool IsDangerEnhancedStressOptionVisible =>
+        IsDangerModeEnabled && IsDangerEnhancedStressAvailable;
+
+    public bool IsDangerPcHoldKeyAvailable => PlatformServices.IsDesktopPlatform;
+
+    public bool IsDangerPcHoldKeyOptionVisible =>
+        IsDangerModeEnabled && IsDangerPcHoldKeyAvailable;
+
+    public bool IsPcContainerDateSettingAvailable => PlatformServices.IsDesktopPlatform;
+
     [RelayCommand]
     private void ToggleVaultLayout()
     {
@@ -139,6 +227,9 @@ public partial class MainViewModel : ViewModelBase
     private bool _isBusy;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDangerEnhancedStressOptionVisible))]
+    [NotifyPropertyChangedFor(nameof(IsDangerPcHoldKeyOptionVisible))]
+    [NotifyPropertyChangedFor(nameof(IsDangerEmergencyExitVisible))]
     private bool _isDangerModeEnabled;
 
     partial void OnIsDangerModeEnabledChanged(bool value)
@@ -157,6 +248,41 @@ public partial class MainViewModel : ViewModelBase
     {
         AppPreferences.DangerEnhancedStressEnabled = value;
         RevokeDangerGraceSession();
+    }
+
+    [ObservableProperty]
+    private bool _isDangerPcHoldKeyEnabled = AppPreferences.DangerPcHoldKeyEnabled;
+
+    partial void OnIsDangerPcHoldKeyEnabledChanged(bool value)
+    {
+        AppPreferences.DangerPcHoldKeyEnabled = value;
+        RevokeDangerGraceSession();
+    }
+
+    [ObservableProperty]
+    private bool _pcRandomizeContainerDatesEnabled = AppPreferences.PcRandomizeContainerDatesEnabled;
+
+    partial void OnPcRandomizeContainerDatesEnabledChanged(bool value)
+    {
+        AppPreferences.PcRandomizeContainerDatesEnabled = value;
+        var vault = _vault;
+        if (vault is null)
+        {
+            return;
+        }
+
+        vault.FileTimestampObfuscation = PlatformFileTimestampObfuscation;
+        if (value)
+        {
+            try
+            {
+                vault.ApplyFileTimestampObfuscation();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The vault was disposed concurrently with the preference change.
+            }
+        }
     }
 
     [ObservableProperty]
@@ -186,6 +312,22 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [ObservableProperty]
+    private bool _doNotPersistVaultLocation;
+
+    partial void OnDoNotPersistVaultLocationChanged(bool value)
+    {
+        if (!PlatformServices.IsDesktopPlatform)
+        {
+            return;
+        }
+
+        VaultLocationStore.SetDoNotPersist(
+            value,
+            string.IsNullOrWhiteSpace(VaultPath) ? null : VaultPath);
+        Status = value ? L.VaultLocationEphemeralOnHint : L.VaultLocationEphemeralOffHint;
+    }
+
+    [ObservableProperty]
     private bool _isOobeKeystoreRequested = AppPreferences.OobeKeystoreRequested;
 
     partial void OnIsOobeKeystoreRequestedChanged(bool value)
@@ -205,6 +347,10 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsMainVisible))]
     private bool _isVaultLocked;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMainVisible))]
+    private bool _isVaultLocationSelectionRequired;
 
     [ObservableProperty]
     private bool _isRecoveryKeyDialogVisible;
@@ -245,13 +391,36 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isExternalLinkConfirmVisible;
 
-    public bool IsMainVisible => !IsOobeVisible && !IsVaultLocked;
+    public bool IsMainVisible => !IsOobeVisible && !IsVaultLocked && !IsVaultLocationSelectionRequired;
 
     public bool IsStartupMain => AppPreferences.StartupScreen == StartupScreenKind.Main;
 
     public bool IsStartupCamera => AppPreferences.StartupScreen == StartupScreenKind.Camera;
 
     public bool IsKeystoreHeaderAvailable => PlatformServices.HeaderKeyProtector is { IsAvailable: true };
+
+    public bool IsCngNoPresenceCompatibilityAvailable =>
+        PlatformServices.IsDesktopPlatform &&
+        PlatformServices.HeaderKeyProtector is { IsAvailable: true } &&
+        PlatformServices.HeaderKeyProtector is IUserPresenceConfigurableHeaderKeyProtector;
+
+    [ObservableProperty]
+    private bool _isWindowsCngNoPresenceCompatEnabled = AppPreferences.WindowsCngNoPresenceCompatEnabled;
+
+    partial void OnIsWindowsCngNoPresenceCompatEnabledChanged(bool value)
+    {
+        AppPreferences.WindowsCngNoPresenceCompatEnabled = value;
+        ApplyHeaderKeyProtectorPresencePolicy();
+        OnPropertyChanged(nameof(KeystoreStatusText));
+    }
+
+    private void ApplyHeaderKeyProtectorPresencePolicy()
+    {
+        if (PlatformServices.HeaderKeyProtector is IUserPresenceConfigurableHeaderKeyProtector policy)
+        {
+            policy.SetRequiresUserPresence(!IsWindowsCngNoPresenceCompatEnabled);
+        }
+    }
 
     public bool CanRetryKeystoreUnlock =>
         IsVaultLocked &&
@@ -261,8 +430,24 @@ public partial class MainViewModel : ViewModelBase
     public string KeystoreToggleButtonText =>
         IsKeystoreHeaderEnabled ? L.KeystoreDisableButton : L.KeystoreEnableButton;
 
-    public string KeystoreStatusText =>
-        IsKeystoreHeaderEnabled ? L.KeystoreStatusEnabled : L.KeystoreStatusDisabled;
+    public string KeystoreStatusText
+    {
+        get
+        {
+            if (!IsKeystoreHeaderEnabled)
+            {
+                return L.KeystoreStatusDisabled;
+            }
+
+            if (PlatformServices.HeaderKeyProtector is IHeaderKeyProtectorInfo info &&
+                !string.IsNullOrWhiteSpace(info.ActiveProviderName))
+            {
+                return L.KeystoreStatusEnabledWithProvider(info.ActiveProviderName, info.IsHardwareBacked);
+            }
+
+            return L.KeystoreStatusEnabled;
+        }
+    }
 
     public string LocalAutoUnlockToggleButtonText =>
         IsLocalAutoUnlockEnabled ? L.LocalAutoUnlockDisableButton : L.LocalAutoUnlockEnableButton;
@@ -279,9 +464,20 @@ public partial class MainViewModel : ViewModelBase
         _screenOffMaintenanceHandler = ApplyScreenOffMaintenanceAsync;
         PlatformServices.ScreenOffMaintenanceHandler = _screenOffMaintenanceHandler;
 
+        _doNotPersistVaultLocation =
+            PlatformServices.IsDesktopPlatform && VaultLocationStore.DoNotPersist;
+
         try
         {
-            VaultPath = VaultPaths.DefaultVaultPath;
+            if (PlatformServices.IsDesktopPlatform)
+            {
+                var resolved = VaultLocationStore.ResolveStartupVaultPath(out var requiresManualSelection);
+                VaultPath = requiresManualSelection ? string.Empty : resolved;
+            }
+            else
+            {
+                VaultPath = VaultPaths.DefaultVaultPath;
+            }
         }
         catch
         {
@@ -289,12 +485,19 @@ public partial class MainViewModel : ViewModelBase
             Status = L.VaultPathUnavailable;
         }
 
-        // First-run onboarding: show OOBE only when there is no vault file yet.
+        SyncBoundHeaderKeyProtectorVaultPath();
+        ApplyHeaderKeyProtectorPresencePolicy();
+
+        // First-run onboarding: show OOBE only when a location is selected but
+        // no vault file exists yet. If desktop configured "do not persist
+        // location", no path is loaded and the user must choose one first.
         // Existing vaults start locked: the header key must be recovered through
-        // Android Keystore authentication (opt-in via Settings) or the external
-        // recovery key before the main UI is revealed.
-        var vaultExists = !string.IsNullOrEmpty(VaultPath) && File.Exists(VaultPath);
-        IsOobeVisible = !string.IsNullOrEmpty(VaultPath) && !vaultExists;
+        // platform key protection (opt-in via Settings) or the external recovery
+        // key before the main UI is revealed.
+        var hasSelectedPath = !string.IsNullOrWhiteSpace(VaultPath);
+        var vaultExists = hasSelectedPath && File.Exists(VaultPath);
+        IsVaultLocationSelectionRequired = PlatformServices.IsDesktopPlatform && !hasSelectedPath;
+        IsOobeVisible = hasSelectedPath && !vaultExists;
         _oobeWasShown = IsOobeVisible;
         IsVaultLocked = vaultExists;
         IsVaultLayoutExpanded = !vaultExists;
@@ -437,6 +640,7 @@ public partial class MainViewModel : ViewModelBase
         IsCreateRangeWarningVisible = false;
         IsVaultLocked = false;
         IsOobeVisible = false;
+        SyncBoundHeaderKeyProtectorVaultPath();
         Status = L.ExistingVaultOpened(
             vault.Config.BaseCount,
             vault.Config.SlotsPerBase,
@@ -458,7 +662,10 @@ public partial class MainViewModel : ViewModelBase
 
         try
         {
-            var vault = Vault.OpenWithHeaderKey(VaultPath, headerKey);
+            var vault = Vault.OpenWithHeaderKey(
+                VaultPath,
+                headerKey,
+                fileTimestampObfuscation: PlatformFileTimestampObfuscation);
             try
             {
                 ApplyUnlockedVault(vault, storeSession);
@@ -491,6 +698,7 @@ public partial class MainViewModel : ViewModelBase
     private void RefreshKeystoreProperties()
     {
         OnPropertyChanged(nameof(IsKeystoreHeaderAvailable));
+        OnPropertyChanged(nameof(IsCngNoPresenceCompatibilityAvailable));
         OnPropertyChanged(nameof(CanRetryKeystoreUnlock));
         OnPropertyChanged(nameof(KeystoreToggleButtonText));
         OnPropertyChanged(nameof(KeystoreStatusText));
@@ -523,6 +731,297 @@ public partial class MainViewModel : ViewModelBase
     public void RefreshPlatformCapabilities()
     {
         RefreshKeystoreProperties();
+        OnPropertyChanged(nameof(IsCameraAvailable));
+        OnPropertyChanged(nameof(IsVideoOverflowPickerAvailable));
+        OnPropertyChanged(nameof(IsAccessibilityBlockAvailable));
+        OnPropertyChanged(nameof(IsTapjackingProtectionAvailable));
+        OnPropertyChanged(nameof(IsAndroidPrivacyControlsAvailable));
+        OnPropertyChanged(nameof(IsScreenOffMaintenanceAvailable));
+        OnPropertyChanged(nameof(IsDangerEnhancedStressAvailable));
+        OnPropertyChanged(nameof(IsDangerEnhancedStressOptionVisible));
+        OnPropertyChanged(nameof(IsDangerEmergencyExitVisible));
+        OnPropertyChanged(nameof(IsDangerEnhancedStressAvailable));
+        OnPropertyChanged(nameof(IsDangerEnhancedStressOptionVisible));
+        OnPropertyChanged(nameof(IsDangerPcHoldKeyAvailable));
+        OnPropertyChanged(nameof(IsDangerPcHoldKeyOptionVisible));
+        OnPropertyChanged(nameof(IsPcContainerDateSettingAvailable));
+        OnPropertyChanged(nameof(IsVaultLocationControlAvailable));
+        PlatformServices.ScreenshotProtection?.Apply(IsScreenshotProtectionEnabled);
+        ApplyHeaderKeyProtectorPresencePolicy();
+        SyncBoundHeaderKeyProtectorVaultPath();
+    }
+
+    private void SyncBoundHeaderKeyProtectorVaultPath()
+    {
+        if (PlatformServices.HeaderKeyProtector is not IVaultBoundHeaderKeyProtector bound)
+        {
+            return;
+        }
+
+        bound.SetActiveVaultPath(string.IsNullOrWhiteSpace(VaultPath) ? null : VaultPath);
+        byte[]? slot = null;
+        try
+        {
+            if (_vault is not null)
+            {
+                try
+                {
+                    slot = _vault.ReadKeystoreWrap();
+                }
+                catch
+                {
+                    slot = null;
+                }
+            }
+
+            bound.SetActiveKeystoreSlot(slot);
+        }
+        finally
+        {
+            if (slot is not null)
+            {
+                CryptographicOperations.ZeroMemory(slot);
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task ChooseVaultLocationAsync()
+    {
+        if (IsBusy || _disposed)
+        {
+            return;
+        }
+
+        var picker = PlatformServices.VaultLocationPicker;
+        if (!PlatformServices.IsDesktopPlatform || picker is not { IsSupported: true })
+        {
+            Status = L.VaultLocationUnavailable;
+            return;
+        }
+
+        string? initialDirectory = null;
+        if (!DoNotPersistVaultLocation && !string.IsNullOrWhiteSpace(VaultPath))
+        {
+            try
+            {
+                initialDirectory = Path.GetDirectoryName(VaultPath);
+            }
+            catch
+            {
+                initialDirectory = null;
+            }
+        }
+
+        IsBusy = true;
+        try
+        {
+            var folder = await picker.PickFolderAsync(initialDirectory);
+            if (string.IsNullOrWhiteSpace(folder))
+            {
+                return;
+            }
+
+            await SwitchVaultLocationAsync(folder);
+        }
+        catch
+        {
+            Status = L.VaultLocationSelectionFailed;
+        }
+        finally
+        {
+            IsBusy = false;
+            RevokeDangerGraceSession();
+        }
+    }
+
+    private async Task SwitchVaultLocationAsync(string folder)
+    {
+        string newPath;
+        try
+        {
+            newPath = VaultLocationStore.CombineFolderAndVaultPath(folder);
+        }
+        catch
+        {
+            Status = L.VaultLocationInvalidSelection;
+            return;
+        }
+
+        if (PathsEqual(newPath, VaultPath))
+        {
+            VaultLocationStore.SaveSelection(newPath, DoNotPersistVaultLocation);
+            return;
+        }
+
+        var hadUnlockedVault = _vault is not null;
+        if (hadUnlockedVault)
+        {
+            // Changing the container location releases the active session;
+            // the old vault file stays untouched at its old location.
+            VaultHeaderSession.Clear();
+            try
+            {
+                _vault?.Dispose();
+            }
+            catch
+            {
+                // Best-effort disposal while switching containers.
+            }
+
+            _vault = null;
+            _headerKey?.Dispose();
+            _headerKey = null;
+            ResetUiFields();
+        }
+        else
+        {
+            // Location can also be changed from Settings while no vault is
+            // open; close overlays that would otherwise sit above OOBE/locked UI.
+            IsSettingsVisible = false;
+            IsAboutVisible = false;
+            IsExternalLinkConfirmVisible = false;
+            IsLocalAutoUnlockConfirmVisible = false;
+            IsCreateConfirmVisible = false;
+            IsCreateRangeWarningVisible = false;
+            _pendingCreateConfig = null;
+            _pendingExternalUrl = null;
+        }
+
+        VaultPath = newPath;
+        SyncBoundHeaderKeyProtectorVaultPath();
+        VaultLocationStore.SaveSelection(newPath, DoNotPersistVaultLocation);
+
+        var vaultExists = File.Exists(newPath);
+        IsVaultLocationSelectionRequired = false;
+        IsVaultLocked = vaultExists;
+        IsOobeVisible = !vaultExists;
+        _oobeWasShown = IsOobeVisible;
+        IsVaultLayoutExpanded = !vaultExists;
+
+        if (vaultExists)
+        {
+            Dispatcher.UIThread.Post(() => _ = TryInitialVaultUnlockAsync());
+            Status = hadUnlockedVault
+                ? L.VaultLocationSwitchedRelock
+                : L.RecoveryUnlockPrompt;
+        }
+        else if (hadUnlockedVault)
+        {
+            Status = L.VaultLocationSwitchedCreate;
+        }
+
+        RefreshKeystoreProperties();
+        RefreshLocalAutoUnlockProperties();
+        await Task.CompletedTask;
+    }
+
+    private static bool PathsEqual(string left, string right)
+    {
+        if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right))
+        {
+            return false;
+        }
+
+        try
+        {
+            return string.Equals(
+                Path.GetFullPath(left),
+                Path.GetFullPath(right),
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    [RelayCommand]
+    private void BeginScreenshotProtectionChallenge()
+    {
+        // Only Settings may change screenshot protection; OOBE has no control
+        // and cannot invoke this path.
+        if (!IsSettingsVisible)
+        {
+            return;
+        }
+
+        ScreenshotProtectionChallengeProgress = 0;
+        ScreenshotProtectionChallengeMessage = string.Empty;
+        ScreenshotProtectionChallengeGeneration++;
+        IsScreenshotProtectionChallengeVisible = true;
+    }
+
+    [RelayCommand]
+    private void CancelScreenshotProtectionChallenge()
+    {
+        IsScreenshotProtectionChallengeVisible = false;
+        ScreenshotProtectionChallengeProgress = 0;
+        ScreenshotProtectionChallengeMessage = string.Empty;
+    }
+
+    public void ReportScreenshotProtectionChallengeProgress(int completed)
+    {
+        if (!IsScreenshotProtectionChallengeVisible)
+        {
+            return;
+        }
+
+        ScreenshotProtectionChallengeProgress = Math.Clamp(
+            completed,
+            0,
+            ScreenshotProtectionChallengeTargetCount);
+        if (completed > 0)
+        {
+            ScreenshotProtectionChallengeMessage = string.Empty;
+        }
+    }
+
+    public void ReportScreenshotProtectionChallengeFailed()
+    {
+        if (!IsScreenshotProtectionChallengeVisible)
+        {
+            return;
+        }
+
+        ScreenshotProtectionChallengeProgress = 0;
+        ScreenshotProtectionChallengeMessage = L.ScreenshotProtectionChallengeWrong;
+    }
+
+    public void ReportScreenshotProtectionChallengeCompleted()
+    {
+        if (!IsScreenshotProtectionChallengeVisible || !IsSettingsVisible)
+        {
+            return;
+        }
+
+        IsScreenshotProtectionChallengeVisible = false;
+        ScreenshotProtectionChallengeProgress = 0;
+        ScreenshotProtectionChallengeMessage = string.Empty;
+        var newValue = !IsScreenshotProtectionEnabled;
+        IsScreenshotProtectionEnabled = newValue;
+        Status = newValue
+            ? L.ScreenshotProtectionEnabledToast
+            : L.ScreenshotProtectionDisabledToast;
+    }
+
+    [RelayCommand]
+    private void DangerEmergencyExit()
+    {
+        if (!IsDangerModeEnabled)
+        {
+            return;
+        }
+
+        var trigger = PlatformServices.DangerStressTrigger;
+        if (trigger is { IsSupported: true })
+        {
+            trigger.Trigger();
+        }
+        else
+        {
+            Dispose();
+        }
     }
 
     private void RefreshLocalAutoUnlockProperties()
@@ -644,7 +1143,11 @@ public partial class MainViewModel : ViewModelBase
         try
         {
             using var recoveryCodeSnapshot = _recoveryCodeInput.Clone();
-            var vault = await Task.Run(() => Vault.Open(VaultPath, recoveryCodeSnapshot.AsReadOnlySpan()));
+            var vault = await Task.Run(
+                () => Vault.Open(
+                    VaultPath,
+                    recoveryCodeSnapshot.AsReadOnlySpan(),
+                    PlatformFileTimestampObfuscation));
             ClearRecoveryCodeInput();
             ApplyUnlockedVault(vault, storeSession: true);
         }
@@ -682,7 +1185,7 @@ public partial class MainViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            var blob = Vault.ReadKeystoreWrap(VaultPath);
+            var blob = Vault.ReadKeystoreWrap(VaultPath, PlatformVaultEnvelopeProfile);
             if (blob is null)
             {
                 Status = L.RecoveryUnlockPrompt;
@@ -763,7 +1266,7 @@ public partial class MainViewModel : ViewModelBase
                 CryptographicOperations.ZeroMemory(headerKeyForPlatform);
             }
 
-            if (wrapped.Length != VaultLayout.EnvelopeKeystoreWrapSize)
+            if (wrapped.Length != vault.KeystoreWrapSize)
             {
                 CryptographicOperations.ZeroMemory(wrapped);
                 throw new CryptographicException("Unexpected Keystore wrap length.");
@@ -850,12 +1353,13 @@ public partial class MainViewModel : ViewModelBase
                     CryptographicOperations.ZeroMemory(headerKeyForPlatform);
                 }
 
-                if (wrapped.Length != VaultLayout.EnvelopeKeystoreWrapSize)
+                if (wrapped.Length != _vault.KeystoreWrapSize)
                 {
                     throw new CryptographicException("Unexpected Keystore wrap length.");
                 }
 
                 _vault.SetKeystoreWrap(wrapped);
+                SyncBoundHeaderKeyProtectorVaultPath();
                 AppPreferences.KeystoreHeaderEnabled = true;
                 IsKeystoreHeaderEnabled = true;
                 if (IsLocalAutoUnlockEnabled)
@@ -876,6 +1380,7 @@ public partial class MainViewModel : ViewModelBase
             {
                 protector.DeleteKeystoreKey();
                 _vault.ClearKeystoreWrap();
+                SyncBoundHeaderKeyProtectorVaultPath();
                 AppPreferences.KeystoreHeaderEnabled = false;
                 VaultHeaderSession.Clear();
                 IsKeystoreHeaderEnabled = false;
@@ -1069,6 +1574,12 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
+        if (string.IsNullOrWhiteSpace(VaultPath))
+        {
+            Status = L.VaultLocationRequiredToCreate;
+            return;
+        }
+
         if (IsPasswordBlank())
         {
             Status = L.PasswordForBase00First;
@@ -1115,6 +1626,12 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
+        if (string.IsNullOrWhiteSpace(VaultPath))
+        {
+            Status = L.VaultLocationRequiredToCreate;
+            return;
+        }
+
         _pendingCreateConfig = null;
         IsCreateConfirmVisible = false;
         IsCreateRangeWarningVisible = false;
@@ -1126,10 +1643,17 @@ public partial class MainViewModel : ViewModelBase
             {
                 _vault?.Dispose();
                 _vault = null;
+                SyncBoundHeaderKeyProtectorVaultPath();
 
                 using var passwordSnapshot = _password.Clone();
                 var vault = await Task.Run(
-                    () => Vault.Create(VaultPath, passwordSnapshot.AsReadOnlySpan(), 0, config));
+                    () => Vault.Create(
+                        VaultPath,
+                        passwordSnapshot.AsReadOnlySpan(),
+                        0,
+                        config,
+                        PlatformVaultEnvelopeProfile,
+                        PlatformFileTimestampObfuscation));
                 _vault = vault;
                 _pendingOobeKeystoreEnable =
                     _oobeWasShown && IsOobeKeystoreRequested && IsKeystoreHeaderAvailable;
@@ -1160,6 +1684,7 @@ public partial class MainViewModel : ViewModelBase
                     VaultHeaderSession.Store(VaultPath, _headerKey.AsReadOnlySpan());
                 }
 
+                SyncBoundHeaderKeyProtectorVaultPath();
                 ApplyVaultConfig(vault.Config);
                 IsVaultLayoutExpanded = false;
                 IsOobeVisible = false;
@@ -1971,7 +2496,10 @@ public partial class MainViewModel : ViewModelBase
         {
             try
             {
-                var vault = Vault.OpenWithHeaderKey(VaultPath, _headerKey.AsReadOnlySpan());
+                var vault = Vault.OpenWithHeaderKey(
+                    VaultPath,
+                    _headerKey.AsReadOnlySpan(),
+                    fileTimestampObfuscation: PlatformFileTimestampObfuscation);
                 ApplyUnlockedVault(vault, storeSession: false, allowStartupCapture: false);
                 RevokeDangerGraceSession();
                 return;
@@ -1986,6 +2514,7 @@ public partial class MainViewModel : ViewModelBase
         // locked state; recovery/Keystore auth must be repeated to unlock again.
         _headerKey?.Dispose();
         _headerKey = null;
+        SyncBoundHeaderKeyProtectorVaultPath();
         IsVaultLocked = true;
         RefreshKeystoreProperties();
     }
@@ -2055,6 +2584,9 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(LocalAutoUnlockToggleButtonText));
         OnPropertyChanged(nameof(LocalAutoUnlockStatusText));
         OnPropertyChanged(nameof(VaultLayoutToggleButtonText));
+        OnPropertyChanged(nameof(ScreenshotProtectionStatusText));
+        OnPropertyChanged(nameof(ScreenshotProtectionToggleButtonText));
+        OnPropertyChanged(nameof(ScreenshotProtectionChallengeProgressText));
         RebuildSecureKeyboard();
     }
 

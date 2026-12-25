@@ -3,6 +3,79 @@
 namespace ShotNoTrack.Core;
 
 /// <summary>
+/// Header-envelope field layout. Both profiles use the same 512-byte
+/// random-looking outer envelope and the same manifest/journal/Base geometry;
+/// only the field positions inside the envelope differ so that the Windows
+/// profile can carry a full inline CNG wrap slot without an external sidecar
+/// file. Standard is the Android/tests v4 layout (.snt); Windows is the
+/// desktop layout (.sntw).
+/// </summary>
+public enum VaultEnvelopeProfile
+{
+    Standard = 0,
+    Windows = 1,
+}
+
+/// <summary>
+/// Host-selected file timestamp obfuscation policy for an open vault.
+/// ManifestDefault preserves the v4 manifest bit behavior (mtime only when
+/// AutoMtimeObfuscation is set). Disabled skips timestamp changes after
+/// container operations. AllTimestamps randomizes creation, last-access,
+/// last-write and (on Windows, best-effort) change timestamps to varied past
+/// values after container operations.
+/// </summary>
+public enum VaultFileTimestampObfuscation
+{
+    ManifestDefault = 0,
+    Disabled = 1,
+    AllTimestamps = 2,
+}
+
+public readonly record struct VaultEnvelopeLayout(
+    VaultEnvelopeProfile Profile,
+    int ManifestNonceOffset,
+    int ManifestCiphertextOffset,
+    int ManifestTagOffset,
+    int KeystoreWrapOffset,
+    int KeystoreWrapSize,
+    int AutoUnlockSaltOffset,
+    int AutoUnlockNonceOffset,
+    int AutoUnlockCiphertextOffset,
+    int AutoUnlockTagOffset)
+{
+    public static VaultEnvelopeLayout Standard { get; } = new(
+        VaultEnvelopeProfile.Standard,
+        VaultLayout.EnvelopeHeaderNonceOffset,
+        VaultLayout.EnvelopeHeaderCiphertextOffset,
+        VaultLayout.EnvelopeHeaderTagOffset,
+        VaultLayout.EnvelopeKeystoreWrapOffset,
+        VaultLayout.EnvelopeKeystoreWrapSize,
+        VaultLayout.EnvelopeAutoUnlockSaltOffset,
+        VaultLayout.EnvelopeAutoUnlockNonceOffset,
+        VaultLayout.EnvelopeAutoUnlockCiphertextOffset,
+        VaultLayout.EnvelopeAutoUnlockTagOffset);
+
+    public static VaultEnvelopeLayout Windows { get; } = new(
+        VaultEnvelopeProfile.Windows,
+        VaultLayout.WindowsEnvelopeManifestNonceOffset,
+        VaultLayout.WindowsEnvelopeManifestCiphertextOffset,
+        VaultLayout.WindowsEnvelopeManifestTagOffset,
+        VaultLayout.WindowsEnvelopeCngWrapOffset,
+        VaultLayout.WindowsEnvelopeCngWrapSize,
+        VaultLayout.WindowsEnvelopeAutoUnlockSaltOffset,
+        VaultLayout.WindowsEnvelopeAutoUnlockNonceOffset,
+        VaultLayout.WindowsEnvelopeAutoUnlockCiphertextOffset,
+        VaultLayout.WindowsEnvelopeAutoUnlockTagOffset);
+
+    public static VaultEnvelopeLayout For(VaultEnvelopeProfile profile) => profile switch
+    {
+        VaultEnvelopeProfile.Standard => Standard,
+        VaultEnvelopeProfile.Windows => Windows,
+        _ => throw new ArgumentOutOfRangeException(nameof(profile), profile, "Unknown vault envelope profile."),
+    };
+}
+
+/// <summary>
 /// Container layout constants. Per-vault values (base count, slots per base,
 /// slot body size) live in <see cref="VaultConfig"/> and in the 64-byte
 /// manifest at the start of the container.
@@ -61,6 +134,34 @@ public static class VaultLayout
     public const int EnvelopeAutoUnlockCiphertextOffset = 256;
     public const int EnvelopeAutoUnlockTagOffset = 288;
     public const int EnvelopeAutoUnlockWrapSize = 16 + 12 + 32 + 16;
+
+    // Windows profile (.sntw) envelope re-layout (also 512 bytes total):
+    // [Recovery 76][Manifest 92][AutoUnlock 76][CNG wrap 268]
+    // Manifest: nonce 12 + ciphertext 64 + tag 16 = 92.
+    // Auto-unlock: salt 16 + nonce 12 + ciphertext 32 + tag 16 = 76.
+    // CNG wrap slot: version 1 + provider 1 + token 10 + RSA-2048 OAEP
+    // ciphertext 256 = 268 bytes. The TPM/CNG private key itself stays
+    // non-exportable in the platform key store; only the wrapped header key
+    // and metadata live inside the container.
+    public const int WindowsEnvelopeManifestNonceOffset = EnvelopeKeystoreWrapOffset;
+    public const int WindowsEnvelopeManifestCiphertextOffset = WindowsEnvelopeManifestNonceOffset + AesNonceSize;
+    public const int WindowsEnvelopeManifestTagOffset = WindowsEnvelopeManifestCiphertextOffset + ManifestSize;
+    public const int WindowsEnvelopeAutoUnlockSaltOffset = WindowsEnvelopeManifestTagOffset + AesTagSize;
+    public const int WindowsEnvelopeAutoUnlockNonceOffset = WindowsEnvelopeAutoUnlockSaltOffset + RecoverySaltSize;
+    public const int WindowsEnvelopeAutoUnlockCiphertextOffset = WindowsEnvelopeAutoUnlockNonceOffset + AesNonceSize;
+    public const int WindowsEnvelopeAutoUnlockTagOffset = WindowsEnvelopeAutoUnlockCiphertextOffset + HeaderKeySize;
+    public const int WindowsEnvelopeCngWrapOffset = WindowsEnvelopeAutoUnlockTagOffset + AesTagSize;
+    public const int WindowsEnvelopeCngWrapSize = HeaderEnvelopeSize - WindowsEnvelopeCngWrapOffset;
+    public const int WindowsCngWrapVersionOffset = 0;
+    public const int WindowsCngWrapProviderOffset = 1;
+    public const int WindowsCngWrapTokenOffset = 2;
+    public const int WindowsCngWrapTokenSize = 10;
+    public const int WindowsCngWrapCiphertextOffset = WindowsCngWrapTokenOffset + WindowsCngWrapTokenSize;
+    public const int WindowsCngWrapCiphertextSize = 256;
+    public const byte WindowsCngWrapVersion = 1;
+
+    public const string StandardFileExtension = ".snt";
+    public const string WindowsFileExtension = ".sntw";
 
     // Fixed write-ahead journal immediately after the header envelope. The
     // journal metadata is encrypted with the header key; idle journal bytes are

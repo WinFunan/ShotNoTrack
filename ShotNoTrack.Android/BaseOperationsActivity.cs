@@ -49,8 +49,7 @@ public class BaseOperationsActivity : AvaloniaMainActivity
             AppViewFactory.Override = null;
         }
 
-        // Keep unlocked slot content out of the recent-apps thumbnail and screenshots.
-        Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
+        AndroidScreenshotProtection.ApplyCurrentPreference(this);
         Title = Localization.Current.BaseOperationsTitle;
         _slotExporter = new AndroidSlotExporter(this);
         PlatformServices.SlotExporter = _slotExporter;
@@ -66,6 +65,7 @@ public class BaseOperationsActivity : AvaloniaMainActivity
                 _viewModel = null;
             });
         PlatformServices.DangerStressTrigger = _dangerStressTrigger;
+        _viewModel?.RefreshPlatformCapabilities();
         AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToNonOobeActivity(this);
         AndroidTapjackingProtection.ApplyCurrentPreferenceToActivity(this);
         _shakeMonitor = new AndroidShakeMonitor(this, HandleDangerShake);
@@ -87,6 +87,7 @@ public class BaseOperationsActivity : AvaloniaMainActivity
     protected override void OnResume()
     {
         base.OnResume();
+        AndroidScreenshotProtection.ApplyCurrentPreference(this);
         AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToNonOobeActivity(this);
         AndroidTapjackingProtection.ApplyCurrentPreferenceToActivity(this);
         _shakeMonitor?.Start();

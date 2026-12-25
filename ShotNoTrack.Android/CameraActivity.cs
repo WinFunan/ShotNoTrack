@@ -91,6 +91,7 @@ public class CameraActivity : AppCompatActivity
     protected override void OnResume()
     {
         base.OnResume();
+        AndroidScreenshotProtection.ApplyCurrentPreference(this);
         AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToNonOobeActivity(this);
         AndroidTapjackingProtection.ApplyCurrentPreferenceToActivity(this);
     }
@@ -101,7 +102,7 @@ public class CameraActivity : AppCompatActivity
         global::System.Threading.Volatile.Write(ref _current, this);
 
         Title = Localization.Current.CameraTitle;
-        Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
+        AndroidScreenshotProtection.ApplyCurrentPreference(this);
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
 
         var intent = Intent;
@@ -1797,16 +1798,7 @@ public class CameraActivity : AppCompatActivity
 
     private void SecureDialog(global::Android.App.AlertDialog? dialog)
     {
-        try
-        {
-            // AlertDialog windows do not inherit the Activity's FLAG_SECURE.
-            dialog?.Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
-        }
-        catch
-        {
-            // Best-effort screenshot protection for the dialog window.
-        }
-
+        AndroidScreenshotProtection.ApplyToDialog(dialog);
         AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToDialog(dialog);
         AndroidTapjackingProtection.ApplyCurrentPreferenceToDialog(dialog);
     }

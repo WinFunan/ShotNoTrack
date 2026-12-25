@@ -21,13 +21,7 @@ public static class LocalAutoUnlockStore
     {
         try
         {
-            var vaultPath = VaultPaths.DefaultVaultPath;
-            if (string.IsNullOrWhiteSpace(vaultPath))
-            {
-                return null;
-            }
-
-            var directory = Path.GetDirectoryName(vaultPath);
+            var directory = VaultPaths.DefaultVaultDirectory;
             return string.IsNullOrEmpty(directory)
                 ? null
                 : Path.Combine(directory, KeyFileName);

@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// LGPL/GPLv3 additional permission for Google Play distribution: see GPL-ADDITIONAL-PERMISSIONS.md.
+using System.Security.Cryptography;
+using System.Text;
+using ShotNoTrack.Core;
+
+namespace ShotNoTrack.Core.Tests;
+
+public sealed class SntexExchangeTests : IDisposable
+{
+    private readonly string _tempDirectory =
+        Path.Combine(Path.GetTempPath(), "snt-sntex-" + Guid.NewGuid().ToString("N"));
+
+    public SntexExchangeTests()
+    {
+        Directory.CreateDirectory(_tempDirectory);
+    }
+
+    [Fact]
+    public void ExportImport_WholeVault_RoundTripsAcrossProfilesAndPreservesBasePasswords()
+    {
+        var sourcePath = Path.Combine(_tempDirectory, "source.sntw");
+        var exchangePath = Path.Combine(_tempDirectory, "vault.sntex");
+        var targetPath = Path.Combine(_tempDirectory, "target.snt");
+        var config = new VaultConfig(3, 8, VaultLayout.MinSlotBodySize);
+        var shardedPayload = RandomNumberGenerator.GetBytes(config.SlotBodySize * 2 + 123);
+        byte[] exported;
+        string exchangeKey;
+        string oldRecoveryCode;
+
+        using (var source = Vault.Create(
+                   sourcePath,
+                   "base0-password",
+                   activatedBaseIndex: 0,
+                   config,
+                   VaultEnvelopeProfile.Windows))
+        {
+            oldRecoveryCode = source.TakeRecoveryCode();
+            source.SaveSlot(0, 0, Encoding.UTF8.GetBytes("alpha-secret"), SlotMediaType.Text);
+            source.SaveSlot(0, 1, new byte[] { 1, 2, 3, 4, 5 }, SlotMediaType.File);
+            source.SaveShardedMedia(0, 2, SlotMediaType.Video, shardedPayload);
+            source.ActivateBase(1, "base1-password");
+            source.SaveSlot(1, 0, Encoding.UTF8.GetBytes("beta-secret"), SlotMediaType.Text);
+
+            var export = SntexExchange.ExportVault(source, exchangePath);
+            exchangeKey = export.ExchangeKey;
+            exported = File.ReadAllBytes(export.FilePath);
+        }
+
+        Assert.True(exported.Length > SntexFormat.OuterHeaderSize + SntexFormat.TagSize);
+        Assert.Equal("SNTEX001"u8.ToArray(), exported.Take(8).ToArray());
+        Assert.True(SntexKey.TryParse(exchangeKey, out var parsedKey));
+        Assert.Equal(SntexKey.KeySize, parsedKey.Length);
+        CryptographicOperations.ZeroMemory(parsedKey);
+        Assert.False(ContainsBytes(exported, Encoding.UTF8.GetBytes("alpha-secret")));
+        Assert.False(ContainsBytes(exported, Encoding.UTF8.GetBytes("base0-password")));
+
+        string importedRecoveryCode;
+        using (var imported = SntexExchange.ImportVault(
+                   exchangePath,
+                   targetPath,
+                   exchangeKey,
+                   VaultEnvelopeProfile.Standard))
+        {
+            var vault = imported.Vault;
+            importedRecoveryCode = imported.RecoveryCode;
+            Assert.NotEqual(oldRecoveryCode, importedRecoveryCode);
+            Assert.Equal(VaultEnvelopeProfile.Standard, vault.EnvelopeProfile);
+            Assert.Equal(config.BaseCount, vault.Config.BaseCount);
+            Assert.Equal(config.SlotsPerBase, vault.Config.SlotsPerBase);
+            Assert.Equal(config.SlotBodySize, vault.Config.SlotBodySize);
+
+            using (var base0 = vault.UnlockBase(0, "base0-password"))
+            {
+                Assert.Equal("alpha-secret", Encoding.UTF8.GetString(base0.ReadSlot(0)));
+                Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, base0.ReadSlot(1));
+                var video = base0.ReadShardedMedia(2);
+                Assert.Equal(SlotMediaType.Video, video.MediaType);
+                Assert.Equal(shardedPayload, video.Data);
+                Assert.NotEmpty(video.ShardSlots);
+            }
+
+            using (var base1 = vault.UnlockBase(1, "base1-password"))
+            {
+                Assert.Equal("beta-secret", Encoding.UTF8.GetString(base1.ReadSlot(0)));
+            }
+
+            Assert.Throws<InvalidPasswordException>(() => vault.UnlockBase(2, "anything"));
+            vault.SaveSlot(0, 7, Encoding.UTF8.GetBytes("new-slot"), SlotMediaType.Text);
+            using var afterWrite = vault.UnlockBase(0, "base0-password");
+            Assert.Equal("new-slot", Encoding.UTF8.GetString(afterWrite.ReadSlot(7)));
+        }
+
+        Assert.ThrowsAny<CryptographicException>(() => Vault.Open(targetPath, oldRecoveryCode));
+        using (var reopened = Vault.Open(targetPath, importedRecoveryCode))
+        using (var base0 = reopened.UnlockBase(0, "base0-password"))
+        {
+            Assert.Equal("alpha-secret", Encoding.UTF8.GetString(base0.ReadSlot(0)));
+        }
+    }
+
+    [Fact]
+    public void ExportTwice_SameVault_ProducesSameLengthButUnrelatedCiphertext()
+    {
+        var sourcePath = Path.Combine(_tempDirectory, "repeat-source.snt");
+        var firstPath = Path.Combine(_tempDirectory, "first.sntex");
+        var secondPath = Path.Combine(_tempDirectory, "second.sntex");
+        var config = new VaultConfig(1, 2, VaultLayout.MinSlotBodySize);
+
+        using var source = Vault.Create(
+            sourcePath,
+            "base-password",
+            activatedBaseIndex: 0,
+            config);
+        source.SaveSlot(0, 0, Encoding.UTF8.GetBytes("same content"), SlotMediaType.Text);
+
+        var first = SntexExchange.ExportVault(source, firstPath);
+        source.SaveSlot(0, 1, Encoding.UTF8.GetBytes("changed content"), SlotMediaType.Text);
+        var second = SntexExchange.ExportVault(source, secondPath);
+        var firstBytes = File.ReadAllBytes(first.FilePath);
+        var secondBytes = File.ReadAllBytes(second.FilePath);
+
+        Assert.NotEqual(first.ExchangeKey, second.ExchangeKey);
+        Assert.Equal(firstBytes.Length, secondBytes.Length);
+        Assert.Equal(firstBytes.Take(8).ToArray(), secondBytes.Take(8).ToArray());
+        Assert.False(firstBytes.AsSpan(12, 28).SequenceEqual(secondBytes.AsSpan(12, 28)));
+        Assert.False(firstBytes.AsSpan(SntexFormat.OuterHeaderSize).SequenceEqual(
+            secondBytes.AsSpan(SntexFormat.OuterHeaderSize)));
+    }
+
+    [Fact]
+    public void ReExport_AfterImport_ReencryptsWholeFile()
+    {
+        var sourcePath = Path.Combine(_tempDirectory, "reexport-source.snt");
+        var firstExchange = Path.Combine(_tempDirectory, "first.sntex");
+        var importedPath = Path.Combine(_tempDirectory, "imported.sntw");
+        var secondExchange = Path.Combine(_tempDirectory, "second.sntex");
+        var finalPath = Path.Combine(_tempDirectory, "final.snt");
+        var config = new VaultConfig(1, 2, VaultLayout.MinSlotBodySize);
+        string secondKey;
+        byte[] firstBytes;
+
+        using (var source = Vault.Create(
+                   sourcePath,
+                   "base-password",
+                   activatedBaseIndex: 0,
+                   config))
+        {
+            source.SaveSlot(0, 0, Encoding.UTF8.GetBytes("portable"), SlotMediaType.Text);
+            var first = SntexExchange.ExportVault(source, firstExchange);
+            firstBytes = File.ReadAllBytes(first.FilePath);
+            using var imported = SntexExchange.ImportVault(
+                firstExchange,
+                importedPath,
+                first.ExchangeKey,
+                VaultEnvelopeProfile.Windows);
+            var second = SntexExchange.ExportVault(imported.Vault, secondExchange);
+            secondKey = second.ExchangeKey;
+            Assert.NotEqual(first.ExchangeKey, secondKey);
+            using (var base0 = imported.Vault.UnlockBase(0, "base-password"))
+            {
+                Assert.Equal("portable", Encoding.UTF8.GetString(base0.ReadSlot(0)));
+            }
+        }
+
+        var secondBytes = File.ReadAllBytes(secondExchange);
+        Assert.Equal(firstBytes.Length, secondBytes.Length);
+        Assert.False(firstBytes.AsSpan(SntexFormat.OuterHeaderSize).SequenceEqual(
+            secondBytes.AsSpan(SntexFormat.OuterHeaderSize)));
+
+        using var final = SntexExchange.ImportVault(
+            secondExchange,
+            finalPath,
+            secondKey,
+            VaultEnvelopeProfile.Standard);
+        using var finalBase = final.Vault.UnlockBase(0, "base-password");
+        Assert.Equal("portable", Encoding.UTF8.GetString(finalBase.ReadSlot(0)));
+    }
+
+    [Fact]
+    public void Import_RejectsWrongKeyTamperAndTruncation_WithoutCreatingOutput()
+    {
+        var sourcePath = Path.Combine(_tempDirectory, "reject-source.snt");
+        var exchangePath = Path.Combine(_tempDirectory, "reject.sntex");
+        var config = new VaultConfig(1, 1, VaultLayout.MinSlotBodySize);
+        string exchangeKey;
+        using (var source = Vault.Create(
+                   sourcePath,
+                   "base-password",
+                   activatedBaseIndex: 0,
+                   config))
+        {
+            source.SaveSlot(0, 0, Encoding.UTF8.GetBytes("protected"), SlotMediaType.Text);
+            exchangeKey = SntexExchange.ExportVault(source, exchangePath).ExchangeKey;
+        }
+
+        var wrongKey = SntexKey.Generate();
+        var outputPath = Path.Combine(_tempDirectory, "reject-output.snt");
+        Assert.ThrowsAny<Exception>(() =>
+            SntexExchange.ImportVault(exchangePath, outputPath, wrongKey));
+        Assert.False(File.Exists(outputPath));
+
+        var tamperedPath = Path.Combine(_tempDirectory, "tampered.sntex");
+        var bytes = File.ReadAllBytes(exchangePath);
+        bytes[^1] ^= 0x01;
+        File.WriteAllBytes(tamperedPath, bytes);
+        Assert.ThrowsAny<CryptographicException>(() =>
+            SntexExchange.ImportVault(tamperedPath, outputPath, exchangeKey));
+        Assert.False(File.Exists(outputPath));
+
+        var truncatedPath = Path.Combine(_tempDirectory, "truncated.sntex");
+        File.WriteAllBytes(truncatedPath, bytes.AsSpan(0, bytes.Length - 1).ToArray());
+        Assert.Throws<InvalidDataException>(() =>
+            SntexExchange.ImportVault(truncatedPath, outputPath, exchangeKey));
+        Assert.False(File.Exists(outputPath));
+
+        Assert.Throws<ArgumentException>(() =>
+            SntexExchange.ImportVault(exchangePath, outputPath, "not-a-valid-exchange-key"));
+    }
+
+    private static bool ContainsBytes(ReadOnlySpan<byte> haystack, ReadOnlySpan<byte> needle)
+        => haystack.IndexOf(needle) >= 0;
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_tempDirectory))
+            {
+                Directory.Delete(_tempDirectory, recursive: true);
+            }
+        }
+        catch
+        {
+            // Best-effort test cleanup.
+        }
+    }
+}

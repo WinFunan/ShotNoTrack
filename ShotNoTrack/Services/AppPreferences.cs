@@ -22,6 +22,10 @@ public static class AppPreferences
     private const string KeystoreHeaderFileName = "keystore_header.txt";
     private const string LocalAutoUnlockFileName = "local_auto_unlock.txt";
     private const string DangerEnhancedStressFileName = "danger_enhanced_stress.txt";
+    private const string DangerPcHoldKeyFileName = "danger_pc_hold_key.txt";
+    private const string PcRandomizeContainerDatesFileName = "pc_randomize_container_dates.txt";
+    private const string ScreenshotProtectionFileName = "screenshot_protection.txt";
+    private const string CngNoPresenceCompatFileName = "cng_no_presence_compat.txt";
     private const string VideoOverflowSlotPickerFileName = "video_overflow_slot_picker.txt";
     private const string AccessibilityBlockedFileName = "accessibility_blocked.txt";
     private const string TapjackingProtectionFileName = "tapjacking_protection.txt";
@@ -34,6 +38,10 @@ public static class AppPreferences
     private static bool? _keystoreHeaderEnabled;
     private static bool? _localAutoUnlockEnabled;
     private static bool? _dangerEnhancedStressEnabled;
+    private static bool? _dangerPcHoldKeyEnabled;
+    private static bool? _pcRandomizeContainerDatesEnabled;
+    private static bool? _screenshotProtectionEnabled;
+    private static bool? _windowsCngNoPresenceCompatEnabled;
     private static bool? _videoOverflowSlotPickerEnabled;
     private static bool? _accessibilityBlocked;
     private static bool? _tapjackingProtectionEnabled;
@@ -134,6 +142,90 @@ public static class AppPreferences
 
             _dangerEnhancedStressEnabled = value;
             TrySaveBool(DangerEnhancedStressFileName, value);
+        }
+    }
+
+    /// <summary>
+    /// Windows desktop Danger Mode sub-option: require continuously holding F8
+    /// while operating a Base; releasing the key, losing window focus or
+    /// closing the Base window without an active hold triggers emergency exit.
+    /// </summary>
+    public static bool DangerPcHoldKeyEnabled
+    {
+        get => _dangerPcHoldKeyEnabled ??= TryLoadBool(DangerPcHoldKeyFileName) ?? false;
+        set
+        {
+            if (_dangerPcHoldKeyEnabled == value)
+            {
+                return;
+            }
+
+            _dangerPcHoldKeyEnabled = value;
+            TrySaveBool(DangerPcHoldKeyFileName, value);
+        }
+    }
+
+    /// <summary>
+    /// Windows desktop privacy option (default enabled): after container
+    /// operations, randomize the container file's creation, last-access and
+    /// last-write timestamps (plus change time on Windows where supported).
+    /// </summary>
+    public static bool PcRandomizeContainerDatesEnabled
+    {
+        get => _pcRandomizeContainerDatesEnabled ??= TryLoadBool(PcRandomizeContainerDatesFileName) ?? true;
+        set
+        {
+            if (_pcRandomizeContainerDatesEnabled == value)
+            {
+                return;
+            }
+
+            _pcRandomizeContainerDatesEnabled = value;
+            TrySaveBool(PcRandomizeContainerDatesFileName, value);
+        }
+    }
+
+    /// <summary>
+    /// Screenshot/screen-recording protection preference (default enabled).
+    /// On Android this controls FLAG_SECURE; on Windows it controls
+    /// SetWindowDisplayAffinity capture exclusion. It may only be changed from
+    /// Settings after completing the randomized-position challenge; OOBE does
+    /// not expose it.
+    /// </summary>
+    public static bool ScreenshotProtectionEnabled
+    {
+        get => _screenshotProtectionEnabled ??= TryLoadBool(ScreenshotProtectionFileName) ?? true;
+        set
+        {
+            if (_screenshotProtectionEnabled == value)
+            {
+                return;
+            }
+
+            _screenshotProtectionEnabled = value;
+            TrySaveBool(ScreenshotProtectionFileName, value);
+        }
+    }
+
+    /// <summary>
+    /// Windows CNG compatibility option (default disabled): allow TPM-backed
+    /// CNG wrap/unwrap without the application-level Windows Hello user-presence
+    /// prompt, for systems where Hello cannot be configured (for example an
+    /// account without a password). This does not enable a software KSP and is
+    /// an explicit security trade-off requiring the UI risk warning.
+    /// </summary>
+    public static bool WindowsCngNoPresenceCompatEnabled
+    {
+        get => _windowsCngNoPresenceCompatEnabled ??= TryLoadBool(CngNoPresenceCompatFileName) ?? false;
+        set
+        {
+            if (_windowsCngNoPresenceCompatEnabled == value)
+            {
+                return;
+            }
+
+            _windowsCngNoPresenceCompatEnabled = value;
+            TrySaveBool(CngNoPresenceCompatFileName, value);
         }
     }
 
@@ -359,13 +451,7 @@ public static class AppPreferences
     {
         try
         {
-            var vaultPath = VaultPaths.DefaultVaultPath;
-            if (string.IsNullOrWhiteSpace(vaultPath))
-            {
-                return null;
-            }
-
-            var directory = Path.GetDirectoryName(vaultPath);
+            var directory = VaultPaths.DefaultVaultDirectory;
             return string.IsNullOrEmpty(directory)
                 ? null
                 : Path.Combine(directory, fileName);

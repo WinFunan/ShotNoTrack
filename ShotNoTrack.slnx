@@ -2,6 +2,7 @@
   <Project Path="ShotNoTrack/ShotNoTrack.csproj" />
   <Project Path="ShotNoTrack.Core/ShotNoTrack.Core.csproj" />
   <Project Path="ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj" />
+  <Project Path="ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj" />
   <Project Path="ShotNoTrack.Android/ShotNoTrack.Android.csproj">
     <Deploy />
   </Project>

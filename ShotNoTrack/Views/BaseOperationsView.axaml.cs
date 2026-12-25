@@ -18,6 +18,7 @@ public partial class BaseOperationsView : UserControl
     {
         if (DataContext is not BaseOperationsViewModel viewModel ||
             !viewModel.IsDangerHoldRequired ||
+            !viewModel.IsDangerPointerHoldAvailable ||
             sender is not Control control)
         {
             return;

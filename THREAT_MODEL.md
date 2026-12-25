@@ -4,7 +4,7 @@
 
 本文档是 [README](README.md) 的技术补充，集中说明 Shot No Track 的威胁模型、核心加密/存储设计、已有应对措施、残余风险以及后续技术设计。漏洞报告方式与支持范围见 [SECURITY.md](SECURITY.md)。
 
-> **重要：** Shot No Track 已进行多轮代码自我审查和模糊测试，但目前仍是尚未经过独立安全审计的 Android 原型。项目当前的宏观目标是发展到拥有足够资源以获得独立安全审计的程度。您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。它不是取证级“无迹可寻”工具，也不承诺抵御拥有 Root、物理镜像、内存取证或强制交出密码能力的对手。
+> **重要：** Shot No Track 已进行多轮代码自我审查和模糊测试，但目前仍是尚未经过独立安全审计的原型（Android 与 Windows 桌面端）。项目当前的宏观目标是发展到拥有足够资源以获得独立安全审计的程度。您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。它不是取证级“无迹可寻”工具，也不承诺抵御拥有 Root、物理镜像、内存取证或强制交出密码能力的对手。
 
 ---
 
@@ -20,8 +20,8 @@ Shot No Track 是一个本地优先、以**合理推诿（plausible deniability�
 - **崩溃一致性**：Slot 写入与 Base 激活使用加密 WAL（预写日志），断电后可以确定性恢复。
 - **采集隐私**：照片入库前清洗 EXIF/XMP/ICC/IPTC/COM 与 EOI 后附加数据；视频/照片超过单 Slot 时使用加密索引分片；明文临时文件有明确生命周期。
 - **密钥可用性边界**：提供外部恢复密钥、可选 Android Keystore 生物识别/锁屏绑定，以及明确标注风险的可选便捷自动解锁。
-- **设备侧隐私与应急**：`FLAG_SECURE`、默认无障碍屏蔽（OOBE 可访问）、安全键盘、Danger Mode 及其增强应激选项。
-- **供应链可验证性**：CI 最小权限、第三方 Action 完整 SHA 固定、Dependabot、Artifact Attestation、测试与模拟器冒烟。
+- **设备侧隐私与应急**：默认开启的防截图保护（Android `FLAG_SECURE` / Windows 窗口捕获排除，仅可在设置中通过随机位置点击验证修改，OOBE 不提供）、默认无障碍屏蔽（OOBE 可访问）、安全键盘、Danger Mode 及其增强应激选项。
+- **供应链可验证性**：CI 最小权限、第三方 Action 完整 SHA 固定、Dependabot、Android APK Artifact Attestation、测试与模拟器冒烟。
 
 ### 非目标 / 不保证
 
@@ -39,7 +39,7 @@ Shot No Track 是一个本地优先、以**合理推诿（plausible deniability�
 
 | 资产 | 说明 |
 |---|---|
-| Vault 文件 | 单容器文件（默认 `vault.snt`），包含加密头封装、WAL、BaseHeader 与 Slot 记录 |
+| Vault 文件 | 单容器文件（Android 默认 `vault.snt` v4，Windows 默认 `vault.sntw`），包含加密头封装、WAL、BaseHeader 与 Slot 记录 |
 | 头密钥 HK | 每 Vault 随机 256 位密钥，仅驻留内存；锁定/销毁时尽量零化 |
 | 恢复密钥 | 创建时一次性显示的外部 256 位密钥，只包装 HK，不保存明文 |
 | Base 密码与私钥 | 密码经 Argon2id 派生 KEK 加密 Base 私钥；私钥用于解封对应 Base 的 Slot |
@@ -82,11 +82,11 @@ Shot No Track 是一个本地优先、以**合理推诿（plausible deniability�
 | 自动解锁本地密钥残留 | 默认关闭并需风险确认；文件仅用户读写、临时文件原子替换、删除前覆写；启动与读取时清理 `.tmp` | 任何能读取应用私有目录的对手可绕过恢复密钥；Danger Mode 缓存吊销无法阻止自动解锁（用户自担风险） |
 | 恢复密钥泄露 | 只显示一次；移除剪贴板复制按钮且不写入系统剪贴板；确认后清空显示；恢复码输入掩码 | 用户自行抄写/截图可能泄露；托管 `string` 无法可靠清零；丢失恢复密钥且 Keystore 失效则头密钥不可恢复 |
 | Keystore 绑定退化/失效 | 非导出 AES-256-GCM，StrongBox 优先；Android 11+ 按次认证、Android 10 时间绑定；Android 10→11+ 检测旧 key 后自动重认证升级；密钥失效检测删除；resume 等待 5 秒超时且销毁取消；失败回退恢复密钥 | Keystore wrap 更新不是 WAL 事务；Android 10 有 30 秒认证窗口；15 分钟进程内缓存不是逐操作认证；缺少 Android 仪器测试 |
-| 肩窥、截图与最近任务残留 | Activity 与相机确认/溢出对话框 `FLAG_SECURE`；Danger Mode 清空 UI、吊销缓存、移出最近任务并终止进程；危险模式强晃动/按住使能区应激退出 | 部分 OEM 最近任务/桌面会缓存旧卡片；系统截图/录屏或外部相机可绕过应用内保护；best-effort |
+| 肩窥、截图与最近任务残留 | 防截图保护默认开启（Android Activity/相机对话框 `FLAG_SECURE`；Windows 窗口 `SetWindowDisplayAffinity` 捕获排除），仅可在设置中按顺序点击随机生成的 1–4 号圆点并通过验证后修改（点错全量重置）；Danger Mode 清空 UI、吊销缓存、移出最近任务并终止进程；危险模式强晃动/按住使能区应激退出 | 用户可通过设置验证关闭保护，之后系统截图/录屏/最近任务可捕获内容；部分 OEM 最近任务/桌面会缓存旧卡片；系统/采集驱动、远程桌面、虚拟机、外部相机或高权限事件注入可绕过应用内保护；best-effort |
 | 无障碍服务读取界面 | 默认对 DecorView/content 设置 `importantForAccessibility=NoHideDescendants`，覆盖主界面/Base/相机/对话框；OOBE 保持可访问以便取消；可在设置关闭 | best-effort 标准 API；系统 IME、系统权限/安装器/导出界面、Toast、Root/特权/屏幕录制工具不在控制范围内 |
 | 点击劫持/悬浮窗遮挡触摸 | 默认对主界面/Base/相机/OOBE 窗口及相机对话框的 DecorView/content 启用 Android `filterTouchesWhenObscured`，丢弃被其他应用悬浮窗遮挡时的触摸事件；可在 OOBE 或设置关闭 | best-effort 标准触摸过滤；不隐藏或阻止其他应用绘制悬浮窗；忽略系统 IME/可信无障碍等平台判定为可信的窗口；关闭后无此保护 |
 | 异常信息、日志与外部链接泄露 | UI 使用固定本地化错误消息，不拼接原始异常文本；详细日志仅 Debug；Release 只输出通用消息；浏览器仅允许 `https://github.com/WinFunan/ShotNoTrack/...` 且检查可解析 Activity；恢复密钥不进入剪贴板 | Debug 日志仍可能含诊断信息，不应在敏感环境分发 Debug 构建；外部浏览器/系统网页行为不受应用控制 |
-| 供应链/构建篡改 | 工作流拆分 `build`（`contents: read`）、`attest`、`release`；第三方 Action 按完整 SHA 固定；Dependabot 每周检查 Actions/NuGet；签名 Secrets 仅手动 Release 读取，keystore `chmod 600` 且结束删除；Artifact Attestation | 第三方依赖/运行器/基础镜像自身被攻破；Attestation 证明来源与构建链但不替代 APK 签名校验；Dependabot 更新需人工审查 |
+| 供应链/构建篡改 | 工作流拆分 `build`（`contents: read`）、`attest`、`release`；Windows 签名发布仅 main 且需受保护 `release` 环境审批，证书经临时证书存储 thumbprint 签名并清理；第三方 Action 按完整 SHA 固定；Dependabot 每周检查 Actions/NuGet；签名 Secrets 仅手动 Release 读取，keystore `chmod 600` 且结束删除；Android APK Artifact Attestation | 第三方依赖/运行器/基础镜像自身被攻破；Attestation 证明 Android APK 来源与构建链但不替代 APK 签名校验；Windows MSIX 当前无 Attestation；Dependabot 更新需人工审查 |
 | 胁迫/强制解锁 | Danger Mode 应激退出可降低设备被检查时的明文暴露；支持外部恢复密钥与可否认容器设计 | 不承诺抵御强制交出密码或设备长期解锁；屏幕关闭/强晃动退出可能被对手阻止或观察 |
 | 合法用途滥用 | OOBE 顶部显示醒目的合法使用警告，说明不得用于违反所在地区法律法规的事项 | 当前为展示型警告，不是强制勾选门禁，也不构成法律合规保证 |
 
@@ -189,7 +189,7 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 ### 4.7 Android 平台与界面隐私控制
 
 - **权限与组件**：仅相机与生物识别权限；通过 Manifest Merger `tools:node="remove"` 显式移除第三方框架合并的 `INTERNET` / `ACCESS_NETWORK_STATE` 权限，CI 用 `aapt2 dump permissions` 验证 APK 不含网络权限；`allowBackup=false`、`usesCleartextTraffic=false`、Activity 未导出；不请求存储/FGS 权限。
-- **FLAG_SECURE**：主界面、Base 页面、相机界面及相机确认/溢出对话框设置 Secure，避免截图/最近任务缩略图；视频/预览路径与相机 Activity 同样设置。
+- **防截图保护（`FLAG_SECURE`）**：默认开启；开启时主界面、Base 页面、相机界面及相机确认/溢出对话框设置 Secure，避免截图/最近任务缩略图；视频/预览路径与相机 Activity 同样设置，Activity/Dialog 在创建与恢复时重新应用持久化偏好。该选项仅可在设置中（OOBE 不提供）通过随机位置点击验证修改：画布使用 CSPRNG 随机生成四个编号圆点，必须按 1→4 顺序点击，点错圆点或空白处立即重新生成全部位置并清零进度。关闭后清除当前与后续 Activity/Dialog 的 `FLAG_SECURE`。
 - **无障碍屏蔽**：默认对 DecorView/content 设置 `NoHideDescendants`，覆盖主界面、Base 页面、拍摄界面和相机对话框；OOBE 始终允许无障碍访问，方便屏幕阅读器用户取消；设置中可关闭。属于 Android 标准机制上的 best-effort，系统 IME、系统权限/安装器/导出界面、Toast、Root/特权或屏幕录制工具不在控制范围内。
 - **防点击劫持（tapjacking）**：默认开启（文件 `tapjacking_protection.txt`，缺省为真）。对主界面、Base 页面、拍摄界面、OOBE 和相机确认/溢出对话框的 DecorView/content 设置 `FilterTouchesWhenObscured = true`（Java `setFilterTouchesWhenObscured(true)`），被其他应用悬浮窗/遮挡窗口覆盖时丢弃触摸事件；可在 OOBE 或设置中关闭，关闭后设为 `false` 恢复系统默认行为。属于 best-effort 触摸过滤，不隐藏其他应用悬浮窗，也不改变系统 IME/可信无障碍窗口等平台可信窗口的处理。
 - **恢复密钥与密码**：恢复密钥只显示一次，无剪贴板复制按钮且不写入系统剪贴板；恢复码输入框掩码；创建/激活后清除密码；显式锁定后释放内存中的头密钥；Base 页面清空/销毁时清空解密预览、文本输入与状态；安全键盘可选，密码尽量保存在 pinned 缓冲并支持 `ZeroMemory`。
@@ -198,12 +198,25 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 - **Screen-off receiver**：Android 13+ 使用 `NotExported`；Android <13 依赖受保护系统广播 `ACTION_SCREEN_OFF`，普通第三方应用无法伪造；状态转换幂等。
 - **OOBE**：必须阅读并勾选隐私政策；顶部显示醒目合法使用警告；默认勾选推荐启用 Android Keystore（可用设备），并默认开启无障碍屏蔽和防点击劫持；同意隐私政策前开始按钮禁用。
 
-### 4.8 构建、供应链与测试
+### 4.8 Windows 桌面端与 MSIX
 
-- **工作流权限拆分**：`build` 仅 `contents: read`；`attest` 仅在非 PR 事件授予 `id-token: write`/`attestations: write` 与 `actions: read`；`release` 仅在手动发布时授予 `contents: write` 与 `actions: read`。
-- **签名与发布**：发布签名 Secrets 仅手动 `workflow_dispatch` release 读取；keystore 解码后 `chmod 600`，结束时删除；签名 APK 用 `apksigner verify --print-certs` 校验；草稿 Release 说明包含 APK SHA-256、签名证书 SHA-256、提交/运行链接和 Attestation 验证命令。
+- **复用与隔离**：Windows 宿主 `ShotNoTrack.Desktop/` 复用同一 `ShotNoTrack.Core` 与共享 Avalonia UI；Android 专属功能通过 `PlatformServices` 能力标记在桌面隐藏，平台胶水仅放在桌面工程中。
+- **无网络能力**：MSIX 清单通过 XML 解析与 allowlist 校验，必须且只能声明 `runFullTrust`；打包脚本与 Windows CI 同时检查清单和包内容，任何其他能力（包括所有网络能力）都会被拒绝。业务代码不调用网络（隐私政策外链仅通过系统默认浏览器打开白名单 GitHub URL）。`runFullTrust` 应用具有当前用户权限，无网络 capability 只是清单声明而非强制网络隔离边界，也不等于操作系统防火墙或 AppContainer 沙箱。
+- **窗口捕获排除**：默认开启；主窗口、Base 操作窗口与相机窗口在首次显示前（句柄可用时）调用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`（Windows 10 2004+），失败时回退 `WDA_MONITOR`；若显示前句柄不可用，则延后到首帧呈现后应用，避免在首次合成中途修改 affinity 造成 Windows 11 输入命中延迟（需移动窗口才响应）或系统强调色边框残留。Windows 11 22000+ 将 `DWMWA_BORDER_COLOR` 设为 `DWMWA_COLOR_NONE` 抑制强调色边框；窗口打开后由 UI 线程主动激活；固定尺寸窗口按所属屏幕工作区/DPI 缩放收敛，避免标题栏越出屏幕。该设置仅可在设置中（OOBE 不提供）通过同一套四目标随机位置点击验证修改；关闭后对已跟踪窗口应用 `WDA_NONE`，后续窗口读取偏好，从而允许截图/录屏。共享随机位置控件自绘且使用 CSPRNG 生成位置，要求 1→4 顺序点击，点错/空白即全量重置位置，以提高固定坐标盲选输入注入成本。受系统版本/采集驱动/远程桌面/虚拟机影响，捕获排除仍属 best-effort，不保证阻止截图/录屏。
+- **文件导入/导出**：导入使用系统文件选择器并仅在内存中读取（限制为单 Slot 容量，读到内存后清零临时 MemoryStream 缓冲；不保存原文件名/路径、不写明文临时文件）；JPEG 在导入和导出前均调用 `JpegSanitizer`；导出使用系统保存对话框，明文导出后不再受 vault 保护。导出写入/flush 失败时仅在目标文件是本次新建（原不存在）时才删除它，若覆盖已有文件失败则保留目标而不误删用户旧文件。
+- **容器位置与位置持久化**：Windows 桌面版支持在 OOBE、锁定页和设置中选择任意文件夹作为容器目录（Windows 文件名固定为 `vault.sntw`）；默认位置仍为 `%LOCALAPPDATA%\ShotNoTrack\vault.sntw`。持久化模式下自定义路径写入 `%LOCALAPPDATA%\ShotNoTrack\vault_location.txt`（默认路径不写覆盖文件）。用户可启用“不持久化记录容器位置”：此时只保存布尔开关 `vault_location_ephemeral.txt`，`vault_location.txt` 会先随机覆写再删除，每次启动必须重新选择容器文件夹；当前会话的路径仅保存在内存中。容器文件夹选择使用应用内目录浏览器，不调用 Windows Shell/Common Item Dialog，因此不会写入 `ComDlg32\LastVisitedPidlMRU`/`OpenSavePidlMRU` 等 Shell 最近位置历史，选择器本身也不保存上次目录、不写日志或临时记录。偏好设置与可选 `auto_unlock.key` 仍固定在 `%LOCALAPPDATA%\ShotNoTrack\`，不会随容器目录移动，也不会把自定义容器路径写入这些 sidecar 文件；CNG 包装数据内联在 `.sntw` 容器头中并随容器移动。切换容器位置会先释放当前已解锁会话；旧位置文件不删除，新位置需重新解锁或创建 Vault。残余风险：不持久化模式下“不保存位置”这一布尔设置仍会落盘（但不含路径）；路径文件删除/覆写为 best-effort，NTFS 日志/快照/备份仍可能保留旧路径；UI 在会话内仍显示当前 `vault.sntw` 路径；Windows/Microsoft 组件（Defender、搜索索引、备份、系统遥测等）可能在应用控制之外记录文件活动；恢复密钥与单 Vault 固定密钥名的既有限制仍适用。
+- **Windows 摄像头（MIT 第三方组件）**：桌面相机窗口使用 vendored MIT `secile/UsbCamera.cs`（DirectShow 捕获，原始 RGB24 帧）和 MIT `secile/MotionJPEGWriter` 的 `AviWriter/RiffFile`；JPEG 编码使用 MIT SkiaSharp。照片入库前经 `JpegSanitizer` 清洗，视频每帧编码后同样先经 `JpegSanitizer` 清洗再写入 AVI。视频为无声 MJPEG AVI，全程保存在内存（`NonClosingMemoryStream`，不写明文临时视频文件），受所选 Slot 预算与 64 MiB 上限约束，达到预算自动停止；导出时检测 `RIFF....AVI ` 并自动使用 `.avi`。相机窗口支持在解锁 Base 时仅列出空闲 Slot、主界面/Base 保存前仍由共享 ViewModel 复核空闲 Slot；窗口使用捕获排除并在 Danger Mode 失焦时取消关闭。桌面端不请求音频，也不提供 H.264/MP4 编码（后续可选接入 Media Foundation/Vortice）；DirectShow/UVC 摄像头可见性受设备驱动与 Windows 相机隐私设置约束。应用层对相机上报尺寸/帧长做边界校验（160×120 至 3840×2160，使用 checked/64 位计算）并拒绝异常 BufferLen；vendored UsbCamera 增加帧尺寸/stride 上限、`BufferCB` 长度校验，以及 `AM_MEDIA_TYPE`/capability 缓冲 try/finally 与按 `cbFormat` 释放的本地加固补丁（仍保持 MIT 许可，非完全等同上游原样拷贝）。画面帧缓冲、Skia 编码缓冲与 AVI 缓冲在返回后由调用方/相机窗口清零；vendored UsbCamera 内部最近一帧 managed buffer 及 DirectShow 驱动缓冲无法由本应用彻底清零。
+- **Danger Mode / 关闭**：桌面版新增主界面与 Base 操作窗口中的“应急退出（危险模式）”按钮（仅桌面且危险模式开启时显示），调用 `PlatformServices.DangerStressTrigger.Trigger()`；清理顺序为清除头密钥缓存、释放并 Dispose 主/Base ViewModel（关闭 vault 句柄并清零 pinned 缓冲）、关闭窗口、请求 Avalonia lifetime 关闭，随后短暂宽限后调用 `Environment.Exit(0)` 强制终止进程，避免依赖 GC 回收不可变恢复密钥字符串或残留帧/AVI 缓冲。关闭主窗口正常释放 Vault、Base 会话与解密界面；窗口失焦时在 Danger Mode 下吊销头密钥认证缓存。桌面版危险模式新增可选的“操作 Base 时必须按住 F8”子选项（持久化偏好 `danger_pc_hold_key.txt`，默认关闭）：Base 窗口打开时内容默认禁用；Base 窗口的隧道 KeyDown 处理在按住 F8 时启用操作，KeyUp、窗口失焦（例如 Alt+Tab、系统文件/相机对话框）或未按住 F8 就关闭窗口会触发同一 `DangerStressTrigger` 强制退出路径；按住 F8 关闭窗口则执行普通清理。该保护是应用级键盘/焦点断联开关，不是物理按键验证；恶意同用户进程注入输入、屏蔽事件或阻止进程退出不在防护范围内，且按键固定为 F8。桌面版仍未接入息屏/锁屏/系统挂起监听或强晃动，Android 式强晃动/多点触控按住使能选项在桌面隐藏。启动时使用命名互斥锁 `Local\ShotNoTrack_Desktop_Singleton` 防止同用户会话并发实例同时写入 `vault.sntw`（其头部包含内联 CNG 包装槽），第二个实例会提示并退出；自检命令不占用 GUI 单实例锁。
+- **平台密钥保护（Windows CNG/TPM，Windows Hello 门控）**：`WindowsCngHeaderKeyProtector` 实现 `IVaultHeaderKeyProtector` 与 `IHeaderKeyProtectorInfo`。生产路径**仅允许** `Microsoft Platform Crypto Provider`（TPM）：创建不可导出、`Key Usage=Decrypt`、`Export Policy=0` 的 RSA-2048 持久密钥（固定密钥名 `ShotNoTrack_VaultHeader_v4`），不会静默回退到 `Microsoft Software Key Storage Provider`；TPM 不可用或 TPM key 创建失败时 fail-closed 并继续使用恢复密钥。每次 wrap/unwrap 前在 UI 线程通过 WinRT `UserConsentVerifierInterop.RequestVerificationForWindowAsync(activeHwnd, …)` 请求 Windows Hello 验证；未配置、不可用、取消或失败时 wrap 抛 `OperationCanceledException`，unwrap 返回 null，均回退恢复密钥。设置页提供默认关闭并持久化的兼容选项（`cng_no_presence_compat.txt`），允许用户在 Hello 无法配置的环境（例如账户未设置密码）显式绕过 Windows Hello 用户在场提示；该选项仍仅允许 TPM Platform Crypto Provider，不会启用软件 KSP，但界面会持续显示风险警告：应用级用户在场门控此后仅依赖用户主动选择开启。OOBE 不提供且不会自动开启该兼容模式。包装使用 RSA-OAEP-SHA256 加密 44 字节明文（载荷版本 + provider id + 10 字节随机令牌 + 32 字节 Vault 头密钥）。`.sntw` 容器头部的 268 字节内联 CNG 槽保存版本 1 + provider 1 + 令牌 10 + RSA-2048 OAEP 密文 256，不生成外部 `vault_header.cngwrap` 文件，也不再需要单独的包装文件 ACL。解包时要求内联槽 provider 在允许集合内、OAEP 解密成功，并逐一验证解密后的版本、provider 与令牌和槽元数据一致后才释放头密钥；篡改 provider/版本/令牌/密文均被拒绝。UI 状态显示实际 provider（硬件支持/软件回退）；软件 KSP 仅保留给隔离的 `--self-test-cng` 诊断构造（`requireUserPresence:false, allowSoftwareFallback:true`），不进入生产 UI。创建失败时会尝试 `NCryptDeleteKey` 清理未完成/孤儿 key 对象；关闭保护时用随机字节覆盖内联 CNG 槽并尽力删除两个 provider 的 CNG 密钥，重建 Vault 时删除旧 CNG 密钥，新容器从随机槽开始。**残余限制**：Windows Hello 门控属于应用级用户存在验证，不等同于 TPM/KSP 对每次密钥操作的强制跨进程授权，同用户恶意进程仍可能直接调用 CNG 密钥接口；内联 CNG 槽写入仍不是 WAL 事务；CNG 密钥名与槽仍为单 Vault 固定设计（复制 `.sntw` 到其他机器仍因 TPM 密钥本机绑定而需要使用恢复密钥）。可选的便捷自动解锁（本地密钥）与 CNG 互斥，仍是明确安全妥协。
+- **Windows 容器格式（`.sntw`）与统一交换格式**：Windows 桌面端创建 `vault.sntw` 容器（Android 保持 `vault.snt` v4）。二者使用相同的 512 字节随机外观头封装及相同的 journal/Base/Slot 几何，但 `.sntw` 将封装内部重新排布为：恢复密钥包装 76 字节 + 加密 manifest 92 字节 + 自动解锁包装 76 字节 + 内联 CNG 槽 268 字节 = 512 字节。CNG 私钥本身从不写入容器，容器只保存其 RSA-OAEP 包装后的头密钥与元数据。Core 在成功认证 manifest 后自动识别封装 profile；`Vault.ReadKeystoreWrap(path, profile)` 与实例 `ReadKeystoreWrap()` 会按 profile 读取。标准 `.snt` 布局与现有测试保持不变。跨平台的 `.sntex` 整 Vault 交换格式已实现 Core API（见 [SNTEX.md](SNTEX.md)），客户端导入/导出界面尚未接入；`.snt` 与 `.sntw` 仍作为 Android/Windows 平台原生容器并存，跨平台交换使用 `.sntex`。
+
+### 4.9 构建、供应链与测试
+
+- **工作流权限拆分**：Android `build` 仅 `contents: read`；`attest` 仅在非 PR 事件授予 `id-token: write`/`attestations: write` 与 `actions: read`；`release` 仅在手动发布时授予 `contents: write` 与 `actions: read`。Windows `windows.yml` 的普通 `build` job 仅有 `contents: read` 且从不读取签名 Secrets；`release` job 仅在 `refs/heads/main` 手动派发且通过受保护的 `release` GitHub Environment 审批后运行，授予 `contents: write`，非 main 分支的手动 release 派发会在 build 开头直接失败。所有 checkout 设置 `persist-credentials: false`。
+- **签名与发布**：发布签名 Secrets 仅主分支手动 `workflow_dispatch` release 且经 `release` 环境审批后读取（建议将 `WINDOWS_MSIX_*` Secrets 限定在该环境并要求 required reviewers）；Android keystore 解码后 `chmod 600`，结束时删除；签名 APK 用 `apksigner verify --print-certs` 校验。Windows 发布 job 将 PFX 写入 `RUNNER_TEMP` 后立即通过 `Import-PfxCertificate` + `SecureString` 导入当前用户临时证书存储并删除 PFX，使用证书 thumbprint 调用 signtool `/sha1`（不在命令行传递密码），签名/校验后通过 `always()` 步骤移除证书和残留 PFX；签名 MSIX 用 `signtool verify /pa /v` 校验。已签名 MSIX 不再作为普通 Actions artifact 上传，而是在同一受保护 job 内直接创建草稿 Release；草稿说明包含产物 SHA-256、签名证书 SHA-256、提交/运行链接，并明确 Windows MSIX 无 SLSA Attestation。MSIX 许可证目录包含 `licenses/SOURCE-OFFER.txt` 对应源码提供说明。
+- **打包与时间戳校验**：MSIX 打包脚本与 Windows CI 使用 XML namespace 解析 `AppxManifest.xml`，能力 allowlist 只允许且必须包含一个 `runFullTrust`；默认时间戳 URL 改为 `https://timestamp.digicert.com`，脚本和独立签名脚本拒绝任何非 `https://` 时间戳 URL。
 - **供应链**：第三方 Action 按完整 commit SHA 固定并附版本注释；`.github/dependabot.yml` 每周检查 GitHub Actions（含固定 SHA 更新）与 NuGet 依赖；Dependabot alerts 与 automated security fixes 已启用。
-- **Attestation**：Debug/Release APK 生成 GitHub Artifact Attestation（SLSA build provenance），可用 `gh attestation verify <apk> -R WinFunan/ShotNoTrack` 验证；它证明来源与构建链，不替代 Android APK 签名校验。
+- **Attestation**：仅 Debug/Release **Android APK** 生成 GitHub Artifact Attestation（SLSA build provenance），可用 `gh attestation verify <apk> -R WinFunan/ShotNoTrack` 验证；它证明来源与构建链，不替代 Android APK 签名校验。**Windows MSIX 当前不生成 SLSA Artifact Attestation**，文档与发布说明不得暗示 MSIX 具有 attestation。
 - **测试**：Core xUnit 集成/故障注入/确定性模糊测试（manifest、恢复码、随机/变异容器、分片索引、JPEG 清洗器；`SHOTNOTRACK_FUZZ_SCALE` 可放大）；每周模拟器冒烟测试在 API 29 x86_64 模拟器验证 OOBE 合法警告/隐私门禁/布局折叠展开，并在宿主机运行 10 倍 fuzz；无资产上传、只读权限。
 - **漏洞报告**：见 [SECURITY.md](SECURITY.md)；私密漏洞报告已启用。
 
@@ -222,19 +235,20 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 9. **v4 隐藏固定结构与布局，但仍存在侧信道。** 文件大小、写入时机、mtime/ctime、文件系统日志、快照与块级变化仍可能泄露活动模式；哈希/长度/布局值不再明文出现；弱 Base 密码在获得 HK（恢复密钥/Keystore 授权）后仍可离线尝试。
 10. **v4 不兼容旧开发版 Vault。** v1/v2/v3 及引入逻辑 Slot 映射前的旧 v4 开发版文件无法打开，需要删除后重建。
 11. **恢复密钥必须由用户外部保存。** 应用不以明文保存恢复密钥；若 Keystore 失效且用户丢失恢复密钥，Vault 头及所有 Base 定位信息无法恢复。未开启 Keystore 时每次新进程启动需输入恢复密钥；开启后同进程 15 分钟内免重复认证。
-12. **自动 mtime 混淆只改变 mtime。** flags bit 0 默认开启；文件写入/激活/恢复/封面流量后把 mtime 随机设为过去 2–365 天内的某个时间；best-effort，部分文件系统可能拒绝；无法隐藏 ctime/atime、日志、快照、块级变化，也不能保证 mtime 早于实际时间线。
+12. **时间戳混淆是 best-effort，不能隐藏全部元数据。** Android/manifest 模式（flags bit 0 默认开启）只在写入/激活/恢复/封面流量后随机化 mtime。Windows 桌面版设置（默认启用，`pc_randomize_container_dates.txt`）使用 `VaultFileTimestampObfuscation.AllTimestamps`，在容器操作后把创建时间、最后修改时间、最后访问时间以及（Windows 支持时通过 `SetFileInformationByHandle`）变更时间随机化为过去 2–365 天内的不同时间；关闭后跳过时间戳修改。部分文件系统、同步盘或备份工具可能拒绝或覆盖这些时间；目录时间、文件系统日志/USN、快照、备份、块级变化与文件大小仍可见，随机时间可能不符合单调/常规顺序，也不能保证早于实际时间线。
 13. **安全内存只能缩短/减少暴露，不等于抗内存取证。** 长期密钥、密码与恢复密钥优先使用 pinned buffer 并在 Clear/Dispose 时 `ZeroMemory`；Core/UI 避免把密码作为不可变 `string`，提供 span 重载，安全键盘写入 pinned 字符缓冲。仍存在的限制：
     - 未开启安全键盘时系统 IME/TextBox 仍临时持有框架 `string`；一次性恢复密钥显示也产生 `string`（已移除剪贴板复制）；Base 页面清空会丢弃解密预览/文本，但托管字符串可能留在 GC 堆；
     - Argon2id/Konscious、BouncyCastle ML-KEM 内部工作区、JNI/Keystore 桥接、GC 转储、swap 或 root 内存读取可能留下副本；`VaultSession.Dispose` 反射清零固定版本 BouncyCastle 2.7.0 私钥对象的部分字段，但不能保证所有临时数组；
     - pinned buffer 不是 `mlock`/不可换出保证，不防御 root/内存取证；
     - 密码缓冲容量 1024 字符、恢复码输入 512 字符，超出部分不进入缓冲（密码截断，恢复码可能格式错误）。
 14. **15 分钟缓存与 Android 10 认证窗口不是逐操作认证。** 认证成功后同进程 15 分钟内复用头密钥缓存；Android 10 使用 30 秒有效期 Keystore 密钥，Android 11+ 使用按次 CryptoObject 绑定；已解锁进程或时间窗口被控制的设备不保证每次操作重新认证。
-15. **Keystore 包装槽更新不是 WAL 事务。** 启用/关闭/升级 Keystore 时直接覆写 60 字节 Keystore wrap slot 并 `Flush(true)`；写入途中断电可能撕裂，导致 Keystore 解包失败并回退恢复密钥（恢复密钥包装槽不受影响）；若同时丢失恢复密钥，Vault 头无法恢复。
-16. **当前是固定单 Vault 设计。** 使用单个 `vault.snt` 和固定 Keystore alias `shotnotrack_vault_header_v4`；未来多 Vault 需按 Vault 派生独立 alias 和删除/检测逻辑。
+15. **Keystore/CNG 包装槽更新不是 WAL 事务。** 启用/关闭/升级 Android Keystore 时直接覆写 60 字节 Keystore wrap slot 并 `Flush(true)`；Windows CNG 保护启用/关闭时覆写 `.sntw` 中 268 字节内联 CNG 槽并 `Flush(true)`。写入途中断电可能撕裂，导致平台密钥解包失败并回退恢复密钥（恢复密钥包装槽不受影响）；若同时丢失恢复密钥，Vault 头无法恢复。
+16. **当前是固定单 Vault 设计。** Android 使用单个 `vault.snt` 和固定 Keystore alias `shotnotrack_vault_header_v4`；Windows 使用单个 `vault.sntw` 和固定 CNG 密钥名 `ShotNoTrack_VaultHeader_v4`。未来多 Vault 需按 Vault 派生独立 alias/密钥名和删除/检测逻辑；跨平台整 Vault 交换由 `.sntex` 承担（Core API 已实现，客户端界面尚未接入），`.snt`/`.sntw` 原生容器继续并存。
 17. **Android Keystore 平台胶水仍缺少仪器测试。** StrongBox 回退、Android 10/11+ 分支、认证取消/失败、密钥失效删除、Android 10→11+ 旧时间绑定 key 检测与自动升级/回退、销毁/超时取消等待、Back 拦截恢复密钥对话框等依赖编译检查和人工验证；后续需 Android instrumentation tests / 平台服务软件 double。
 18. **便捷自动解锁是明确的安全妥协。** 开启后 `auto_unlock.key` 与 Auto-unlock wrap 可绕过恢复密钥解锁头密钥；任何能读取应用私有数据或控制设备的对手等同获得头部访问权。不替代 Base 密码；卸载/清数据丢失本地密钥时只能用外部恢复密钥兜底；Danger Mode 缓存吊销无法阻止便捷自动解锁（用户确认后自担风险）；与 Keystore 互斥。
 19. **无障碍屏蔽是 Android 标准机制上的 best-effort 防护，不是强制隔离。** 开启屏蔽后设置页对无障碍服务同样不可读，只能由视力正常用户点击关闭或在 OOBE 取消；系统 IME、系统权限/安装器/导出界面、Toast、Root/特权或屏幕录制工具不在控制范围，应用内敏感输入建议同时启用安全键盘。
 20. **合法使用警告是展示型提示。** OOBE 顶部警告用于提醒用户遵守所在地区法律法规，当前不是强制勾选确认门禁，也不构成法律合规保证。
+21. **Windows 桌面端当前范围与限制。** 已实现 Windows Hello 门控的 TPM-only CNG 头密钥保护（包装数据内联在 `.sntw` CNG 槽）、单实例互斥锁、主界面/Base 危险模式应急退出（清理后强制退出进程）、可选的桌面“操作 Base 时必须按住 F8”断联子选项（松开/失焦/未按住关闭窗口触发强制退出；仅应用级键盘/焦点门控，固定 F8，不做物理按键验证，也不防御恶意同用户进程输入注入、事件屏蔽或阻止退出）、逐帧 JPEG 清洗与相机输入尺寸/帧长边界校验；仍未接入息屏/锁屏/系统挂起自动退出与强晃动应激；窗口捕获排除为 best-effort；MSIX `runFullTrust` 不是沙箱，无网络 capability 仅为清单声明，且 Windows MSIX 不生成 SLSA Artifact Attestation。Windows 摄像头基于 vendored MIT DirectShow 组件（UVC/DirectShow 设备；仅 Media Foundation 的内置摄像头可能不可见），视频为无声 MJPEG AVI 且上限 64 MiB，无 H.264/MP4/音频；硬件拍摄路径、摄像头驱动/系统相机栈和 vendored 帧缓冲仍可能留下日志/缓冲残留；摄像头访问受 Windows 隐私设置约束；vendored UsbCamera 已做本地边界/释放加固但仍未在物理摄像头硬件上完成本环境验证。Windows CNG/TPM 保护已实现但仍存在残余风险：Windows Hello 门控属于应用级用户存在验证，不是 TPM/KSP 对每次密钥操作的强制跨进程授权，同用户恶意进程仍可能直接调用 CNG 密钥接口；TPM 不可用或 key 创建失败时 fail-closed 并回退恢复密钥（不再静默回退软件 KSP，软件回退仅用于隔离自检构造）；CNG 包装数据已内联在 `.sntw` 头部的 CNG 槽中，但 TPM 密钥与本机绑定，复制 `.sntw` 到其他机器或密钥失效时仍只能使用恢复密钥；RSA-2048/OAEP-SHA256 与 CNG 互操作尚未经过独立审计；固定单 Vault 使用固定 CNG 密钥名与内联槽；CNG 槽写入非 WAL 事务；危险模式强制退出只保证进程终止，不保证操作系统/固件缓存中的副本被物理擦除。默认 `vault.sntw`/配置/可选 `auto_unlock.key` 位于 `%LOCALAPPDATA%\ShotNoTrack\`（CNG 包装数据在 `vault.sntw` 内），卸载 MSIX 不保证删除；便捷自动解锁同 Android 一样是可绕过恢复密钥的本地安全妥协；详见 [WINDOWS.md](WINDOWS.md)。
 
 ---
 
@@ -252,7 +266,7 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 - [x] 息屏基础封面流量与自动 mtime 混淆
 - [x] 安全内存（pinned buffer、`ZeroMemory`、span API、安全键盘）
 - [x] OOBE 合法使用警告/Keystore 推荐/无障碍屏蔽；Danger Mode 应激退出与最近任务移除
-- [x] 每周模拟器冒烟测试、Artifact Attestation、Action SHA 固定与 Dependabot
+- [x] 每周模拟器冒烟测试、Android APK Artifact Attestation、Action SHA 固定与 Dependabot
 
 ### 后续方向
 
@@ -304,4 +318,5 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 - [README](README.md) — 项目定位、核心创新点、构建与使用入口
 - [SECURITY.md](SECURITY.md) — 漏洞报告、支持范围与安全边界
 - [PRIVACY.md](PRIVACY.md) — 隐私政策
+- [WINDOWS.md](WINDOWS.md) — Windows 桌面端能力、MSIX 打包/签名、CNG/TPM 密钥保护与 Windows Hello 路线
 - [LICENSING.md](LICENSING.md) / [NOTICE](NOTICE) — 分层许可、第三方组件与 LGPL/GPL Google Play 附加许可

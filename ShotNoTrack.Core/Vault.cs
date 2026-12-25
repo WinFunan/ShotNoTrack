@@ -15,7 +15,7 @@ namespace ShotNoTrack.Core;
 /// Android Keystore authentication or the external recovery key) the file looks
 /// like random bytes.
 /// </summary>
-public sealed class Vault : IDisposable
+public sealed partial class Vault : IDisposable
 {
     private static readonly byte[] SlotMagic = "SNTSLOT1"u8.ToArray();
     private static readonly byte[] RecoveryKdfInfo = "ShotNoTrack/recovery-key/v4"u8.ToArray();
@@ -31,10 +31,32 @@ public sealed class Vault : IDisposable
     private readonly FileStream _stream;
     private readonly PinnedByteBuffer _headerKey;
     private readonly PinnedByteBuffer _journalKey;
+    private readonly VaultEnvelopeProfile _envelopeProfile;
+    private VaultFileTimestampObfuscation _fileTimestampObfuscation = VaultFileTimestampObfuscation.ManifestDefault;
     private PinnedByteBuffer? _recoveryKey;
     private bool _disposed;
 
     public string Path { get; }
+
+    public VaultEnvelopeProfile EnvelopeProfile => _envelopeProfile;
+
+    public VaultFileTimestampObfuscation FileTimestampObfuscation
+    {
+        get => _fileTimestampObfuscation;
+        set
+        {
+            if (value is not (VaultFileTimestampObfuscation.ManifestDefault or
+                VaultFileTimestampObfuscation.Disabled or
+                VaultFileTimestampObfuscation.AllTimestamps))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
+
+            _fileTimestampObfuscation = value;
+        }
+    }
+
+    public int KeystoreWrapSize => VaultEnvelopeLayout.For(_envelopeProfile).KeystoreWrapSize;
 
     public VaultConfig Config { get; private set; }
 
@@ -64,11 +86,19 @@ public sealed class Vault : IDisposable
         }
     }
 
-    private Vault(string path, FileStream stream, VaultConfig config, ReadOnlySpan<byte> headerKey)
+    private Vault(
+        string path,
+        FileStream stream,
+        VaultConfig config,
+        ReadOnlySpan<byte> headerKey,
+        VaultEnvelopeProfile envelopeProfile,
+        VaultFileTimestampObfuscation fileTimestampObfuscation = VaultFileTimestampObfuscation.ManifestDefault)
     {
         Path = path;
         _stream = stream;
         Config = config;
+        _envelopeProfile = envelopeProfile;
+        FileTimestampObfuscation = fileTimestampObfuscation;
         _headerKey = new PinnedByteBuffer(VaultLayout.HeaderKeySize);
         headerKey.CopyTo(_headerKey.AsSpan());
         _journalKey = new PinnedByteBuffer(VaultLayout.AesKeySize);
@@ -84,40 +114,74 @@ public sealed class Vault : IDisposable
         string path,
         string? activatedPassword = null,
         int activatedBaseIndex = 0,
-        VaultConfig? config = null)
+        VaultConfig? config = null,
+        VaultEnvelopeProfile envelopeProfile = VaultEnvelopeProfile.Standard,
+        VaultFileTimestampObfuscation fileTimestampObfuscation = VaultFileTimestampObfuscation.ManifestDefault)
     {
         if (activatedPassword is null)
         {
-            return CreateCore(path, hasActivatedPassword: false, ReadOnlySpan<byte>.Empty, activatedBaseIndex, config);
+            return CreateCore(
+                path,
+                hasActivatedPassword: false,
+                ReadOnlySpan<byte>.Empty,
+                activatedBaseIndex,
+                config,
+                envelopeProfile,
+                fileTimestampObfuscation);
         }
 
-        return Create(path, activatedPassword.AsSpan(), activatedBaseIndex, config);
+        return Create(path, activatedPassword.AsSpan(), activatedBaseIndex, config, envelopeProfile, fileTimestampObfuscation);
     }
 
     public static Vault Create(
         string path,
         ReadOnlySpan<char> activatedPassword,
         int activatedBaseIndex = 0,
-        VaultConfig? config = null)
+        VaultConfig? config = null,
+        VaultEnvelopeProfile envelopeProfile = VaultEnvelopeProfile.Standard,
+        VaultFileTimestampObfuscation fileTimestampObfuscation = VaultFileTimestampObfuscation.ManifestDefault)
     {
         using var passwordUtf8 = SecureEncoding.EncodeUtf8(activatedPassword);
-        return CreateCore(path, hasActivatedPassword: true, passwordUtf8.AsReadOnlySpan(), activatedBaseIndex, config);
+        return CreateCore(
+            path,
+            hasActivatedPassword: true,
+            passwordUtf8.AsReadOnlySpan(),
+            activatedBaseIndex,
+            config,
+            envelopeProfile,
+            fileTimestampObfuscation);
     }
 
     public static Vault Create(
         string path,
         ReadOnlySpan<byte> activatedPasswordUtf8,
         int activatedBaseIndex = 0,
-        VaultConfig? config = null)
-        => CreateCore(path, hasActivatedPassword: true, activatedPasswordUtf8, activatedBaseIndex, config);
+        VaultConfig? config = null,
+        VaultEnvelopeProfile envelopeProfile = VaultEnvelopeProfile.Standard,
+        VaultFileTimestampObfuscation fileTimestampObfuscation = VaultFileTimestampObfuscation.ManifestDefault)
+        => CreateCore(
+            path,
+            hasActivatedPassword: true,
+            activatedPasswordUtf8,
+            activatedBaseIndex,
+            config,
+            envelopeProfile,
+            fileTimestampObfuscation);
 
     private static Vault CreateCore(
         string path,
         bool hasActivatedPassword,
         ReadOnlySpan<byte> activatedPasswordUtf8,
         int activatedBaseIndex,
-        VaultConfig? config)
+        VaultConfig? config,
+        VaultEnvelopeProfile envelopeProfile,
+        VaultFileTimestampObfuscation fileTimestampObfuscation)
     {
+        _ = VaultEnvelopeLayout.For(envelopeProfile);
+        if (!Enum.IsDefined(fileTimestampObfuscation))
+        {
+            throw new ArgumentOutOfRangeException(nameof(fileTimestampObfuscation));
+        }
         var vaultConfig = config ?? VaultConfig.Default;
         vaultConfig.Validate();
         if (hasActivatedPassword &&
@@ -151,10 +215,17 @@ public sealed class Vault : IDisposable
                 stream,
                 headerKey.AsReadOnlySpan(),
                 recoveryKey.AsReadOnlySpan(),
-                vaultConfig.ToManifest());
+                vaultConfig.ToManifest(),
+                envelopeProfile);
             stream.Flush(true);
 
-            var tempVault = new Vault(tempPath, stream, vaultConfig, headerKey.AsReadOnlySpan());
+            var tempVault = new Vault(
+                tempPath,
+                stream,
+                vaultConfig,
+                headerKey.AsReadOnlySpan(),
+                envelopeProfile,
+                fileTimestampObfuscation);
             try
             {
                 for (var i = 0; i < vaultConfig.BaseCount; i++)
@@ -172,7 +243,11 @@ public sealed class Vault : IDisposable
             }
 
             File.Move(tempPath, fullPath, overwrite: true);
-            var created = OpenWithHeaderKey(fullPath, headerKey.AsReadOnlySpan());
+            var created = OpenWithHeaderKey(
+                fullPath,
+                headerKey.AsReadOnlySpan(),
+                envelopeProfile,
+                fileTimestampObfuscation);
             created._recoveryKey = recoveryKey;
             recoveryKeyTransferred = true;
             created.ApplyMtimeObfuscationIfEnabled();
@@ -205,8 +280,17 @@ public sealed class Vault : IDisposable
         }
     }
 
-    public static Vault OpenWithHeaderKey(string path, ReadOnlySpan<byte> headerKey)
+    public static Vault OpenWithHeaderKey(
+        string path,
+        ReadOnlySpan<byte> headerKey,
+        VaultEnvelopeProfile? expectedProfile = null,
+        VaultFileTimestampObfuscation fileTimestampObfuscation = VaultFileTimestampObfuscation.ManifestDefault)
     {
+        if (!Enum.IsDefined(fileTimestampObfuscation))
+        {
+            throw new ArgumentOutOfRangeException(nameof(fileTimestampObfuscation));
+        }
+
         if (headerKey.Length != VaultLayout.HeaderKeySize)
         {
             throw new ArgumentException("Header key must be 32 bytes.", nameof(headerKey));
@@ -224,7 +308,27 @@ public sealed class Vault : IDisposable
             var envelope = new byte[VaultLayout.HeaderEnvelopeSize];
             stream.Position = 0;
             stream.ReadExactly(envelope);
-            var manifest = DecryptManifest(envelope, headerKey);
+
+            byte[]? manifest = null;
+            VaultEnvelopeProfile profile;
+            if (expectedProfile is { } expected)
+            {
+                profile = expected;
+                manifest = DecryptManifest(envelope, headerKey, profile);
+            }
+            else if (TryDecryptManifest(envelope, headerKey, VaultEnvelopeProfile.Standard, out manifest))
+            {
+                profile = VaultEnvelopeProfile.Standard;
+            }
+            else if (TryDecryptManifest(envelope, headerKey, VaultEnvelopeProfile.Windows, out manifest))
+            {
+                profile = VaultEnvelopeProfile.Windows;
+            }
+            else
+            {
+                throw new CryptographicException("Vault header authentication failed.");
+            }
+
             try
             {
                 var config = VaultConfig.Parse(manifest);
@@ -234,7 +338,13 @@ public sealed class Vault : IDisposable
                         $"Vault is too small: expected at least {config.TotalSize} bytes, found {stream.Length}.");
                 }
 
-                var vault = new Vault(fullPath, stream, config, headerKey);
+                var vault = new Vault(
+                    fullPath,
+                    stream,
+                    config,
+                    headerKey,
+                    profile,
+                    fileTimestampObfuscation);
                 if (vault.RecoverJournal())
                 {
                     vault.ApplyMtimeObfuscation();
@@ -254,24 +364,38 @@ public sealed class Vault : IDisposable
         }
     }
 
-    public static Vault Open(string path, string recoveryCode)
+    public static Vault Open(
+        string path,
+        string recoveryCode,
+        VaultFileTimestampObfuscation fileTimestampObfuscation = VaultFileTimestampObfuscation.ManifestDefault)
     {
         ArgumentNullException.ThrowIfNull(recoveryCode);
-        return Open(path, recoveryCode.AsSpan());
+        return Open(path, recoveryCode.AsSpan(), fileTimestampObfuscation);
     }
 
-    public static Vault Open(string path, ReadOnlySpan<char> recoveryCode)
+    public static Vault Open(
+        string path,
+        ReadOnlySpan<char> recoveryCode,
+        VaultFileTimestampObfuscation fileTimestampObfuscation = VaultFileTimestampObfuscation.ManifestDefault)
     {
+        if (!Enum.IsDefined(fileTimestampObfuscation))
+        {
+            throw new ArgumentOutOfRangeException(nameof(fileTimestampObfuscation));
+        }
+
         using var recoveryKey = new PinnedByteBuffer(VaultLayout.RecoveryKeySize);
         if (!VaultRecoveryKey.TryParse(recoveryCode, recoveryKey.AsSpan()))
         {
             throw new ArgumentException("Invalid recovery key format.", nameof(recoveryCode));
         }
 
-        return OpenWithRecoveryKey(path, recoveryKey.AsReadOnlySpan());
+        return OpenWithRecoveryKey(path, recoveryKey.AsReadOnlySpan(), fileTimestampObfuscation);
     }
 
-    private static Vault OpenWithRecoveryKey(string path, ReadOnlySpan<byte> recoveryKey)
+    private static Vault OpenWithRecoveryKey(
+        string path,
+        ReadOnlySpan<byte> recoveryKey,
+        VaultFileTimestampObfuscation fileTimestampObfuscation)
     {
         var fullPath = System.IO.Path.GetFullPath(path);
         var envelope = new byte[VaultLayout.HeaderEnvelopeSize];
@@ -288,13 +412,20 @@ public sealed class Vault : IDisposable
 
         using var headerKey = new PinnedByteBuffer(VaultLayout.HeaderKeySize);
         UnwrapRecoveryKey(envelope, recoveryKey, headerKey.AsSpan());
-        return OpenWithHeaderKey(fullPath, headerKey.AsReadOnlySpan());
+        return OpenWithHeaderKey(
+            fullPath,
+            headerKey.AsReadOnlySpan(),
+            expectedProfile: null,
+            fileTimestampObfuscation: fileTimestampObfuscation);
     }
 
-    public static byte[]? ReadKeystoreWrap(string path)
+    public static byte[]? ReadKeystoreWrap(
+        string path,
+        VaultEnvelopeProfile envelopeProfile = VaultEnvelopeProfile.Standard)
     {
         try
         {
+            var layout = VaultEnvelopeLayout.For(envelopeProfile);
             using var stream = new FileStream(
                 System.IO.Path.GetFullPath(path),
                 FileMode.Open,
@@ -305,8 +436,8 @@ public sealed class Vault : IDisposable
                 return null;
             }
 
-            var blob = new byte[VaultLayout.EnvelopeKeystoreWrapSize];
-            stream.Position = VaultLayout.EnvelopeKeystoreWrapOffset;
+            var blob = new byte[layout.KeystoreWrapSize];
+            stream.Position = layout.KeystoreWrapOffset;
             stream.ReadExactly(blob);
             return blob;
         }
@@ -314,6 +445,25 @@ public sealed class Vault : IDisposable
         {
             return null;
         }
+    }
+
+    public byte[] ReadKeystoreWrap()
+    {
+        ThrowIfDisposed();
+        var layout = VaultEnvelopeLayout.For(_envelopeProfile);
+        var blob = new byte[layout.KeystoreWrapSize];
+        var previousPosition = _stream.Position;
+        try
+        {
+            _stream.Position = layout.KeystoreWrapOffset;
+            _stream.ReadExactly(blob);
+        }
+        finally
+        {
+            _stream.Position = previousPosition;
+        }
+
+        return blob;
     }
 
     public byte[] GetHeaderKeyCopy() => _headerKey.AsReadOnlySpan().ToArray();
@@ -338,22 +488,26 @@ public sealed class Vault : IDisposable
     public void SetKeystoreWrap(ReadOnlySpan<byte> wrappedHeaderKey)
     {
         ThrowIfDisposed();
-        if (wrappedHeaderKey.Length != VaultLayout.EnvelopeKeystoreWrapSize)
+        var layout = VaultEnvelopeLayout.For(_envelopeProfile);
+        if (wrappedHeaderKey.Length != layout.KeystoreWrapSize)
         {
             throw new ArgumentException("Invalid Keystore wrap length.", nameof(wrappedHeaderKey));
         }
 
-        WriteAt(wrappedHeaderKey, VaultLayout.EnvelopeKeystoreWrapOffset);
+        WriteAt(wrappedHeaderKey, layout.KeystoreWrapOffset);
         _stream.Flush(true);
+        ApplyMtimeObfuscationIfEnabled();
     }
 
     public void ClearKeystoreWrap()
     {
         ThrowIfDisposed();
-        var random = new byte[VaultLayout.EnvelopeKeystoreWrapSize];
+        var layout = VaultEnvelopeLayout.For(_envelopeProfile);
+        var random = new byte[layout.KeystoreWrapSize];
         RandomNumberGenerator.Fill(random);
-        WriteAt(random, VaultLayout.EnvelopeKeystoreWrapOffset);
+        WriteAt(random, layout.KeystoreWrapOffset);
         _stream.Flush(true);
+        ApplyMtimeObfuscationIfEnabled();
     }
 
     /// <summary>
@@ -390,8 +544,9 @@ public sealed class Vault : IDisposable
                     VaultLayout.RecoverySaltSize + VaultLayout.AesNonceSize + VaultLayout.HeaderKeySize,
                     VaultLayout.AesTagSize),
                 AutoUnlockAad);
-            WriteAt(record, VaultLayout.EnvelopeAutoUnlockSaltOffset);
+            WriteAt(record, VaultEnvelopeLayout.For(_envelopeProfile).AutoUnlockSaltOffset);
             _stream.Flush(true);
+            ApplyMtimeObfuscationIfEnabled();
         }
         finally
         {
@@ -405,8 +560,9 @@ public sealed class Vault : IDisposable
         ThrowIfDisposed();
         var random = new byte[VaultLayout.EnvelopeAutoUnlockWrapSize];
         RandomNumberGenerator.Fill(random);
-        WriteAt(random, VaultLayout.EnvelopeAutoUnlockSaltOffset);
+        WriteAt(random, VaultEnvelopeLayout.For(_envelopeProfile).AutoUnlockSaltOffset);
         _stream.Flush(true);
+        ApplyMtimeObfuscationIfEnabled();
     }
 
     public static bool TryUnwrapAutoUnlockHeaderKey(
@@ -435,38 +591,55 @@ public sealed class Vault : IDisposable
                 stream.ReadExactly(envelope);
             }
 
-            var salt = envelope.AsSpan(VaultLayout.EnvelopeAutoUnlockSaltOffset, VaultLayout.RecoverySaltSize);
-            var nonce = envelope.AsSpan(VaultLayout.EnvelopeAutoUnlockNonceOffset, VaultLayout.AesNonceSize);
-            var ciphertext = envelope.AsSpan(
-                VaultLayout.EnvelopeAutoUnlockCiphertextOffset,
-                VaultLayout.HeaderKeySize);
-            var tag = envelope.AsSpan(VaultLayout.EnvelopeAutoUnlockTagOffset, VaultLayout.AesTagSize);
-            Span<byte> kek = stackalloc byte[VaultLayout.AesKeySize];
-            try
+            if (TryDecryptAutoUnlock(envelope, localKey, VaultEnvelopeProfile.Standard, out headerKey) ||
+                TryDecryptAutoUnlock(envelope, localKey, VaultEnvelopeProfile.Windows, out headerKey))
             {
-                DeriveKek(localKey, salt, AutoUnlockKdfInfo, kek);
-                var unwrapped = new byte[VaultLayout.HeaderKeySize];
-                try
-                {
-                    VaultCrypto.Decrypt(kek, nonce, ciphertext, tag, unwrapped, AutoUnlockAad);
-                }
-                catch
-                {
-                    CryptographicOperations.ZeroMemory(unwrapped);
-                    return false;
-                }
-
-                headerKey = unwrapped;
                 return true;
             }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(kek);
-            }
+
+            headerKey = Array.Empty<byte>();
+            return false;
         }
         catch
         {
+            headerKey = Array.Empty<byte>();
             return false;
+        }
+    }
+
+    private static bool TryDecryptAutoUnlock(
+        ReadOnlySpan<byte> envelope,
+        ReadOnlySpan<byte> localKey,
+        VaultEnvelopeProfile profile,
+        out byte[] headerKey)
+    {
+        headerKey = Array.Empty<byte>();
+        var layout = VaultEnvelopeLayout.For(profile);
+        var salt = envelope.Slice(layout.AutoUnlockSaltOffset, VaultLayout.RecoverySaltSize);
+        var nonce = envelope.Slice(layout.AutoUnlockNonceOffset, VaultLayout.AesNonceSize);
+        var ciphertext = envelope.Slice(layout.AutoUnlockCiphertextOffset, VaultLayout.HeaderKeySize);
+        var tag = envelope.Slice(layout.AutoUnlockTagOffset, VaultLayout.AesTagSize);
+        Span<byte> kek = stackalloc byte[VaultLayout.AesKeySize];
+        try
+        {
+            DeriveKek(localKey, salt, AutoUnlockKdfInfo, kek);
+            var unwrapped = new byte[VaultLayout.HeaderKeySize];
+            try
+            {
+                VaultCrypto.Decrypt(kek, nonce, ciphertext, tag, unwrapped, AutoUnlockAad);
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(unwrapped);
+                return false;
+            }
+
+            headerKey = unwrapped;
+            return true;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(kek);
         }
     }
 
@@ -898,8 +1071,10 @@ public sealed class Vault : IDisposable
         FileStream stream,
         ReadOnlySpan<byte> headerKey,
         ReadOnlySpan<byte> recoveryKey,
-        ReadOnlySpan<byte> manifest)
+        ReadOnlySpan<byte> manifest,
+        VaultEnvelopeProfile envelopeProfile)
     {
+        var layout = VaultEnvelopeLayout.For(envelopeProfile);
         var envelope = new byte[VaultLayout.HeaderEnvelopeSize];
         RandomNumberGenerator.Fill(envelope);
 
@@ -923,7 +1098,7 @@ public sealed class Vault : IDisposable
         }
 
         var headerNonce = RandomNumberGenerator.GetBytes(VaultLayout.AesNonceSize);
-        headerNonce.CopyTo(envelope.AsSpan(VaultLayout.EnvelopeHeaderNonceOffset));
+        headerNonce.CopyTo(envelope.AsSpan(layout.ManifestNonceOffset));
         var headerCiphertext = new byte[VaultLayout.ManifestSize];
         var headerTag = new byte[VaultLayout.AesTagSize];
         VaultCrypto.Encrypt(
@@ -933,8 +1108,8 @@ public sealed class Vault : IDisposable
             headerCiphertext,
             headerTag,
             HeaderAad);
-        headerCiphertext.CopyTo(envelope.AsSpan(VaultLayout.EnvelopeHeaderCiphertextOffset));
-        headerTag.CopyTo(envelope.AsSpan(VaultLayout.EnvelopeHeaderTagOffset));
+        headerCiphertext.CopyTo(envelope.AsSpan(layout.ManifestCiphertextOffset));
+        headerTag.CopyTo(envelope.AsSpan(layout.ManifestTagOffset));
 
         stream.Position = 0;
         stream.Write(envelope);
@@ -979,14 +1154,34 @@ public sealed class Vault : IDisposable
             info);
     }
 
-    private static byte[] DecryptManifest(ReadOnlySpan<byte> envelope, ReadOnlySpan<byte> headerKey)
+    private static byte[] DecryptManifest(
+        ReadOnlySpan<byte> envelope,
+        ReadOnlySpan<byte> headerKey,
+        VaultEnvelopeProfile envelopeProfile)
     {
-        var nonce = envelope.Slice(VaultLayout.EnvelopeHeaderNonceOffset, VaultLayout.AesNonceSize);
-        var ciphertext = envelope.Slice(
-            VaultLayout.EnvelopeHeaderCiphertextOffset,
-            VaultLayout.ManifestSize);
-        var tag = envelope.Slice(VaultLayout.EnvelopeHeaderTagOffset, VaultLayout.AesTagSize);
+        var layout = VaultEnvelopeLayout.For(envelopeProfile);
+        var nonce = envelope.Slice(layout.ManifestNonceOffset, VaultLayout.AesNonceSize);
+        var ciphertext = envelope.Slice(layout.ManifestCiphertextOffset, VaultLayout.ManifestSize);
+        var tag = envelope.Slice(layout.ManifestTagOffset, VaultLayout.AesTagSize);
         return VaultCrypto.Decrypt(headerKey, nonce, ciphertext, tag, HeaderAad);
+    }
+
+    private static bool TryDecryptManifest(
+        ReadOnlySpan<byte> envelope,
+        ReadOnlySpan<byte> headerKey,
+        VaultEnvelopeProfile envelopeProfile,
+        out byte[] manifest)
+    {
+        try
+        {
+            manifest = DecryptManifest(envelope, headerKey, envelopeProfile);
+            return true;
+        }
+        catch (CryptographicException)
+        {
+            manifest = Array.Empty<byte>();
+            return false;
+        }
     }
 
     private void WriteManifestEnvelope(VaultConfig config)
@@ -1002,7 +1197,7 @@ public sealed class Vault : IDisposable
             nonce.CopyTo(record.AsSpan(0));
             ciphertext.CopyTo(record.AsSpan(VaultLayout.AesNonceSize));
             tag.CopyTo(record.AsSpan(VaultLayout.AesNonceSize + VaultLayout.ManifestSize));
-            WriteAt(record, VaultLayout.EnvelopeHeaderNonceOffset);
+            WriteAt(record, VaultEnvelopeLayout.For(_envelopeProfile).ManifestNonceOffset);
             _stream.Flush(true);
         }
         finally
@@ -1661,28 +1856,49 @@ public sealed class Vault : IDisposable
         ApplyMtimeObfuscation();
     }
 
+    /// <summary>
+    /// Applies the host-configured timestamp obfuscation policy immediately
+    /// (for example after the desktop setting is switched on). No-op when the
+    /// policy is <see cref="VaultFileTimestampObfuscation.Disabled"/>.
+    /// </summary>
+    public void ApplyFileTimestampObfuscation()
+    {
+        ThrowIfDisposed();
+        ApplyMtimeObfuscationIfEnabled();
+    }
+
     private void ApplyMtimeObfuscationIfEnabled()
     {
-        if (!Config.AutoMtimeObfuscation)
+        switch (FileTimestampObfuscation)
         {
-            return;
-        }
+            case VaultFileTimestampObfuscation.Disabled:
+                return;
+            case VaultFileTimestampObfuscation.AllTimestamps:
+                VaultFileTimestampObfuscator.ObfuscateAllTimestamps(_stream.SafeFileHandle);
+                return;
+            default:
+                if (!Config.AutoMtimeObfuscation)
+                {
+                    return;
+                }
 
-        ApplyMtimeObfuscation();
+                VaultFileTimestampObfuscator.ObfuscateLastWriteTime(_stream.SafeFileHandle);
+                return;
+        }
     }
 
     private void ApplyMtimeObfuscation()
     {
-        var daysBack = RandomNumberGenerator.GetInt32(2, 366);
-        var extraSeconds = RandomNumberGenerator.GetInt32(0, 86400);
-        var obscured = DateTime.UtcNow - TimeSpan.FromDays(daysBack) - TimeSpan.FromSeconds(extraSeconds);
-        try
+        switch (FileTimestampObfuscation)
         {
-            File.SetLastWriteTimeUtc(_stream.SafeFileHandle, obscured);
-        }
-        catch
-        {
-            // mtime obfuscation is best-effort; storage providers may reject handle-based timestamps.
+            case VaultFileTimestampObfuscation.Disabled:
+                return;
+            case VaultFileTimestampObfuscation.AllTimestamps:
+                VaultFileTimestampObfuscator.ObfuscateAllTimestamps(_stream.SafeFileHandle);
+                return;
+            default:
+                VaultFileTimestampObfuscator.ObfuscateLastWriteTime(_stream.SafeFileHandle);
+                return;
         }
     }
 

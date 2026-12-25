@@ -25,6 +25,7 @@ public class MainActivity : AvaloniaMainActivity
     private AndroidHeaderKeyProtector? _headerKeyProtector;
     private AndroidAccessibilityPrivacyController? _accessibilityPrivacy;
     private AndroidTapjackingProtectionController? _tapjackingProtection;
+    private AndroidScreenshotProtectionController? _screenshotProtection;
     private AndroidDangerStressTrigger? _dangerStressTrigger;
     private AndroidShakeMonitor? _shakeMonitor;
     private ScreenOffReceiver? _screenOffReceiver;
@@ -41,8 +42,9 @@ public class MainActivity : AvaloniaMainActivity
         global::Android.Util.Log.Info(LogTag, "MainActivity.OnCreate after base");
 #endif
 
-        // Keep decrypted media out of the recent-apps thumbnail and screenshots.
-        Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
+        _screenshotProtection = new AndroidScreenshotProtectionController(this);
+        PlatformServices.ScreenshotProtection = _screenshotProtection;
+        AndroidScreenshotProtection.ApplyCurrentPreference(this);
 
         _cameraLauncher = new AndroidCameraCaptureLauncher(this);
         PlatformServices.Camera = _cameraLauncher;
@@ -171,6 +173,11 @@ public class MainActivity : AvaloniaMainActivity
             PlatformServices.TapjackingProtection = null;
         }
 
+        if (ReferenceEquals(PlatformServices.ScreenshotProtection, _screenshotProtection))
+        {
+            PlatformServices.ScreenshotProtection = null;
+        }
+
         _shakeMonitor?.Stop();
         _shakeMonitor?.Dispose();
         _shakeMonitor = null;
@@ -243,6 +250,7 @@ public class MainActivity : AvaloniaMainActivity
     protected override void OnResume()
     {
         base.OnResume();
+        AndroidScreenshotProtection.ApplyCurrentPreference(this);
         _headerKeyProtector?.SetActivityResumed(true);
         if (_dangerStressTrigger is not null && PlatformServices.DangerStressTrigger is null)
         {

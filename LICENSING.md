@@ -11,9 +11,10 @@ location in the repository.
 | `ShotNoTrack.Core.Tests/` | GNU Lesser General Public License v3.0 or later | `LGPL-3.0-or-later` |
 | `ShotNoTrack/` (Avalonia shared UI) | WinFunan Partial Licence v1.1 | `LicenseRef-WinFunan-Partial-1.1` |
 | `ShotNoTrack.Android/` (Android host, camera activity, platform glue) | WinFunan Partial Licence v1.1 | `LicenseRef-WinFunan-Partial-1.1` |
+| `ShotNoTrack.Desktop/` (Windows host, desktop platform glue, MSIX assets) | WinFunan Partial Licence v1.1 | `LicenseRef-WinFunan-Partial-1.1` |
 | Documentation, README, NOTICE, LICENSING, project and CI configuration | WinFunan Partial Licence v1.1, unless a third-party licence applies | `LicenseRef-WinFunan-Partial-1.1` |
 | "Shot No Track", "WinFunan", logos, icons, trade dress | Reserved by WinFunan; no trademark licence is granted | — |
-| Third-party packages and components | Their own licences; see `NOTICE` | various |
+| Third-party packages and components, including vendored files under `ShotNoTrack.Desktop/ThirdParty/secile/` | Their own licences; see `NOTICE` and the license files in that directory (UsbCamera and MotionJPEGWriter are MIT) | various |
 
 Full texts:
 
@@ -85,21 +86,27 @@ Google Play 的相关分发条款。该许可不适用于第三方 GPL/LGPL 代�
 
 ## Shell / UI: WinFunan Partial Licence v1.1
 
-The Avalonia UI (`ShotNoTrack/`) and the Android host (`ShotNoTrack.Android/`)
-are source-available under the WinFunan Partial Licence v1.1, not an
-OSI-approved open-source licence. Commercial use, modification, and distribution
-of modified versions require prior written explicit permission; see `LICENSE`.
+The Avalonia UI (`ShotNoTrack/`), the Android host (`ShotNoTrack.Android/`) and
+the Windows desktop host (`ShotNoTrack.Desktop/`) are source-available under the
+WinFunan Partial Licence v1.1, not an OSI-approved open-source licence.
+Commercial use, modification, and distribution of modified versions require
+prior written explicit permission; see `LICENSE`.
 
 ## Copyleft note (important)
 
 LGPL-3.0 is a weak/lesser copyleft licence for libraries: it permits combining
 the library with proprietary works under its conditions (notices, access to the
 library source, ability to replace/relink the library, reverse engineering for
-debugging, etc.). The UI projects reference the core project (`ShotNoTrack ->
-ShotNoTrack.Core`, `ShotNoTrack.Android -> ShotNoTrack.Core`), so a binary that
-combines them is a combined work. Anyone distributing such a combined work must
-comply with LGPL-3.0-or-later for the core, including source/notice and
-relinkability obligations; the shell/UI remains under WFPL.
+debugging, etc.). The UI/host projects reference the core project
+(`ShotNoTrack -> ShotNoTrack.Core`, `ShotNoTrack.Android -> ShotNoTrack.Core`,
+`ShotNoTrack.Desktop -> ShotNoTrack.Core`), so a binary that combines them is a
+combined work. Anyone distributing such a combined work (Android APK/AAB or
+Windows MSIX/self-contained desktop publish) must comply with LGPL-3.0-or-later
+for the core, including source/notice and relinkability obligations; the
+shell/UI remains under WFPL. The Windows MSIX packaging script bundles license
+texts and `licenses/SOURCE-OFFER.txt` (repository/commit/source-archive
+pointers for the corresponding source); third-party distributors remain
+responsible for meeting all LGPL source and relinking obligations themselves.
 
 WinFunan, as the copyright holder of its core contributions, may license its
 official app builds under separate terms. That separate grant is not available

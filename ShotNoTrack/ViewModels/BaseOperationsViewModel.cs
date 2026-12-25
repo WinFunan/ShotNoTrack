@@ -30,11 +30,20 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
     public bool IsDangerHoldRequired { get; }
 
+    public bool IsDangerPointerHoldAvailable => !PlatformServices.IsDesktopPlatform;
+
+    public bool IsCaptureSupported => PlatformServices.BaseOperationsCamera is { IsSupported: true };
+
+    public bool IsDangerEmergencyExitVisible =>
+        DangerModeState.IsEnabled &&
+        PlatformServices.IsDesktopPlatform &&
+        PlatformServices.DangerStressTrigger is { IsSupported: true };
+
     public bool IsSlotContentEnabled => !IsDangerHoldRequired || IsHoldRequirementSatisfied;
 
-    public string HoldBarText => IsHoldRequirementSatisfied
-        ? L.DangerHoldBarActive
-        : L.DangerHoldBarIdle;
+    public string HoldBarText => PlatformServices.IsDesktopPlatform
+        ? (IsHoldRequirementSatisfied ? L.DangerDesktopHoldBarActive : L.DangerDesktopHoldBarIdle)
+        : (IsHoldRequirementSatisfied ? L.DangerHoldBarActive : L.DangerHoldBarIdle);
 
     public ObservableCollection<string> Slots { get; } = new();
 
@@ -119,7 +128,9 @@ public partial class BaseOperationsViewModel : ViewModelBase
         _closeAction = closeAction;
         IsDangerHoldRequired = context is not null &&
             DangerModeState.IsEnabled &&
-            AppPreferences.DangerEnhancedStressEnabled;
+            (PlatformServices.IsDesktopPlatform
+                ? AppPreferences.DangerPcHoldKeyEnabled
+                : AppPreferences.DangerEnhancedStressEnabled);
         _isHoldRequirementSatisfied = !IsDangerHoldRequired;
         Localization.Current.PropertyChanged += OnLocalizationChanged;
         _screenOffMaintenanceHandler = ApplyScreenOffMaintenanceAsync;
@@ -132,6 +143,40 @@ public partial class BaseOperationsViewModel : ViewModelBase
         }
 
         _ = InitializeAsync();
+    }
+
+    /// <summary>
+    /// Called by platform hosts after wiring per-screen services so controls
+    /// bound to optional capabilities (for example Base operations camera)
+    /// refresh without recreating the view model.
+    /// </summary>
+    public void RefreshPlatformCapabilities()
+    {
+        if (!_disposed)
+        {
+            OnPropertyChanged(nameof(IsCaptureSupported));
+        }
+    }
+
+    [RelayCommand]
+    private void DangerEmergencyExit()
+    {
+        if (!DangerModeState.IsEnabled || _disposed)
+        {
+            return;
+        }
+
+        ClearLoadedSlot();
+        var trigger = PlatformServices.DangerStressTrigger;
+        if (trigger is { IsSupported: true })
+        {
+            trigger.Trigger();
+        }
+        else
+        {
+            Dispose();
+            _closeAction?.Invoke();
+        }
     }
 
     public void BeginDangerHold()
@@ -147,6 +192,21 @@ public partial class BaseOperationsViewModel : ViewModelBase
     public void EndDangerHold()
     {
         if (_disposed || !IsDangerHoldRequired || !IsHoldRequirementSatisfied || _holdStressTriggered)
+        {
+            return;
+        }
+
+        TriggerDangerHoldFailure();
+    }
+
+    /// <summary>
+    /// Fails the dead-man's switch when the required key/focus is lost or the
+    /// window is closed without an active hold. Also used by the desktop host
+    /// when the Base window loses focus while hold protection is required.
+    /// </summary>
+    public void TriggerDangerHoldFailure()
+    {
+        if (_disposed || !IsDangerHoldRequired || _holdStressTriggered)
         {
             return;
         }
@@ -173,7 +233,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
             return true;
         }
 
-        Status = L.DangerHoldBarIdle;
+        Status = HoldBarText;
         return false;
     }
 
@@ -1049,15 +1109,17 @@ public partial class BaseOperationsViewModel : ViewModelBase
             }
 
             var bytes = mediaBytes;
-            var mediaType = requestedMode == CameraCaptureMode.Video
+            var capturedMode = result.Mode;
+            var isVideo = capturedMode == CameraCaptureMode.Video;
+            var mediaType = isVideo
                 ? SlotMediaType.Video
                 : SlotMediaType.Photo;
             var fitsSingleSlot = bytes.Length <= config.SlotBodySize;
             var requiredSlots = MediaSlotSizing.GetRequiredSlots(bytes.Length, config.SlotBodySize);
-            var videoCandidates = requestedMode == CameraCaptureMode.Video
+            var videoCandidates = isVideo
                 ? result.ShardSlotCandidates
                 : null;
-            if (requestedMode == CameraCaptureMode.Video)
+            if (isVideo)
             {
                 if (result.MaxSlots < 1 || result.MaxSlots > freeSlots.Count)
                 {
@@ -1169,7 +1231,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
                 ClearLoadedSlot();
                 if (fitsSingleSlot)
                 {
-                    Status = requestedMode == CameraCaptureMode.Video
+                    Status = isVideo
                         ? L.VideoCaptured(bytes.Length, context.BaseIndex, result.SlotIndex)
                         : L.PhotoCaptured(bytes.Length, context.BaseIndex, result.SlotIndex);
                 }
