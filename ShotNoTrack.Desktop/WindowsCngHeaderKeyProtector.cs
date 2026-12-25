@@ -26,14 +26,19 @@ namespace ShotNoTrack.Desktop;
 /// plaintext before the header key is released.
 ///
 /// Before every wrap/unwrap, Windows Hello user presence is required through
-/// WinRT UserConsentVerifierInterop. This is an application-level gate; it is
-/// not provider-enforced fresh cross-process authorization for direct CNG API
-/// calls by a same-user process.
+/// WinRT UserConsentVerifierInterop unless the user explicitly enables the
+/// Settings compatibility option for systems where Hello cannot be configured
+/// (for example an account without a password). The compatibility option only
+/// removes this application-level presence prompt; it never enables a software
+/// KSP or other fallback. This is an application-level gate; it is not
+/// provider-enforced fresh cross-process authorization for direct CNG API calls
+/// by a same-user process, and disabling it has the risks shown in Settings.
 /// </summary>
 public sealed class WindowsCngHeaderKeyProtector :
     IVaultHeaderKeyProtector,
     IHeaderKeyProtectorInfo,
-    IVaultBoundHeaderKeyProtector
+    IVaultBoundHeaderKeyProtector,
+    IUserPresenceConfigurableHeaderKeyProtector
 {
     private const string DefaultKeyName = "ShotNoTrack_VaultHeader_v4";
     private const int RsaKeyBits = 2048;
@@ -54,7 +59,7 @@ public sealed class WindowsCngHeaderKeyProtector :
 
     private readonly string _keyName;
     private readonly Func<IntPtr>? _windowHandleProvider;
-    private readonly bool _requireUserPresence;
+    private volatile bool _requireUserPresence;
     private readonly ProviderCandidate[] _allowedProviders;
     private readonly Lazy<bool> _isAvailable;
     private readonly object _activeVaultSync = new();
@@ -106,6 +111,13 @@ public sealed class WindowsCngHeaderKeyProtector :
     public bool IsAvailable => _isAvailable.Value;
 
     public bool NeedsKeyUpgrade => false;
+
+    public bool RequiresUserPresence => _requireUserPresence;
+
+    public void SetRequiresUserPresence(bool required)
+    {
+        _requireUserPresence = required;
+    }
 
     public string? ActiveProviderName => GetActiveProviderId() switch
     {

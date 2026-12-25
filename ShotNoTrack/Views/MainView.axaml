@@ -645,6 +645,23 @@
                                     Background="#33FFFFFF"
                                     Foreground="White"
                                     HorizontalAlignment="Left" />
+                            <StackPanel Spacing="4"
+                                        IsVisible="{Binding IsCngNoPresenceCompatibilityAvailable}">
+                                <CheckBox Content="{Binding L.CngNoPresenceCompatibilityLabel}"
+                                          IsChecked="{Binding IsWindowsCngNoPresenceCompatEnabled, Mode=TwoWay}"
+                                          Foreground="#FFFFB74D"
+                                          Margin="0,6,0,0" />
+                                <TextBlock Text="{Binding L.CngNoPresenceCompatibilityHint}"
+                                           Foreground="#FFFFB74D"
+                                           FontSize="12"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding L.CngNoPresenceActiveWarning}"
+                                           IsVisible="{Binding IsWindowsCngNoPresenceCompatEnabled}"
+                                           Foreground="#FFFF8A65"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
                         </StackPanel>
                         <TextBlock Text="{Binding L.LocalAutoUnlockLabel}"
                                    FontWeight="SemiBold"

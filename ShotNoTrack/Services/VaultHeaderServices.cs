@@ -72,6 +72,20 @@ public interface IVaultBoundHeaderKeyProtector
 }
 
 /// <summary>
+/// Optional capability for protectors whose user-presence gate can be relaxed
+/// by an explicit user option (Windows CNG compatibility mode for systems
+/// where Windows Hello cannot be configured). Implementations must not change
+/// their allowed backing providers when this policy changes; for example
+/// Windows remains TPM-only and never falls back to a software KSP.
+/// </summary>
+public interface IUserPresenceConfigurableHeaderKeyProtector
+{
+    bool RequiresUserPresence { get; }
+
+    void SetRequiresUserPresence(bool required);
+}
+
+/// <summary>
 /// Optional descriptive capability exposed by a header-key protector so UI can
 /// show which backing provider (for example Windows TPM vs software KSP) is
 /// actually protecting the current vault header.

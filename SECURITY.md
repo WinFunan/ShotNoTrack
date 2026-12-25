@@ -42,7 +42,7 @@ This is a volunteer project without a bug bounty or a formal response/fix SLA, b
 欢迎报告以下范围的问题：
 
 - Core 加密管线：v4 HeaderEnvelope、HK/HKDF 域分离、manifest/WAL/BaseHeader、逻辑 Slot 到物理 Slot 映射、分片媒体索引与重组、JPEG 元数据清洗器；
-- 密钥管理：密码/恢复密钥处理、Android Keystore/BiometricPrompt 绑定、Windows Hello 门控的 CNG/TPM 头密钥包装与 `.sntw` 容器头内联 CNG 槽、便捷自动解锁、密钥升级与回退；
+- 密钥管理：密码/恢复密钥处理、Android Keystore/BiometricPrompt 绑定、Windows Hello 门控的 CNG/TPM 头密钥包装与 `.sntw` 容器头内联 CNG 槽（含设置页默认关闭的无用户在场确认兼容模式与风险提示，仅 TPM、不启用软件 KSP）、便捷自动解锁、密钥升级与回退；
 - 明文临时文件清理：视频临时 MP4、自动解锁 `.tmp`、启动清扫、危险模式退出时序；
 - Android 权限、Activity 导出、`FLAG_SECURE` 防截图保护（默认开启，仅设置中通过随机位置点击验证修改，OOBE 不提供）、无障碍屏蔽与 OOBE/设置边界；
 - Windows 桌面/MSIX：`runFullTrust` 清单 XML allowlist 与无网络能力校验、单实例互斥锁、窗口捕获排除（`SetWindowDisplayAffinity`，默认开启，仅设置中通过随机位置点击验证修改，OOBE 不提供）、文件导入/导出内存处理与覆盖失败保护、USB 摄像头（MIT UsbCamera/MotionJPEGWriter）尺寸边界/帧清洗与内存 AVI 录制、恢复密钥/Windows Hello 门控 CNG 内联槽/便捷自动解锁、Windows 容器文件日期随机化（创建/修改/访问/变更时间，默认启用、可关闭）、危险模式应急退出与强制进程终止、桌面危险模式“操作 Base 时必须按住 F8”断联子选项（松开/失焦/未按住关闭窗口触发强制退出）、外部链接白名单与窗口生命周期；
@@ -51,7 +51,7 @@ This is a volunteer project without a bug bounty or a formal response/fix SLA, b
 We welcome reports in these areas:
 
 - Core cryptography: v4 HeaderEnvelope, HK/HKDF domain separation, manifest/WAL/BaseHeader, logical-to-physical slot mapping, sharded media index/reassembly, and the JPEG metadata sanitizer;
-- Key management: password/recovery-key handling, Android Keystore/BiometricPrompt binding, Windows Hello-gated Windows CNG/TPM header-key wrapping and the `.sntw` inline CNG slot, convenience auto-unlock, key upgrade and fallback paths;
+- Key management: password/recovery-key handling, Android Keystore/BiometricPrompt binding, Windows Hello-gated Windows CNG/TPM header-key wrapping and the `.sntw` inline CNG slot (including the default-off Settings no-user-presence compatibility option with risk warning, TPM-only and no software KSP), convenience auto-unlock, key upgrade and fallback paths;
 - Plaintext temporary-file cleanup: temporary MP4 video, auto-unlock `.tmp` files, startup sweep, and Danger Mode exit timing;
 - Android permissions, exported Activities, `FLAG_SECURE` screenshot protection (default enabled, changeable only in Settings via a randomized-position click challenge, not in OOBE), accessibility blocking, and OOBE/Settings boundaries;
 - Windows desktop/MSIX: `runFullTrust` manifest XML allowlist and no-network-capability checks, single-instance mutex, window capture exclusion (`SetWindowDisplayAffinity`, default enabled, changeable only in Settings via a randomized-position click challenge, not in OOBE), file import/export memory handling and overwrite-failure protection, USB camera (MIT UsbCamera/MotionJPEGWriter) dimension bounds/frame sanitization and in-memory AVI recording, recovery-key/Windows Hello-gated CNG inline-slot/convenience auto-unlock handling, Windows container file date randomization (creation/modification/access/change timestamps, default enabled and configurable), Danger Mode emergency exit with forced process termination, the desktop Danger Mode hold-F8 dead-man's switch while operating Base (release/focus loss/closing without hold triggers forced exit), external-link allowlist, and window lifecycle;

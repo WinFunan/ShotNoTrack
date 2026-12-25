@@ -399,6 +399,29 @@ public partial class MainViewModel : ViewModelBase
 
     public bool IsKeystoreHeaderAvailable => PlatformServices.HeaderKeyProtector is { IsAvailable: true };
 
+    public bool IsCngNoPresenceCompatibilityAvailable =>
+        PlatformServices.IsDesktopPlatform &&
+        PlatformServices.HeaderKeyProtector is { IsAvailable: true } &&
+        PlatformServices.HeaderKeyProtector is IUserPresenceConfigurableHeaderKeyProtector;
+
+    [ObservableProperty]
+    private bool _isWindowsCngNoPresenceCompatEnabled = AppPreferences.WindowsCngNoPresenceCompatEnabled;
+
+    partial void OnIsWindowsCngNoPresenceCompatEnabledChanged(bool value)
+    {
+        AppPreferences.WindowsCngNoPresenceCompatEnabled = value;
+        ApplyHeaderKeyProtectorPresencePolicy();
+        OnPropertyChanged(nameof(KeystoreStatusText));
+    }
+
+    private void ApplyHeaderKeyProtectorPresencePolicy()
+    {
+        if (PlatformServices.HeaderKeyProtector is IUserPresenceConfigurableHeaderKeyProtector policy)
+        {
+            policy.SetRequiresUserPresence(!IsWindowsCngNoPresenceCompatEnabled);
+        }
+    }
+
     public bool CanRetryKeystoreUnlock =>
         IsVaultLocked &&
         IsKeystoreHeaderEnabled &&
@@ -463,6 +486,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         SyncBoundHeaderKeyProtectorVaultPath();
+        ApplyHeaderKeyProtectorPresencePolicy();
 
         // First-run onboarding: show OOBE only when a location is selected but
         // no vault file exists yet. If desktop configured "do not persist
@@ -674,6 +698,7 @@ public partial class MainViewModel : ViewModelBase
     private void RefreshKeystoreProperties()
     {
         OnPropertyChanged(nameof(IsKeystoreHeaderAvailable));
+        OnPropertyChanged(nameof(IsCngNoPresenceCompatibilityAvailable));
         OnPropertyChanged(nameof(CanRetryKeystoreUnlock));
         OnPropertyChanged(nameof(KeystoreToggleButtonText));
         OnPropertyChanged(nameof(KeystoreStatusText));
@@ -722,6 +747,7 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsPcContainerDateSettingAvailable));
         OnPropertyChanged(nameof(IsVaultLocationControlAvailable));
         PlatformServices.ScreenshotProtection?.Apply(IsScreenshotProtectionEnabled);
+        ApplyHeaderKeyProtectorPresencePolicy();
         SyncBoundHeaderKeyProtectorVaultPath();
     }
 
