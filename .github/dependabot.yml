@@ -30,6 +30,11 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(deps)"
+    ignore:
+      # SourceLink major versions track the .NET SDK band; stay on 10.x for .NET 10.
+      - dependency-name: "Microsoft.SourceLink.GitHub"
+        update-types:
+          - "version-update:semver-major"
     groups:
       nuget-minor-patch:
         patterns:
