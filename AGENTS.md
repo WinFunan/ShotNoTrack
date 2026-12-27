@@ -218,9 +218,10 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
 
 - Android：Vault 默认 `vault.snt`，位于应用私有存储；偏好、Keystore 绑定与恢复密钥保护均在应用内。
 - Windows：默认容器 `%LOCALAPPDATA%\ShotNoTrack\vault.sntw`，可在 OOBE、锁定页或设置中选择
-  任意文件夹；偏好文件与可选 `auto_unlock.key` 固定在 `%LOCALAPPDATA%\ShotNoTrack\`。
-  - `vault_location.txt`：持久化容器位置；不持久化模式 `vault_location_ephemeral.txt` 只保留
-    布尔开关并删除路径文件，每次启动手动选择。
+  任意文件夹和文件名（默认 `vault.sntw`，可包含自定义扩展名，非 `.sntw` 扩展名会提示不推荐）；
+  偏好文件与可选 `auto_unlock.key` 固定在 `%LOCALAPPDATA%\ShotNoTrack\`。
+  - `vault_location.txt`：持久化完整容器路径（含自定义文件名）；不持久化模式
+    `vault_location_ephemeral.txt` 只保留布尔开关并删除路径文件，每次启动手动选择。
   - `auto_unlock.key`：可选便捷自动解锁（本地密钥，明确风险，与 CNG 互斥）。
   - `screenshot_protection.txt`：防截图偏好。
   - `cng_no_presence_compat.txt`：CNG 无用户在场兼容选项（默认关闭）。

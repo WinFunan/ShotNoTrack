@@ -800,29 +800,20 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        string? initialDirectory = null;
-        if (!DoNotPersistVaultLocation && !string.IsNullOrWhiteSpace(VaultPath))
-        {
-            try
-            {
-                initialDirectory = Path.GetDirectoryName(VaultPath);
-            }
-            catch
-            {
-                initialDirectory = null;
-            }
-        }
+        var initialVaultPath = !DoNotPersistVaultLocation && !string.IsNullOrWhiteSpace(VaultPath)
+            ? VaultPath
+            : null;
 
         IsBusy = true;
         try
         {
-            var folder = await picker.PickFolderAsync(initialDirectory);
-            if (string.IsNullOrWhiteSpace(folder))
+            var selectedPath = await picker.PickVaultPathAsync(initialVaultPath);
+            if (string.IsNullOrWhiteSpace(selectedPath))
             {
                 return;
             }
 
-            await SwitchVaultLocationAsync(folder);
+            await SwitchVaultLocationAsync(selectedPath);
         }
         catch
         {
@@ -835,14 +826,9 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
-    private async Task SwitchVaultLocationAsync(string folder)
+    private async Task SwitchVaultLocationAsync(string selectedPath)
     {
-        string newPath;
-        try
-        {
-            newPath = VaultLocationStore.CombineFolderAndVaultPath(folder);
-        }
-        catch
+        if (!VaultLocationStore.TryNormalizeVaultFilePath(selectedPath, out var newPath, out _))
         {
             Status = L.VaultLocationInvalidSelection;
             return;

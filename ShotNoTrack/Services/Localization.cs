@@ -483,10 +483,10 @@ public sealed class Localization : INotifyPropertyChanged
     public string VaultLocationHeading => Pick("容器位置", "Vault location");
 
     public string VaultLocationHint => Pick(
-        "可选择任意文件夹存放 Vault 容器；Windows 下文件名固定为 vault.sntw。切换位置后需要在新位置重新解锁或创建 Vault。",
-        "Choose any folder for the vault container; on Windows the file name is always vault.sntw. After switching locations, unlock or create a vault at the new location.");
+        "可选择任意文件夹和文件名存放 Vault 容器；Windows 默认文件名为 vault.sntw，可使用其他文件名或扩展名（非 .sntw 扩展名不推荐）。切换位置后需要在新位置重新解锁或创建 Vault。",
+        "Choose any folder and file name for the vault container; on Windows the default is vault.sntw, and other file names or extensions are allowed (extensions other than .sntw are not recommended). After switching locations, unlock or create a vault at the new location.");
 
-    public string VaultLocationChooseButton => Pick("选择容器文件夹…", "Choose container folder…");
+    public string VaultLocationChooseButton => Pick("选择容器位置…", "Choose container location…");
 
     public string VaultLocationDoNotPersistLabel => Pick(
         "每次启动时重新选择容器位置",
@@ -494,23 +494,29 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string VaultLocationDoNotPersistHint => Pick(
         "开启后，每次启动都需要重新选择容器位置；当前会话仍使用已选位置。",
-        "When on, you will choose the container folder again on every launch. The current session keeps its location.");
+        "When on, you will choose the container location again on every launch. The current session keeps its location.");
 
     public string VaultLocationRequiredTitle => Pick("选择 Vault 容器位置", "Choose vault container location");
 
     public string VaultLocationRequiredHint => Pick(
-        "请选择包含 vault.sntw 的文件夹以打开现有 Vault，或选择文件夹创建新 Vault。每次启动都会重新询问。",
-        "Choose the folder containing vault.sntw to open an existing vault, or choose a folder to create a new vault. You will be asked again on every launch.");
+        "请选择或输入 Vault 文件位置（文件夹和文件名），打开现有 Vault 或创建新 Vault。每次启动都会重新询问。",
+        "Choose or enter the vault file location (folder and file name) to open an existing vault or create a new one. You will be asked again on every launch.");
 
-    public string VaultLocationPickerTitle => Pick("选择容器文件夹", "Choose container folder");
+    public string VaultLocationPickerTitle => Pick("选择 Vault 容器位置", "Choose vault container location");
 
     public string VaultLocationPickerHint => Pick(
-        "可直接输入或粘贴文件夹路径。",
-        "You can type or paste a folder path.");
+        "选择文件夹并设置文件名；可直接输入或粘贴文件夹路径。",
+        "Choose a folder and file name; you can also type or paste a folder path.");
 
     public string VaultLocationPickerDrivesLabel => Pick("驱动器", "Drive");
 
     public string VaultLocationPickerPathLabel => Pick("文件夹路径", "Folder path");
+
+    public string VaultLocationPickerFileNameLabel => Pick("文件名", "File name");
+
+    public string VaultLocationPickerFileNameHint => Pick(
+        "可自定义文件名并包含扩展名；非 .sntw 扩展名也可使用，但不推荐。",
+        "You can customize the file name and extension; extensions other than .sntw work but are not recommended.");
 
     public string VaultLocationPickerGoButton => Pick("转到", "Go");
 
@@ -518,9 +524,11 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string VaultLocationPickerOpenSelectedButton => Pick("进入所选文件夹", "Open selected folder");
 
-    public string VaultLocationPickerSelectButton => Pick("选择当前文件夹", "Select this folder");
+    public string VaultLocationPickerSelectButton => Pick("使用此位置", "Use this location");
 
     public string VaultLocationPickerInvalidPath => Pick("无法打开该文件夹，请检查路径或访问权限。", "Cannot open that folder. Check the path or access permissions.");
+
+    public string VaultLocationPickerInvalidFileName => Pick("文件名无效，请检查名称后重试。", "Invalid file name. Check the name and try again.");
 
     public string VaultLocationUnavailable => Pick("当前平台不支持选择容器位置。", "Selecting a container location is not supported on this platform.");
 
@@ -536,7 +544,7 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string VaultLocationEphemeralOnHint => Pick(
         "已关闭位置记忆；下次启动需重新选择。当前会话继续使用已选位置。",
-        "Location memory is off; choose the folder again next launch. The current session keeps its location.");
+        "Location memory is off; choose the location again next launch. The current session keeps its location.");
 
     public string VaultLocationEphemeralOffHint => Pick(
         "已开启位置记忆。",

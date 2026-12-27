@@ -9,11 +9,11 @@ using ShotNoTrack.Services;
 namespace ShotNoTrack.Desktop;
 
 /// <summary>
-/// Opens the in-app vault folder chooser. Deliberately does not use the
-/// Windows Shell/common item dialog, because that dialog records visited
-/// folders in ComDlg32 MRU/LastVisited history and would expose the vault
-/// container directory. This picker keeps no history and writes nothing to
-/// disk or logs.
+/// Opens the in-app vault container chooser (folder + customizable file name).
+/// Deliberately does not use the Windows Shell/common item dialog, because that
+/// dialog records visited folders in ComDlg32 MRU/LastVisited history and would
+/// expose the vault container directory. This picker keeps no history and
+/// writes nothing to disk or logs.
 /// </summary>
 internal sealed class DesktopVaultLocationPicker : IVaultLocationPicker
 {
@@ -27,7 +27,7 @@ internal sealed class DesktopVaultLocationPicker : IVaultLocationPicker
 
     public bool IsSupported => OperatingSystem.IsWindows();
 
-    public async Task<string?> PickFolderAsync(string? initialDirectory)
+    public async Task<string?> PickVaultPathAsync(string? initialVaultPath)
     {
         if (!IsSupported || _isOpen)
         {
@@ -44,11 +44,11 @@ internal sealed class DesktopVaultLocationPicker : IVaultLocationPicker
         VaultLocationPickerWindow? window = null;
         try
         {
-            window = new VaultLocationPickerWindow(initialDirectory, owner.Icon);
+            window = new VaultLocationPickerWindow(initialVaultPath, owner.Icon);
             DesktopWindowLayout.FitToWorkingArea(window, owner);
             DesktopWindowSecurity.ConfigureWindow(window);
             await window.ShowDialog(owner);
-            return window.SelectedFolder;
+            return window.SelectedPath;
         }
         catch
         {
@@ -77,6 +77,7 @@ internal sealed class VaultLocationPickerWindow : Window
 {
     private readonly Localization _loc = Localization.Current;
     private readonly TextBox _pathBox = new();
+    private readonly TextBox _fileNameBox = new();
     private readonly ComboBox _driveCombo = new();
     private readonly ListBox _folderList = new();
     private readonly Button _goButton = new();
@@ -91,23 +92,25 @@ internal sealed class VaultLocationPickerWindow : Window
     private bool _suppressDriveSelection;
     private bool _suppressFolderSelection;
 
-    public string? SelectedFolder { get; private set; }
+    public string? SelectedPath { get; private set; }
 
-    public VaultLocationPickerWindow(string? initialDirectory, WindowIcon? icon)
+    public VaultLocationPickerWindow(string? initialVaultPath, WindowIcon? icon)
     {
         Title = _loc.VaultLocationPickerTitle;
         Icon = icon;
-        Width = 600;
-        Height = 580;
-        MinWidth = 440;
-        MinHeight = 360;
+        Width = 620;
+        Height = 640;
+        MinWidth = 460;
+        MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         Background = new SolidColorBrush(Color.Parse("#FF141414"));
         Content = BuildContent();
 
         LoadDrives();
-        NavigateTo(ResolveInitialDirectory(initialDirectory), updatePathBox: true);
+        var (directory, fileName) = ResolveInitialLocation(initialVaultPath);
+        _fileNameBox.Text = fileName;
+        NavigateTo(directory, updatePathBox: true);
     }
 
     private Control BuildContent()
@@ -115,7 +118,7 @@ internal sealed class VaultLocationPickerWindow : Window
         var root = new Grid
         {
             Margin = new Thickness(16),
-            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto,Auto"),
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,*,Auto,Auto"),
         };
 
         var hint = new TextBlock
@@ -175,6 +178,42 @@ internal sealed class VaultLocationPickerWindow : Window
         Grid.SetRow(pathRow, 2);
         root.Children.Add(pathRow);
 
+        var fileNameRow = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            ColumnSpacing = 8,
+            Margin = new Thickness(0, 0, 0, 8),
+        };
+        fileNameRow.Children.Add(new TextBlock
+        {
+            Text = _loc.VaultLocationPickerFileNameLabel,
+            Foreground = Brushes.White,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 4, 0, 0),
+        });
+        var fileNamePanel = new StackPanel { Spacing = 4 };
+        _fileNameBox.Text = VaultLocationStore.VaultFileName;
+        _fileNameBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                SelectCurrentLocation();
+                e.Handled = true;
+            }
+        };
+        fileNamePanel.Children.Add(_fileNameBox);
+        fileNamePanel.Children.Add(new TextBlock
+        {
+            Text = _loc.VaultLocationPickerFileNameHint,
+            Foreground = new SolidColorBrush(Color.Parse("#B0B0B0")),
+            FontSize = 11,
+            TextWrapping = TextWrapping.Wrap,
+        });
+        Grid.SetColumn(fileNamePanel, 1);
+        fileNameRow.Children.Add(fileNamePanel);
+        Grid.SetRow(fileNameRow, 3);
+        root.Children.Add(fileNameRow);
+
         var listBorder = new Border
         {
             Background = new SolidColorBrush(Color.Parse("#FF1E1E1E")),
@@ -188,14 +227,14 @@ internal sealed class VaultLocationPickerWindow : Window
         _folderList.SelectionChanged += (_, _) => UpdateOpenSelectedEnabled();
         _folderList.DoubleTapped += (_, _) => OpenSelectedFolder();
         listBorder.Child = _folderList;
-        Grid.SetRow(listBorder, 3);
+        Grid.SetRow(listBorder, 4);
         root.Children.Add(listBorder);
 
         _statusText.Foreground = new SolidColorBrush(Color.Parse("#FFFFB74D"));
         _statusText.FontSize = 12;
         _statusText.TextWrapping = TextWrapping.Wrap;
         _statusText.Margin = new Thickness(0, 8, 0, 0);
-        Grid.SetRow(_statusText, 4);
+        Grid.SetRow(_statusText, 5);
         root.Children.Add(_statusText);
 
         var buttons = new WrapPanel
@@ -213,24 +252,74 @@ internal sealed class VaultLocationPickerWindow : Window
         _selectButton.Background = new SolidColorBrush(Color.Parse("#FF2D6CDF"));
         _selectButton.Foreground = Brushes.White;
         _selectButton.Margin = new Thickness(0, 0, 8, 0);
-        _selectButton.Click += (_, _) =>
-        {
-            SelectedFolder = _currentDirectory;
-            Close();
-        };
+        _selectButton.Click += (_, _) => SelectCurrentLocation();
         buttons.Children.Add(_selectButton);
 
         _cancelButton.Content = _loc.CancelButton;
         _cancelButton.Click += (_, _) =>
         {
-            SelectedFolder = null;
+            SelectedPath = null;
             Close();
         };
         buttons.Children.Add(_cancelButton);
-        Grid.SetRow(buttons, 5);
+        Grid.SetRow(buttons, 6);
         root.Children.Add(buttons);
 
         return root;
+    }
+
+    private void SelectCurrentLocation()
+    {
+        if (!VaultLocationStore.TryCombineFolderAndFileName(
+                _currentDirectory,
+                _fileNameBox.Text,
+                out var fullPath,
+                out var error))
+        {
+            _statusText.Text = error == VaultLocationPathError.InvalidFileName
+                ? _loc.VaultLocationPickerInvalidFileName
+                : _loc.VaultLocationPickerInvalidPath;
+            return;
+        }
+
+        SelectedPath = fullPath;
+        Close();
+    }
+
+    private (string Directory, string FileName) ResolveInitialLocation(string? initialVaultPath)
+    {
+        var fileName = VaultLocationStore.VaultFileName;
+        string? directory = null;
+        if (!string.IsNullOrWhiteSpace(initialVaultPath))
+        {
+            try
+            {
+                var raw = initialVaultPath.Trim().Trim('"');
+                var full = Path.GetFullPath(raw);
+                if (Directory.Exists(full))
+                {
+                    directory = full;
+                }
+                else if (!Path.EndsInDirectorySeparator(raw))
+                {
+                    var parent = Path.GetDirectoryName(full);
+                    var name = Path.GetFileName(full);
+                    if (!string.IsNullOrWhiteSpace(parent) &&
+                        Directory.Exists(parent) &&
+                        VaultLocationStore.TryCombineFolderAndFileName(parent, name, out var existingPath, out _))
+                    {
+                        directory = parent;
+                        fileName = Path.GetFileName(existingPath);
+                    }
+                }
+            }
+            catch
+            {
+                // Fall back to a neutral location and the default file name.
+            }
+        }
+
+        return (ResolveInitialDirectory(directory), fileName);
     }
 
     private string ResolveInitialDirectory(string? initialDirectory)
@@ -379,9 +468,14 @@ internal sealed class VaultLocationPickerWindow : Window
         try
         {
             candidate = Path.GetFullPath(input.Trim().Trim('"'));
-            if (File.Exists(candidate) &&
-                string.Equals(Path.GetFileName(candidate), VaultLocationStore.VaultFileName, StringComparison.OrdinalIgnoreCase))
+            if (File.Exists(candidate))
             {
+                var fileName = Path.GetFileName(candidate);
+                if (!string.IsNullOrWhiteSpace(fileName))
+                {
+                    _fileNameBox.Text = fileName;
+                }
+
                 candidate = Path.GetDirectoryName(candidate) ?? candidate;
             }
         }

@@ -41,7 +41,7 @@ Current status: photo/silent-video capture, JPEG metadata sanitization, multi-Sl
 
 | Area | Capability |
 |---|---|
-| Encrypted container | v4 single vault, random prefill, encrypted manifest/WAL/BaseHeaders, logical→physical Slot mapping; Android uses `vault.snt`, Windows desktop uses `vault.sntw` |
+| Encrypted container | v4 single vault, random prefill, encrypted manifest/WAL/BaseHeaders, logical→physical Slot mapping; Android uses `vault.snt`, Windows desktop uses `.sntw` containers (default file name `vault.sntw`, customizable) |
 | Cryptography | ML-KEM-768 + AES-256-GCM + Argon2id; recovery key, Android Keystore per-use/time-bound auth, Windows CNG/TPM header-key protection (TPM-only, Windows Hello-gated, with a Settings no-user-presence compatibility option and risk warning), optional convenience auto-unlock (own risk) |
 | Deniability & metadata | randomized defaults (8–20 Bases, 16 Slots/Base, 2–10 MiB/Slot) with out-of-range warning; basic screen-off cover traffic and timestamp obfuscation (see platform docs) |
 | Camera & media | single JPEG + silent video (Android CameraX; Windows uses DirectShow USB cameras); JPEG metadata sanitization; sharding/non-contiguous shards; video confirmation/Slot budget/overflow picker/near-limit warnings |

@@ -45,7 +45,7 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia** 的隐私相机与本地加
 
 | 模块 | 能力 |
 |---|---|
-| 加密容器 | v4 单容器、随机预填充、加密清单/WAL/BaseHeader、逻辑→物理 Slot 映射；Android 使用 `vault.snt`，Windows 桌面端使用 `vault.sntw` |
+| 加密容器 | v4 单容器、随机预填充、加密清单/WAL/BaseHeader、逻辑→物理 Slot 映射；Android 使用 `vault.snt`，Windows 桌面端使用 `.sntw` 容器（默认文件名 `vault.sntw`，可自定义） |
 | 密码学 | ML-KEM-768 + AES-256-GCM + Argon2id；支持恢复密钥、Android Keystore 按次/时间绑定、Windows CNG/TPM 头密钥保护（仅 TPM，Windows Hello 门控，含设置页无用户在场兼容选项与风险提示）、可选便捷自动解锁（自担风险） |
 | 防否认与元数据 | 随机默认布局（8–20 Base、16 Slot/Base、2–10 MiB/Slot）与越界警告；基础息屏封面流量与时间戳混淆（平台差异见文档） |
 | 相机与媒体 | 单张 JPEG + 无声视频（Android CameraX；Windows 使用 DirectShow USB 摄像头）；JPEG 元数据清洗；分片/非连续分片；视频确认/Slot 预算/溢出选择/接近上限提示 |
@@ -145,7 +145,7 @@ Current status: photo/silent-video capture, JPEG metadata sanitization, multi-Sl
 
 | Area | Capability |
 |---|---|
-| Encrypted container | v4 single vault, random prefill, encrypted manifest/WAL/BaseHeaders, logical→physical Slot mapping; Android uses `vault.snt`, Windows desktop uses `vault.sntw` |
+| Encrypted container | v4 single vault, random prefill, encrypted manifest/WAL/BaseHeaders, logical→physical Slot mapping; Android uses `vault.snt`, Windows desktop uses `.sntw` containers (default file name `vault.sntw`, customizable) |
 | Cryptography | ML-KEM-768 + AES-256-GCM + Argon2id; recovery key, Android Keystore per-use/time-bound auth, Windows CNG/TPM header-key protection (TPM-only, Windows Hello-gated, with a Settings no-user-presence compatibility option and risk warning), optional convenience auto-unlock (own risk) |
 | Deniability & metadata | randomized defaults (8–20 Bases, 16 Slots/Base, 2–10 MiB/Slot) with out-of-range warning; basic screen-off cover traffic and timestamp obfuscation (see platform docs) |
 | Camera & media | single JPEG + silent video (Android CameraX; Windows uses DirectShow USB cameras); JPEG metadata sanitization; sharding/non-contiguous shards; video confirmation/Slot budget/overflow picker/near-limit warnings |
