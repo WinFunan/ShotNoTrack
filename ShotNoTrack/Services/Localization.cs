@@ -226,6 +226,14 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string ActivateButton => Pick("激活 Base（清除原内容）", "Activate Base (clears existing content)");
 
+    public string ActivateConfirmTitle => Pick("确认激活 Base？", "Activate Base?");
+
+    public string ActivateConfirmMessage(int baseIndex) => Pick(
+        $"激活 Base {baseIndex:00} 会清除该 Base 中原有的全部内容，且无法恢复。确定继续吗？",
+        $"Activating Base {baseIndex:00} will erase everything already stored in that Base and cannot be undone. Continue?");
+
+    public string ActivateConfirmButton => Pick("确认激活", "Activate");
+
     public string UnlockBaseButton => Pick("解锁并进入", "Unlock & enter");
 
     public string BaseOperationsTitle => Pick("Base 操作", "Base operations");

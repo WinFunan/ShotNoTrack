@@ -32,6 +32,7 @@ public partial class MainViewModel : ViewModelBase
     private string? _pendingExternalUrl;
     private SntexImportSource? _pendingSntexImportSource;
     private string? _pendingSntexImportDestination;
+    private int? _pendingActivateBaseIndex;
     private VaultConfig? _pendingCreateConfig;
     private bool _oobeWasShown;
     private bool _pendingOobeKeystoreEnable;
@@ -389,6 +390,12 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _createConfirmSize = string.Empty;
+
+    [ObservableProperty]
+    private bool _isActivateConfirmVisible;
+
+    [ObservableProperty]
+    private string _activateConfirmMessage = string.Empty;
 
     [ObservableProperty]
     private bool _isExternalLinkConfirmVisible;
@@ -933,6 +940,9 @@ public partial class MainViewModel : ViewModelBase
             IsLocalAutoUnlockConfirmVisible = false;
             IsCreateConfirmVisible = false;
             IsCreateRangeWarningVisible = false;
+            IsActivateConfirmVisible = false;
+            ActivateConfirmMessage = string.Empty;
+            _pendingActivateBaseIndex = null;
             ClearSntexExchangeState();
             _pendingCreateConfig = null;
             _pendingExternalUrl = null;
@@ -1766,7 +1776,7 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task ActivateBaseAsync()
+    private void ActivateBase()
     {
         if (IsBusy || _vault is null)
         {
@@ -1785,6 +1795,42 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
+        _pendingActivateBaseIndex = baseIndex;
+        ActivateConfirmMessage = L.ActivateConfirmMessage(baseIndex);
+        IsActivateConfirmVisible = true;
+    }
+
+    [RelayCommand]
+    private void CancelActivateBase()
+    {
+        _pendingActivateBaseIndex = null;
+        IsActivateConfirmVisible = false;
+        ActivateConfirmMessage = string.Empty;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmActivateBaseAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        var baseIndex = _pendingActivateBaseIndex;
+        _pendingActivateBaseIndex = null;
+        IsActivateConfirmVisible = false;
+        ActivateConfirmMessage = string.Empty;
+        if (baseIndex is null || _vault is null)
+        {
+            return;
+        }
+
+        if (IsPasswordBlank())
+        {
+            Status = L.EnterPasswordForThisBase;
+            return;
+        }
+
         IsBusy = true;
         try
         {
@@ -1793,8 +1839,8 @@ public partial class MainViewModel : ViewModelBase
             {
                 var vault = _vault;
                 using var passwordSnapshot = _password.Clone();
-                await Task.Run(() => vault.ActivateBase(baseIndex, passwordSnapshot.AsReadOnlySpan()));
-                Status = L.BaseRekeyed(baseIndex);
+                await Task.Run(() => vault.ActivateBase(baseIndex.Value, passwordSnapshot.AsReadOnlySpan()));
+                Status = L.BaseRekeyed(baseIndex.Value);
             }
             finally
             {
@@ -3022,6 +3068,9 @@ public partial class MainViewModel : ViewModelBase
         IsSettingsVisible = false;
         IsCreateConfirmVisible = false;
         IsCreateRangeWarningVisible = false;
+        IsActivateConfirmVisible = false;
+        ActivateConfirmMessage = string.Empty;
+        _pendingActivateBaseIndex = null;
         RecoveryKeyText = string.Empty;
         IsRecoveryKeyConfirmed = false;
         IsRecoveryKeyDialogVisible = false;
