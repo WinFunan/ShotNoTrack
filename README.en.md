@@ -26,7 +26,7 @@ Shot No Track is a privacy-camera and local encrypted-storage prototype built wi
 - **A usable privacy camera**: Android and Windows desktop both provide capture/import, encrypted storage, sharding, unlock, preview/export, platform key protection, and Danger Mode emergency flows, not just a cryptography demo.
 - **Verification-driven engineering**: integration tests, fault injection, deterministic fuzzing, weekly emulator smoke tests, Artifact Attestation for Android APKs, and least-privilege CI.
 
-Current status: photo/silent-video capture, JPEG metadata sanitization, multi-Slot sharding, encrypted indexes, platform key protection (Android Keystore / Windows CNG-TPM), recovery-key unlock, Danger Mode, OOBE/Settings, and CI are implemented on Android and Windows desktop; see [WINDOWS.md](WINDOWS.md) for platform differences, Windows build/MSIX and validation status. See the feature overview below and the [Threat Model & Mitigations](THREAT_MODEL.en.md) for details.
+Current status: photo/silent-video capture, JPEG metadata sanitization, multi-Slot sharding, encrypted indexes, platform key protection (Android Keystore / Windows CNG-TPM), recovery-key unlock, Danger Mode, OOBE/Settings, and CI are implemented on Android and Windows desktop; see [WINDOWS.md](WINDOWS.md) for platform differences, Windows build/MSIX/InnoSetup and validation status. See the feature overview below and the [Threat Model & Mitigations](THREAT_MODEL.en.md) for details.
 
 ## Core innovations
 
@@ -50,7 +50,16 @@ Current status: photo/silent-video capture, JPEG metadata sanitization, multi-Sl
 | Danger Mode | session-only; clears sensitive UI/revokes caches; supports screen-off, strong shake, or releasing hold-to-enable to trigger stress exit and remove app tasks; Windows desktop provides emergency exit and the "hold F8 while operating Base" dead-man's-switch sub-option |
 | Privacy & accessibility | OOBE legal-use warning, privacy policy gate, platform key-protection recommendation, accessibility blocking by default (OOBE accessible), tapjacking protection by default (configurable in OOBE/Settings), screenshot protection by default (configurable only in Settings after randomized-position click verification; 5 failures freeze for 10 seconds, and after 100 failures every 5 failures freeze for 1 hour), secure keyboard, `FLAG_SECURE`/Windows capture exclusion |
 | Interface & navigation | Four-step first-run setup (privacy and terms, Vault layout, initialize Base 00, additional options); Vault and main camera as sibling destinations, Android left-half swipe drawer, Windows landscape window with expandable icon rail; modern shutter, focus, and selector controls |
-| Build & verification | GitHub Actions APK (Artifact Attestation applies to APKs only) and Windows desktop/MSIX builds, weekly emulator smoke, Dependabot, 80 Core tests and deterministic fuzzing |
+| Build & verification | GitHub Actions APK (Artifact Attestation applies to APKs only) and Windows desktop/MSIX/InnoSetup builds, weekly emulator smoke, Dependabot, 80 Core tests and deterministic fuzzing |
+
+## Screenshots
+
+| Windows | Android |
+| --- | --- |
+| ![Windows onboarding](assets/screenshots/windows-onboarding.png) | ![Android onboarding](assets/screenshots/android-onboarding.png) |
+| ![Windows Vault](assets/screenshots/windows-vault.png) | ![Android Vault](assets/screenshots/android-vault.png) |
+| ![Windows settings](assets/screenshots/windows-settings.png) | ![Android navigation drawer](assets/screenshots/android-drawer.png) |
+|  | ![Android camera](assets/screenshots/android-camera.png) |
 
 ## Building and artifacts
 
@@ -76,7 +85,7 @@ The Debug APK is written to `ShotNoTrack.Android/bin/Debug/net10.0-android/` (CI
 - **Scheduled emulator smoke**: `.github/workflows/android-emulator.yml` runs weekly on Monday at 03:00 UTC on an API 29 emulator to verify the OOBE legal warning/privacy gate/layout collapse-expand and runs 10x fuzzing on the host; read-only permissions and no uploaded assets.
 - **Supply chain**: workflows split permissions by event, pin third-party actions to full commit SHAs, and Dependabot checks Actions/NuGet weekly. See [SECURITY.md](SECURITY.md).
 
-For building the Windows desktop app, MSIX packaging/signing, the self-sign/install helper and limitations, see [WINDOWS.md](WINDOWS.md).
+For building the Windows desktop app, MSIX/InnoSetup packaging, signing, the self-sign/install helper and limitations, see [WINDOWS.md](WINDOWS.md).
 
 ## Documentation
 
@@ -88,7 +97,7 @@ For building the Windows desktop app, MSIX packaging/signing, the self-sign/inst
 - [CLA.md](CLA.md) — contributor license agreement for the LGPL core
 - [SNTEX.md](SNTEX.md) — `.sntex` whole-vault exchange format, one-time key and anti-differential design
 - [Core API reference (GitHub Pages)](https://winfunan.github.io/ShotNoTrack/core-api/) — `ShotNoTrack.Core` public API reference published from `docs/`
-- [Windows desktop & MSIX](WINDOWS.md) — Windows desktop capabilities, limitations, build/sign/install and validation status
+- [Windows desktop, MSIX & InnoSetup](WINDOWS.md) — Windows desktop capabilities, limitations, build/sign/install and validation status
 - [Roadmap and future design](THREAT_MODEL.en.md#6-future-work-and-technical-design) — KeySlot, slot-level steganography, floating-window capture, etc.
 
 ## License
@@ -98,7 +107,7 @@ This project uses **split licensing**; see [LICENSING.md](LICENSING.md) for deta
 | Part | License |
 |---|---|
 | `ShotNoTrack.Core/` and `ShotNoTrack.Core.Tests/` | **LGPL-3.0-or-later**, full text in [COPYING.LESSER](COPYING.LESSER) (incorporating GPLv3 terms in [COPYING](COPYING)) |
-| `ShotNoTrack/` (Avalonia UI), `ShotNoTrack.Android/` (Android host/platform glue), `ShotNoTrack.Desktop/` (Windows host and MSIX assets) | **WinFunan Partial Licence v1.1**, full text in [LICENSE](LICENSE) |
+| `ShotNoTrack/` (Avalonia UI), `ShotNoTrack.Android/` (Android host/platform glue), `ShotNoTrack.Desktop/` (Windows host and MSIX/InnoSetup assets) | **WinFunan Partial Licence v1.1**, full text in [LICENSE](LICENSE) |
 | Documentation, build/CI configuration | WinFunan Partial Licence v1.1 unless otherwise stated |
 | "Shot No Track", "WinFunan", icons, trademarks, trade dress | Trademark rights reserved by WinFunan; no trademark license granted |
 | Third-party components | Their respective licenses; see [NOTICE](NOTICE) |

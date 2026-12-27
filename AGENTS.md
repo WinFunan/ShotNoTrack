@@ -25,7 +25,7 @@
 - **定位**：本地优先、可否认存储（plausible deniability）的隐私相机与单文件加密容器。
   照片/视频与任意文件直接加密进入单文件 Vault，支持多个独立密码的 Base 与 Slot。
 - **技术栈**：.NET 10（`global.json` 要求 SDK `10.0.100`，`rollForward: latestFeature`）
-  + Avalonia `12.2.1` + CommunityToolkit.Mvvm，依赖版本集中管理在 `Directory.Packages.props`。
+  + Avalonia `12.2.2` + CommunityToolkit.Mvvm，依赖版本集中管理在 `Directory.Packages.props`。
 - **平台**：Android 与 Windows 桌面端共享 `ShotNoTrack.Core` 与 Avalonia UI。
   文档中应自然地把二者表述为同一产品的不同平台，避免“Android 原型 vs Windows 桌面预览/MVP”
   式割裂说法，也不要用“单一产品、共享核心”这类刻意表述。
@@ -42,7 +42,7 @@
 | `ShotNoTrack/` | 共享 Avalonia UI：`Views/`、`ViewModels/`、`Services/`、本地化与偏好 | `LicenseRef-WinFunan-Partial-1.1` |
 | `ShotNoTrack.Android/` | Android 宿主：CameraX、Keystore/BiometricPrompt、`FLAG_SECURE`、Danger Mode | WFPL |
 | `ShotNoTrack.Desktop/` | Windows 宿主：CNG/TPM + Windows Hello、DirectShow 相机、窗口捕获排除、危险模式、MSIX 资源 | WFPL |
-| `ShotNoTrack.Desktop/Packaging/` | MSIX 打包资源与 `SelfSignAndInstallMsix.bat` | WFPL，第三方除外 |
+| `ShotNoTrack.Desktop/Packaging/` | MSIX/InnoSetup 打包资源与 `SelfSignAndInstallMsix.bat` | WFPL，第三方除外 |
 | `ShotNoTrack.Desktop/ThirdParty/secile/` | vendored MIT `UsbCamera` / `MotionJPEGWriter`；保留上游许可与本地补丁说明 | MIT |
 | `.github/workflows/` | Android、Windows、模拟器冒烟、CodeQL、NuGet、Pages CI | 项目配置许可 |
 | `.github/scripts/CoreApiDocs/` | 从 Core 程序集与 XML 注释生成 `docs/` 静态 API 文档的小工具 | WFPL |
@@ -119,6 +119,16 @@ ShotNoTrack.Desktop\bin\Release\net10.0-windows10.0.19041.0\ShotNoTrack.Desktop.
 - MSIX 打包脚本：`.github/scripts/build_windows_msix.ps1`。本地需要 Windows SDK 的
   `makeappx.exe` / `signtool.exe`；具体签名与自签名安装流程见 `WINDOWS.md`。不要把私钥、PFX、
   密码或签名证书提交到仓库。
+- InnoSetup 安装包脚本：`.github/scripts/build_windows_inno.ps1`，模板在
+  `ShotNoTrack.Desktop/Packaging/InnoSetup/ShotNoTrack.iss`；本地需要 Inno Setup 6（`ISCC.exe`）
+  与 .NET 10 SDK。它直接打包桌面 Win32 自包含发布输出，不依赖 MSIX 证书；默认每用户安装到
+  `%LOCALAPPDATA%\Programs\ShotNoTrack`，打包 `licenses/`/`SOURCE-OFFER.txt`，卸载不删除
+  `%LOCALAPPDATA%\ShotNoTrack` 中的用户 Vault/偏好；可选普通 Authenticode 证书签名：
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_windows_inno.ps1 -Runtime win-x64
+  ```
+  产物在 `artifacts/windows/packages/ShotNoTrack-<version>-<runtime>-setup.exe` 及 `.sha256`。
+  具体参数、与 MSIX 差异和未签名提示见 `WINDOWS.md`；不要把它描述为带 AppContainer 沙箱。
 
 Android（需要 Android workload 与 Android SDK；本地环境可能未安装，可用 CI 验证编译）：
 
@@ -277,7 +287,10 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
   网络权限剥离校验、APK Artifact Attestation 与手动签名 Draft Release。
 - `.github/workflows/windows.yml`：Core 测试、Desktop Release 构建、`--self-test-cng` 与
   `--self-test-camera`、未签名 MSIX 打包/manifest allowlist 校验、附带 `SelfSignAndInstallMsix.bat`；
-  签名 Release 仅允许从 `refs/heads/main` 手动派发并经受保护的 `release` GitHub Environment 审批。
+  同时构建并静默安装验证未签名 InnoSetup 安装包（`ShotNoTrack-windows-inno-unsigned` artifact）；
+  签名 MSIX Release 与 `inno_release` InnoSetup Draft Release 均仅允许从 `refs/heads/main` 手动派发
+  并经受保护的 `release` GitHub Environment 审批，普通 `build` job 从不读取签名 Secrets。
+  当前 InnoSetup 路径不自动 Authenticode 签名，也不生成 SLSA Artifact Attestation。
 - `.github/workflows/android-emulator.yml`：每周 API 29 模拟器 OOBE/隐私门禁冒烟 + 10x fuzz，
   只读权限，不上传资产。
 - `.github/workflows/nuget.yml`：`core-v<version>` tag 触发 Core 测试、pack 与 NuGet 发布；

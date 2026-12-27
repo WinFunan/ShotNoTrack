@@ -30,7 +30,7 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia** 的隐私相机与本地加
 - **真实可用的隐私相机**：Android 与 Windows 桌面端均提供拍摄/导入、加密入库、分片、解锁、预览/导出、平台密钥保护与 Danger Mode 应急流程，而不是只有密码学演示。
 - **验证驱动的工程化**：集成测试、故障注入、确定性模糊测试、每周模拟器冒烟、Android APK Artifact Attestation 与最小权限 CI。
 
-当前状态：照片/无声视频采集、JPEG 元数据清洗、多媒体分片、加密索引、平台密钥保护（Android Keystore / Windows CNG-TPM）与恢复密钥解锁、Danger Mode、OOBE/设置与 CI 已在 Android 与 Windows 桌面端实现；平台差异、Windows 构建/MSIX 与验证状态见 [WINDOWS.md](WINDOWS.md)。详细能力见下方“功能概览”与[威胁模型与应对](THREAT_MODEL.md)。
+当前状态：照片/无声视频采集、JPEG 元数据清洗、多媒体分片、加密索引、平台密钥保护（Android Keystore / Windows CNG-TPM）与恢复密钥解锁、Danger Mode、OOBE/设置与 CI 已在 Android 与 Windows 桌面端实现；平台差异、Windows 构建/MSIX/InnoSetup 与验证状态见 [WINDOWS.md](WINDOWS.md)。详细能力见下方“功能概览”与[威胁模型与应对](THREAT_MODEL.md)。
 
 ### 核心创新点
 
@@ -54,7 +54,16 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia** 的隐私相机与本地加
 | Danger Mode | 仅本次运行；清空敏感 UI/吊销缓存；支持息屏、强晃动或松开使能区触发应激退出并移出最近任务；Windows 桌面端提供应急退出与“操作 Base 时必须按住 F8”断联子选项 |
 | 隐私与无障碍 | OOBE 合法使用警告、隐私政策门禁、平台密钥保护推荐、默认无障碍屏蔽（OOBE 可访问）、默认防点击劫持（可在 OOBE/设置关闭）、默认防截图保护（仅设置中通过随机位置点击验证修改；失败 5 次冻结 10 秒，达到 100 次后每 5 次失败冻结 1 小时）、安全键盘、`FLAG_SECURE`/Windows 窗口捕获排除 |
 | 界面与导航 | 四步首次启动（隐私与使用条款、选择 Vault 参数、初始化 Base 00、附加选项）；Vault 与主相机同级入口，Android 左半屏滑动抽屉、Windows 横向窗口与可展开图标栏；现代快门/对焦/选择器控件 |
-| 构建与验证 | GitHub Actions APK（Artifact Attestation 仅适用于 APK）与 Windows 桌面/MSIX 构建、每周模拟器冒烟、Dependabot、80 项 Core 测试与确定性模糊测试 |
+| 构建与验证 | GitHub Actions APK（Artifact Attestation 仅适用于 APK）与 Windows 桌面/MSIX/InnoSetup 构建、每周模拟器冒烟、Dependabot、80 项 Core 测试与确定性模糊测试 |
+
+### 界面截图
+
+| Windows | Android |
+| --- | --- |
+| ![Windows 首次启动](assets/screenshots/windows-onboarding.png) | ![Android 首次启动](assets/screenshots/android-onboarding.png) |
+| ![Windows Vault 主界面](assets/screenshots/windows-vault.png) | ![Android Vault 主界面](assets/screenshots/android-vault.png) |
+| ![Windows 设置](assets/screenshots/windows-settings.png) | ![Android 导航抽屉](assets/screenshots/android-drawer.png) |
+|  | ![Android 相机](assets/screenshots/android-camera.png) |
 
 ### 构建与产物
 
@@ -80,7 +89,7 @@ Debug APK 输出在 `ShotNoTrack.Android/bin/Debug/net10.0-android/`（CI 产物
 - **定时模拟器冒烟**：`.github/workflows/android-emulator.yml` 每周一 03:00 UTC 在 API 29 模拟器验证 OOBE 合法警告/隐私门禁/布局折叠展开，并在宿主机运行 10 倍模糊测试；仅 `contents: read` 权限，不上传资产。
 - **供应链**：工作流按事件拆分最小权限；第三方 Action 按完整 commit SHA 固定；Dependabot 每周检查 Actions/NuGet；详情与漏洞报告见 [SECURITY.md](SECURITY.md)。
 
-Windows 桌面端的构建、MSIX 打包/签名/自签名安装与限制见 [WINDOWS.md](WINDOWS.md)。
+Windows 桌面端的构建、MSIX/InnoSetup 打包、签名/自签名安装与限制见 [WINDOWS.md](WINDOWS.md)。
 
 ### 文档
 
@@ -92,7 +101,7 @@ Windows 桌面端的构建、MSIX 打包/签名/自签名安装与限制见 [WIN
 - [CLA.md](CLA.md) — 核心贡献者许可协议
 - [SNTEX.md](SNTEX.md) — `.sntex` 整 Vault 交换格式、一次性密钥与抗差分设计
 - [Core API 文档（GitHub Pages）](https://winfunan.github.io/ShotNoTrack/core-api/) — `ShotNoTrack.Core` 公开 API 参考（由 `docs/` 发布）
-- [Windows 桌面端与 MSIX](WINDOWS.md) — Windows 桌面端能力、限制、构建/签名/安装与验证状态
+- [Windows 桌面端、MSIX 与 InnoSetup](WINDOWS.md) — Windows 桌面端能力、限制、构建/签名/安装与验证状态
 - [路线图与后续设计](THREAT_MODEL.md#6-后续路线与技术设计) — KeySlot、槽级隐写、悬浮窗拍摄等设计目标
 
 ### 许可
@@ -102,7 +111,7 @@ Windows 桌面端的构建、MSIX 打包/签名/自签名安装与限制见 [WIN
 | 部分 | 许可证 |
 |---|---|
 | `ShotNoTrack.Core/` 与 `ShotNoTrack.Core.Tests/` | **LGPL-3.0-or-later**，全文见 [COPYING.LESSER](COPYING.LESSER)（并入 [COPYING](COPYING) 的 GPLv3 条款） |
-| `ShotNoTrack/`（Avalonia UI）、`ShotNoTrack.Android/`（Android 宿主与平台胶水）、`ShotNoTrack.Desktop/`（Windows 宿主与 MSIX 打包资源） | **WinFunan Partial Licence v1.1**，全文见 [LICENSE](LICENSE) |
+| `ShotNoTrack/`（Avalonia UI）、`ShotNoTrack.Android/`（Android 宿主与平台胶水）、`ShotNoTrack.Desktop/`（Windows 宿主与 MSIX/InnoSetup 打包资源） | **WinFunan Partial Licence v1.1**，全文见 [LICENSE](LICENSE) |
 | 文档、构建/CI 配置 | WinFunan Partial Licence v1.1，除非另有说明 |
 | “Shot No Track”“WinFunan”、图标、商标与商业外观 | WinFunan 保留商标权，不授予商标许可 |
 | 第三方组件 | 各自许可证，见 [NOTICE](NOTICE) |
@@ -132,7 +141,7 @@ Shot No Track is a privacy-camera and local encrypted-storage prototype built wi
 - **A usable privacy camera**: Android and Windows desktop both provide capture/import, encrypted storage, sharding, unlock, preview/export, platform key protection, and Danger Mode emergency flows, not just a cryptography demo.
 - **Verification-driven engineering**: integration tests, fault injection, deterministic fuzzing, weekly emulator smoke tests, Artifact Attestation for Android APKs, and least-privilege CI.
 
-Current status: photo/silent-video capture, JPEG metadata sanitization, multi-Slot sharding, encrypted indexes, platform key protection (Android Keystore / Windows CNG-TPM), recovery-key unlock, Danger Mode, OOBE/Settings, and CI are implemented on Android and Windows desktop; see [WINDOWS.md](WINDOWS.md) for platform differences, Windows build/MSIX and validation status. See the feature overview below and the [Threat Model & Mitigations](THREAT_MODEL.en.md) for details.
+Current status: photo/silent-video capture, JPEG metadata sanitization, multi-Slot sharding, encrypted indexes, platform key protection (Android Keystore / Windows CNG-TPM), recovery-key unlock, Danger Mode, OOBE/Settings, and CI are implemented on Android and Windows desktop; see [WINDOWS.md](WINDOWS.md) for platform differences, Windows build/MSIX/InnoSetup and validation status. See the feature overview below and the [Threat Model & Mitigations](THREAT_MODEL.en.md) for details.
 
 ### Core innovations
 
@@ -155,7 +164,16 @@ Current status: photo/silent-video capture, JPEG metadata sanitization, multi-Sl
 | Vault transfer | `.sntex` whole-vault import/export with one-time exchange keys; export requires an unlocked vault, and import creates a new vault while keeping Base passwords |
 | Danger Mode | session-only; clears sensitive UI/revokes caches; supports screen-off, strong shake, or releasing hold-to-enable to trigger stress exit and remove app tasks; Windows desktop provides emergency exit and the "hold F8 while operating Base" dead-man's-switch sub-option |
 | Privacy & accessibility | OOBE legal-use warning, privacy policy gate, platform key-protection recommendation, accessibility blocking by default (OOBE accessible), tapjacking protection by default (configurable in OOBE/Settings), screenshot protection by default (configurable only in Settings after randomized-position click verification), secure keyboard, `FLAG_SECURE`/Windows capture exclusion |
-| Build & verification | GitHub Actions APK (Artifact Attestation applies to APKs only) and Windows desktop/MSIX builds, weekly emulator smoke, Dependabot, 80 Core tests and deterministic fuzzing |
+| Build & verification | GitHub Actions APK (Artifact Attestation applies to APKs only) and Windows desktop/MSIX/InnoSetup builds, weekly emulator smoke, Dependabot, 80 Core tests and deterministic fuzzing |
+
+### Screenshots
+
+| Windows | Android |
+| --- | --- |
+| ![Windows onboarding](assets/screenshots/windows-onboarding.png) | ![Android onboarding](assets/screenshots/android-onboarding.png) |
+| ![Windows Vault](assets/screenshots/windows-vault.png) | ![Android Vault](assets/screenshots/android-vault.png) |
+| ![Windows settings](assets/screenshots/windows-settings.png) | ![Android navigation drawer](assets/screenshots/android-drawer.png) |
+|  | ![Android camera](assets/screenshots/android-camera.png) |
 
 ### Building and artifacts
 
@@ -181,7 +199,7 @@ The Debug APK is written to `ShotNoTrack.Android/bin/Debug/net10.0-android/` (CI
 - **Scheduled emulator smoke**: `.github/workflows/android-emulator.yml` runs weekly on Monday at 03:00 UTC on an API 29 emulator to verify the OOBE legal warning/privacy gate/layout collapse-expand and runs 10x fuzzing on the host; read-only permissions and no uploaded assets.
 - **Supply chain**: workflows split permissions by event, pin third-party actions to full commit SHAs, and Dependabot checks Actions/NuGet weekly. See [SECURITY.md](SECURITY.md).
 
-For building the Windows desktop app, MSIX packaging/signing, the self-sign/install helper and limitations, see [WINDOWS.md](WINDOWS.md).
+For building the Windows desktop app, MSIX/InnoSetup packaging, signing, the self-sign/install helper and limitations, see [WINDOWS.md](WINDOWS.md).
 
 ### Documentation
 
@@ -193,7 +211,7 @@ For building the Windows desktop app, MSIX packaging/signing, the self-sign/inst
 - [CLA.md](CLA.md) — contributor license agreement for the LGPL core
 - [SNTEX.md](SNTEX.md) — `.sntex` whole-vault exchange format, one-time key and anti-differential design
 - [Core API reference (GitHub Pages)](https://winfunan.github.io/ShotNoTrack/core-api/) — `ShotNoTrack.Core` public API reference published from `docs/`
-- [Windows desktop & MSIX](WINDOWS.md) — Windows desktop capabilities, limitations, build/sign/install and validation status
+- [Windows desktop, MSIX & InnoSetup](WINDOWS.md) — Windows desktop capabilities, limitations, build/sign/install and validation status
 - [Roadmap and future design](THREAT_MODEL.en.md#6-future-work-and-technical-design) — KeySlot, slot-level steganography, floating-window capture, etc.
 
 ### License
@@ -203,7 +221,7 @@ This project uses **split licensing**; see [LICENSING.md](LICENSING.md) for deta
 | Part | License |
 |---|---|
 | `ShotNoTrack.Core/` and `ShotNoTrack.Core.Tests/` | **LGPL-3.0-or-later**, full text in [COPYING.LESSER](COPYING.LESSER) (incorporating GPLv3 terms in [COPYING](COPYING)) |
-| `ShotNoTrack/` (Avalonia UI), `ShotNoTrack.Android/` (Android host/platform glue), `ShotNoTrack.Desktop/` (Windows host and MSIX assets) | **WinFunan Partial Licence v1.1**, full text in [LICENSE](LICENSE) |
+| `ShotNoTrack/` (Avalonia UI), `ShotNoTrack.Android/` (Android host/platform glue), `ShotNoTrack.Desktop/` (Windows host and MSIX/InnoSetup assets) | **WinFunan Partial Licence v1.1**, full text in [LICENSE](LICENSE) |
 | Documentation, build/CI configuration | WinFunan Partial Licence v1.1 unless otherwise stated |
 | "Shot No Track", "WinFunan", icons, trademarks, trade dress | Trademark rights reserved by WinFunan; no trademark license granted |
 | Third-party components | Their respective licenses; see [NOTICE](NOTICE) |

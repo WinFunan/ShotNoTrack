@@ -1,8 +1,8 @@
-# Windows 桌面端与 MSIX / Windows Desktop & MSIX
+# Windows 桌面端、MSIX 与 InnoSetup / Windows Desktop, MSIX & InnoSetup
 
 **简体中文** | [English](#english)
 
-> Shot No Track 目前提供 Android 与 Windows 桌面端构建，尚未经过独立安全审计。已进行多轮代码自我审查和模糊测试；项目当前宏观目标是发展到拥有足够资源以获得独立安全审计的程度。您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。本文件说明 Windows 桌面端的平台实现、构建、MSIX 打包/签名与平台特定限制。
+> Shot No Track 目前提供 Android 与 Windows 桌面端构建，尚未经过独立安全审计。已进行多轮代码自我审查和模糊测试；项目当前宏观目标是发展到拥有足够资源以获得独立安全审计的程度。您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。本文件说明 Windows 桌面端的平台实现、构建、MSIX/InnoSetup 打包/签名与平台特定限制。
 
 ## Windows 桌面端能力
 
@@ -137,18 +137,44 @@ CI 上传的 `ShotNoTrack-windows-msix-unsigned` artifact 解压后，会在同�
 
 如果使用 Microsoft Store，Identity/Publisher 需改为 Partner Center 分配的值，并使用对应的签名/提交流程；当前模板默认值是开发占位值。
 
+## 构建 InnoSetup 安装包
+
+InnoSetup 安装包直接打包 `ShotNoTrack.Desktop` 的 Win32 发布输出，不依赖 MSIX 清单、包身份或 MSIX 证书；适合不希望处理 MSIX 证书链/受信任根的场景。脚本：`.github/scripts/build_windows_inno.ps1`，安装脚本模板：`ShotNoTrack.Desktop/Packaging/InnoSetup/ShotNoTrack.iss`。本地需要 .NET 10 SDK 和 Inno Setup 6（`ISCC.exe`，默认自动搜索 PATH/Program Files，或通过 `-IsccPath` 指定）。
+
+```powershell
+# 生成未签名 InnoSetup 安装包（自包含 win-x64 发布 + 许可证/源码说明）
+powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_windows_inno.ps1 `
+  -Runtime win-x64
+
+# 可选：使用普通 Authenticode 代码签名证书（不是 MSIX 证书）签名安装包
+powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_windows_inno.ps1 `
+  -Runtime win-x64 `
+  -CertificateThumbprint "0123456789ABCDEF0123456789ABCDEF01234567" `
+  -VerifySignature
+```
+
+默认行为与 MSIX 的差异：
+
+- 每个用户安装到 `%LOCALAPPDATA%\Programs\ShotNoTrack`，默认无需管理员权限；创建开始菜单快捷方式，桌面快捷方式为可选任务；
+- 卸载器只删除安装目录和快捷方式，**不会删除 `%LOCALAPPDATA%\ShotNoTrack` 中的 Vault、偏好、`vault_location.txt` 或 `auto_unlock.key`**；
+- 安装包内置 `licenses/`（许可证全文、`SOURCE-OFFER.txt` 与第三方许可）以及根目录 `NOTICE`/`LICENSE`；
+- 传统 Win32 安装包不提供 AppContainer 沙箱；应用不请求或使用网络功能，且仍保持 Windows Hello 门控的 TPM-only CNG 生产路径；
+- 默认产物是未签名可执行文件，Windows 可能显示未知发布者或 SmartScreen 提示。公开分发前应使用受信任的普通代码签名证书签名；这与 MSIX 打包证书无关；
+- 输出：`artifacts/windows/packages/ShotNoTrack-<version>-<runtime>-setup.exe` 及同名 `.sha256`；`-Version`、`-OutputDirectory`、`-SkipPublish`、`-IsccPath`、`-CertificatePath`/`-CertificatePassword`、`-CertificateThumbprint`、`-TimestampUrl`（必须 HTTPS）和 `-VerifySignature` 可选。
+
 ## GitHub Actions
 
 `.github/workflows/windows.yml`：
 
-- 普通 push 到 `main` / pull request：运行 Core 测试、构建桌面宿主、运行 `--self-test-cng`（软件回退隔离诊断）与 `--self-test-camera`、生成**未签名** MSIX、通过 XML 解析/allowlist 验证包内 manifest 仅含 `runFullTrust`/资产/许可证/`SOURCE-OFFER.txt`，并上传 `ShotNoTrack-windows-msix-unsigned` artifact（包含 `.msix` 与同目录的 `SelfSignAndInstallMsix.bat` 自签名安装脚本）；
+- 普通 push 到 `main` / pull request：运行 Core 测试、构建桌面宿主、运行 `--self-test-cng`（软件回退隔离诊断）与 `--self-test-camera`、生成**未签名** MSIX、通过 XML 解析/allowlist 验证包内 manifest 仅含 `runFullTrust`/资产/许可证/`SOURCE-OFFER.txt`，并上传 `ShotNoTrack-windows-msix-unsigned` artifact（包含 `.msix` 与同目录的 `SelfSignAndInstallMsix.bat` 自签名安装脚本）；同时构建并静默安装冒烟验证未签名 InnoSetup 安装包（检查安装文件、`licenses/`、卸载器，并在安装后的程序上运行 `--self-test-camera`），上传 `ShotNoTrack-windows-inno-unsigned` artifact（含 `.exe` 与 `.sha256`）；
 - 签名发布仅允许从 `refs/heads/main` 手动触发 `Windows Desktop CI` 并勾选“发布签名 MSIX”，且必须通过名为 `release` 的受保护 GitHub Environment 审批。请在仓库 Settings → Environments 创建 `release`，配置 required reviewers 并把 deployment branches 限制为 `main`；建议将以下 Secrets 存在该环境中：
   - `WINDOWS_MSIX_CERTIFICATE_BASE64`：PFX 的 Base64；
   - `WINDOWS_MSIX_CERTIFICATE_PASSWORD`：PFX 密码；
   - `WINDOWS_MSIX_PUBLISHER`：证书 Subject，例如 `CN=Your Company`；
 - 非 `main` 分支的 release 派发会被直接拒绝；普通 `build` job 从不读取签名 Secrets。`release` job 在审批后读取 Secrets，通过 SecureString 将 PFX 导入临时当前用户证书存储并立即删除 PFX，使用证书 thumbprint 调用 signtool（命令行不传密码），签名并 `signtool verify /pa /v` 校验后移除证书（`always()` 清理残留 PFX/证书），随后直接创建带 SHA-256、证书指纹、能力与来源说明的 **GitHub Draft Release**；不会上传已签名 MSIX artifact；
-- MSIX 清单仅允许 `runFullTrust`（XML allowlist），无网络 capability 只是声明而非强制网络隔离或沙箱；时间戳 URL 强制 HTTPS；MSIX 内附带 LGPL 对应源码提供说明；
-- **Windows MSIX 不生成 SLSA Artifact Attestation**；Artifact Attestation 仅适用于 Android APK；自签名证书不能满足公开发布的可信度要求。
+- 手动触发 `Windows Desktop CI` 并勾选“发布 InnoSetup 安装包草稿”（`inno_release`）时，`inno_release` job 同样只允许从 `refs/heads/main` 触发并经过 `release` 环境审批；它下载已构建并验证过的未签名 InnoSetup 安装包及 `.sha256`，创建带 SHA-256、未签名警告、安装/卸载行为、能力说明与双端截图的 **GitHub Draft Release**。当前不自动为 InnoSetup 安装包签名；如需签名，需使用普通 Authenticode 代码签名证书并配置相应 Secrets/步骤；
+- MSIX 清单仅允许 `runFullTrust`（XML allowlist），无网络 capability 只是声明而非强制网络隔离或沙箱；时间戳 URL 强制 HTTPS；MSIX/InnoSetup 内均附带 LGPL 对应源码提供说明；
+- **Windows MSIX 与当前 InnoSetup 工作流均不生成 SLSA Artifact Attestation**；Artifact Attestation 仅适用于 Android APK；自签名证书或未签名安装包不能满足公开发布的可信度要求。
 
 ## 后续桌面路线
 
@@ -163,7 +189,7 @@ CI 上传的 `ShotNoTrack-windows-msix-unsigned` artifact 解压后，会在同�
 
 ## English
 
-> Shot No Track currently provides Android and Windows desktop builds and has not yet undergone an independent security audit. It has undergone multiple rounds of code self-review and fuzzing; the project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage. This document covers the Windows desktop platform implementation, build, MSIX packaging/signing and platform-specific limitations.
+> Shot No Track currently provides Android and Windows desktop builds and has not yet undergone an independent security audit. It has undergone multiple rounds of code self-review and fuzzing; the project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage. This document covers the Windows desktop platform implementation, build, MSIX/InnoSetup packaging/signing and platform-specific limitations.
 
 ### Windows desktop capabilities
 
@@ -286,9 +312,34 @@ Notes:
   ```
 - Self-signing is for local testing only and does not replace a trusted code-signing certificate for public distribution; do not distribute the self-signed package as a publicly trusted release.
 
+### Build the InnoSetup installer
+
+The InnoSetup installer packages the Win32 publish output of `ShotNoTrack.Desktop` directly, without MSIX manifest/package identity or an MSIX certificate. Script: `.github/scripts/build_windows_inno.ps1`; installer template: `ShotNoTrack.Desktop/Packaging/InnoSetup/ShotNoTrack.iss`. Locally you need the .NET 10 SDK and Inno Setup 6 (`ISCC.exe`, searched on PATH/Program Files by default or supplied via `-IsccPath`).
+
+```powershell
+# Unsigned InnoSetup installer (self-contained win-x64 publish + licenses/source notice)
+powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_windows_inno.ps1 `
+  -Runtime win-x64
+
+# Optional: sign the installer with a standard Authenticode code-signing certificate (not an MSIX certificate)
+powershell -NoProfile -ExecutionPolicy Bypass -File .github\scripts\build_windows_inno.ps1 `
+  -Runtime win-x64 `
+  -CertificateThumbprint "0123456789ABCDEF0123456789ABCDEF01234567" `
+  -VerifySignature
+```
+
+Behavior and differences from MSIX:
+
+- Per-user installation to `%LOCALAPPDATA%\Programs\ShotNoTrack` with no administrator rights by default; creates a Start Menu shortcut and offers an optional desktop shortcut;
+- The uninstaller removes only installed files and shortcuts; it **does not delete Vaults, preferences, `vault_location.txt` or `auto_unlock.key` under `%LOCALAPPDATA%\ShotNoTrack`**;
+- The installer includes `licenses/` (full license texts, `SOURCE-OFFER.txt` and third-party notices) plus root `NOTICE`/`LICENSE`;
+- The traditional Win32 installer does not provide an AppContainer sandbox; the app does not request or use network features and keeps the Windows Hello-gated TPM-only CNG production path;
+- The default artifact is unsigned and Windows may show an unknown publisher or SmartScreen warning. Sign it with a trusted standard code-signing certificate before public distribution; this does not involve an MSIX certificate;
+- Output: `artifacts/windows/packages/ShotNoTrack-<version>-<runtime>-setup.exe` and matching `.sha256`. Optional parameters: `-Version`, `-OutputDirectory`, `-SkipPublish`, `-IsccPath`, `-CertificatePath`/`-CertificatePassword`, `-CertificateThumbprint`, `-TimestampUrl` (HTTPS only) and `-VerifySignature`.
+
 ### GitHub Actions
 
-`.github/workflows/windows.yml` runs Core tests, builds the desktop host, runs the isolated CNG diagnostic self-test (`--self-test-cng`) and camera codec/AVI self-test (`--self-test-camera`), creates an **unsigned** MSIX for regular pushes/PRs, and validates the manifest via XML parse/allowlist (only `runFullTrust`), payload/assets/license/`SOURCE-OFFER.txt` content. The unsigned artifact includes the `.msix` and the companion `SelfSignAndInstallMsix.bat` in the same folder for local self-signing, trusted-root import and per-user installation. Signed release dispatch is accepted only from `refs/heads/main` and requires approval through a protected GitHub Environment named `release`; configure required reviewers and restrict deployment branches to `main` in repository settings, and preferably store `WINDOWS_MSIX_*` secrets in that environment. After approval, the release job reads the secrets, imports the PFX into a temporary current-user certificate store using SecureString, deletes the PFX immediately, signs with the certificate thumbprint (no password on the command line), verifies with `signtool verify /pa /v`, removes the certificate and leftover PFX in `always()` cleanup, and creates a **GitHub Draft Release** directly without uploading a signed artifact. Normal builds never read signing secrets; timestamp URLs must be HTTPS; the Windows MSIX has no SLSA Artifact Attestation.
+`.github/workflows/windows.yml` runs Core tests, builds the desktop host, runs the isolated CNG diagnostic self-test (`--self-test-cng`) and camera codec/AVI self-test (`--self-test-camera`), creates an **unsigned** MSIX for regular pushes/PRs, and validates the manifest via XML parse/allowlist (only `runFullTrust`), payload/assets/license/`SOURCE-OFFER.txt` content. The unsigned MSIX artifact includes the `.msix` and the companion `SelfSignAndInstallMsix.bat` in the same folder for local self-signing, trusted-root import and per-user installation. The same build also produces and smoke-validates an **unsigned InnoSetup installer** (silent install, required payload/license files, uninstaller, and `--self-test-camera` from the installed directory) and uploads `ShotNoTrack-windows-inno-unsigned` with the `.exe` and `.sha256`. Signed MSIX release dispatch is accepted only from `refs/heads/main` and requires approval through a protected GitHub Environment named `release`; configure required reviewers and restrict deployment branches to `main` in repository settings, and preferably store `WINDOWS_MSIX_*` secrets in that environment. After approval, the signed release job reads the secrets, imports the PFX into a temporary current-user certificate store using SecureString, deletes the PFX immediately, signs with the certificate thumbprint (no password on the command line), verifies with `signtool verify /pa /v`, removes the certificate and leftover PFX in `always()` cleanup, and creates a **GitHub Draft Release** directly without uploading a signed artifact. Normal builds never read signing secrets; timestamp URLs must be HTTPS; the Windows MSIX has no SLSA Artifact Attestation. Manual dispatch with `inno_release` enabled (main only, protected `release` environment approval) runs the separate `inno_release` job, which downloads the already built and validated unsigned InnoSetup installer plus `.sha256` and creates a **GitHub Draft Release** with SHA-256, unsigned warning, install/uninstall behavior, capability notes and dual-platform screenshots. The current InnoSetup path does not automatically Authenticode-sign the installer; signing requires a standard code-signing certificate and corresponding secrets/steps, and neither Windows MSIX nor the current InnoSetup workflow produces SLSA Artifact Attestation.
 
 ### Desktop roadmap
 
