@@ -39,7 +39,7 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia** 的隐私相机与本地加
 - **隐藏写入位置**：每个 Base 拥有加密的“逻辑 Slot → 物理 Slot”随机排列映射；UI、分片索引和 API 只使用稳定逻辑 Slot 编号，未使用 Slot 保持随机字节。
 - **崩溃安全存储**：加密 WAL 以 AEAD tag 作为提交标记，支持 Slot 写入/Base 激活断电恢复；Vault 创建使用临时文件 + 原子重命名。
 - **拍摄前隐私处理**：JPEG 入库前与导出前移除 EXIF/XMP/ICC/IPTC/COM 及 EOI 后附加数据，仅保留最小方向标签；大媒体自动分片并写入加密索引；视频有确认、Slot 上限、溢出选择与临时文件清理流程。
-- **面向真实设备威胁的防护**：可选 Android Keystore 严格绑定（含 Android 10→11+ 旧密钥自动升级）、Windows CNG/TPM 头密钥保护（仅 TPM，默认 Windows Hello 门控，可在设置中启用带风险提示的无用户在场兼容选项）、外部恢复密钥、安全键盘、默认开启的防截图保护（Android `FLAG_SECURE` / Windows 窗口捕获排除，仅可在设置中通过随机位置点击验证关闭，OOBE 不提供开关）、无障碍屏蔽、默认开启的防点击劫持（`SetFilterTouchesWhenObscured`）、Danger Mode 应激退出，以及不写入剪贴板的恢复密钥流程。
+- **面向真实设备威胁的防护**：可选 Android Keystore 严格绑定（含 Android 10→11+ 旧密钥自动升级）、Windows CNG/TPM 头密钥保护（仅 TPM，默认 Windows Hello 门控，可在设置中启用带风险提示的无用户在场兼容选项）、外部恢复密钥、安全键盘、默认开启的防截图保护（Android `FLAG_SECURE` / Windows 窗口捕获排除，仅可在设置中通过随机位置点击验证关闭，挑战失败 5 次冻结 10 秒、达到 100 次后每 5 次失败冻结 1 小时，OOBE 不提供开关）、无障碍屏蔽、默认开启的防点击劫持（`SetFilterTouchesWhenObscured`）、Danger Mode 应激退出，以及不写入剪贴板的恢复密钥流程。
 
 ### 功能概览
 
@@ -52,7 +52,7 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia** 的隐私相机与本地加
 | 解锁与查看 | Base 独立密码与操作界面；单 Slot 文件导入（JPEG 自动清洗，其他按原样加密）、清空 Slot（索引槽连同分片一起随机覆写）、仅写入空 Slot；拍摄自动使用当前 Base 空闲 Slot；照片预览/全屏查看；受控导出并再次清洗 JPEG |
 | Vault 迁移 | `.sntex` 整 Vault 导入/导出（一次性交换密钥）；导出需解锁当前 Vault，导入创建新的 Vault 并保留 Base 密码 |
 | Danger Mode | 仅本次运行；清空敏感 UI/吊销缓存；支持息屏、强晃动或松开使能区触发应激退出并移出最近任务；Windows 桌面端提供应急退出与“操作 Base 时必须按住 F8”断联子选项 |
-| 隐私与无障碍 | OOBE 合法使用警告、隐私政策门禁、平台密钥保护推荐、默认无障碍屏蔽（OOBE 可访问）、默认防点击劫持（可在 OOBE/设置关闭）、默认防截图保护（仅设置中通过随机位置点击验证修改）、安全键盘、`FLAG_SECURE`/Windows 窗口捕获排除 |
+| 隐私与无障碍 | OOBE 合法使用警告、隐私政策门禁、平台密钥保护推荐、默认无障碍屏蔽（OOBE 可访问）、默认防点击劫持（可在 OOBE/设置关闭）、默认防截图保护（仅设置中通过随机位置点击验证修改；失败 5 次冻结 10 秒，达到 100 次后每 5 次失败冻结 1 小时）、安全键盘、`FLAG_SECURE`/Windows 窗口捕获排除 |
 | 构建与验证 | GitHub Actions APK（Artifact Attestation 仅适用于 APK）与 Windows 桌面/MSIX 构建、每周模拟器冒烟、Dependabot、80 项 Core 测试与确定性模糊测试 |
 
 ### 构建与产物

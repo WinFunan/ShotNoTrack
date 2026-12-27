@@ -37,10 +37,19 @@ public sealed class RandomPositionChallengeControl : Control
     public static readonly StyledProperty<int> ChallengeGenerationProperty =
         AvaloniaProperty.Register<RandomPositionChallengeControl, int>(nameof(ChallengeGeneration));
 
+    public static readonly StyledProperty<bool> IsLockedProperty =
+        AvaloniaProperty.Register<RandomPositionChallengeControl, bool>(nameof(IsLocked));
+
     public int ChallengeGeneration
     {
         get => GetValue(ChallengeGenerationProperty);
         set => SetValue(ChallengeGenerationProperty, value);
+    }
+
+    public bool IsLocked
+    {
+        get => GetValue(IsLockedProperty);
+        set => SetValue(IsLockedProperty, value);
     }
 
     public event EventHandler<int>? ProgressChanged;
@@ -83,11 +92,21 @@ public sealed class RandomPositionChallengeControl : Control
         {
             ResetChallenge();
         }
+        else if (change.Property == IsLockedProperty)
+        {
+            InvalidateVisual();
+        }
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        if (IsLocked)
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (_completed || _targets.Count == 0 || Bounds.Width <= 0 || Bounds.Height <= 0)
         {
             return;
@@ -99,7 +118,7 @@ public sealed class RandomPositionChallengeControl : Control
 
     internal bool ProcessPointerAt(Point position)
     {
-        if (_completed || _targets.Count == 0 || Bounds.Width <= 0 || Bounds.Height <= 0)
+        if (IsLocked || _completed || _targets.Count == 0 || Bounds.Width <= 0 || Bounds.Height <= 0)
         {
             return false;
         }
@@ -153,7 +172,7 @@ public sealed class RandomPositionChallengeControl : Control
         }
 
         context.FillRectangle(BackgroundBrush, bounds);
-        if (_targets.Count == 0)
+        if (IsLocked || _targets.Count == 0)
         {
             return;
         }

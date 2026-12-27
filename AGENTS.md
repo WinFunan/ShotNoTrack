@@ -182,6 +182,9 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
      MP4 文件用后覆写/删除并启动时清扫；新增流程必须说明并清理临时数据。
    - 防截图保护默认开启，只能在设置页通过随机位置点击挑战修改，OOBE 不提供开关；
      Windows `SetWindowDisplayAffinity` 为 best-effort，Android 使用 `FLAG_SECURE`。
+     挑战每累计失败 5 次冻结 10 秒；累计失败达到 100 次后，此后每满 5 次失败冻结 1 小时；
+     冻结期间忽略点击并显示剩余时间，重新打开挑战保留剩余冻结时间；失败计数与冻结截止时间
+     持久化，仅在挑战成功后清零。
    - Windows Danger Mode 按住 F8 子选项默认关闭（`danger_pc_hold_key.txt`），松开/失焦/未按住关闭
      会触发强制退出；不要把它描述为物理按键证明。
    - Windows PC 容器日期随机化默认启用（`pc_randomize_container_dates.txt`），只承诺修改容器文件
@@ -226,6 +229,7 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
     `vault_location_ephemeral.txt` 只保留布尔开关并删除路径文件，每次启动手动选择。
   - `auto_unlock.key`：可选便捷自动解锁（本地密钥，明确风险，与 CNG 互斥）。
   - `screenshot_protection.txt`：防截图偏好。
+  - `screenshot_challenge_failures.txt` / `screenshot_challenge_lockout_until.txt`：防截图挑战失败计数与冻结截止时间（成功后清零）。
   - `cng_no_presence_compat.txt`：CNG 无用户在场兼容选项（默认关闭）。
   - `pc_randomize_container_dates.txt`：容器时间戳随机化（默认开启）。
   - `danger_pc_hold_key.txt`：Danger Mode 按住 F8 子选项（默认关闭）。

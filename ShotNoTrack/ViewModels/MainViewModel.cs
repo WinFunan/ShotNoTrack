@@ -37,6 +37,8 @@ public partial class MainViewModel : ViewModelBase
     private bool _oobeWasShown;
     private bool _pendingOobeKeystoreEnable;
     private Func<Task>? _screenOffMaintenanceHandler;
+    private DispatcherTimer? _screenshotProtectionChallengeLockoutTimer;
+    private DateTimeOffset _screenshotProtectionChallengeLockoutUntil;
 
     [ObservableProperty]
     private string _vaultPath = string.Empty;
@@ -131,6 +133,12 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _screenshotProtectionChallengeMessage = string.Empty;
+
+    [ObservableProperty]
+    private bool _isScreenshotProtectionChallengeLocked;
+
+    [ObservableProperty]
+    private string _screenshotProtectionChallengeLockoutMessage = string.Empty;
 
     public string ScreenshotProtectionStatusText => IsScreenshotProtectionEnabled
         ? L.ScreenshotProtectionStatusEnabled
@@ -943,6 +951,7 @@ public partial class MainViewModel : ViewModelBase
             IsActivateConfirmVisible = false;
             ActivateConfirmMessage = string.Empty;
             _pendingActivateBaseIndex = null;
+            ResetScreenshotProtectionChallengeUi();
             ClearSntexExchangeState();
             _pendingCreateConfig = null;
             _pendingExternalUrl = null;
@@ -1006,23 +1015,33 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        ScreenshotProtectionChallengeProgress = 0;
-        ScreenshotProtectionChallengeMessage = string.Empty;
+        ResetScreenshotProtectionChallengeUi();
         ScreenshotProtectionChallengeGeneration++;
+        var remainingLockout = GetPersistedScreenshotProtectionChallengeLockoutRemaining();
+        if (remainingLockout > TimeSpan.Zero)
+        {
+            _screenshotProtectionChallengeLockoutUntil = DateTimeOffset.UtcNow.Add(remainingLockout);
+            IsScreenshotProtectionChallengeLocked = true;
+            UpdateScreenshotProtectionChallengeLockoutMessage(remainingLockout);
+            StartScreenshotProtectionChallengeLockoutTimer();
+        }
+        else if (AppPreferences.ScreenshotProtectionChallengeLockedUntilUtcTicks != 0)
+        {
+            AppPreferences.ScreenshotProtectionChallengeLockedUntilUtcTicks = 0;
+        }
+
         IsScreenshotProtectionChallengeVisible = true;
     }
 
     [RelayCommand]
     private void CancelScreenshotProtectionChallenge()
     {
-        IsScreenshotProtectionChallengeVisible = false;
-        ScreenshotProtectionChallengeProgress = 0;
-        ScreenshotProtectionChallengeMessage = string.Empty;
+        ResetScreenshotProtectionChallengeUi();
     }
 
     public void ReportScreenshotProtectionChallengeProgress(int completed)
     {
-        if (!IsScreenshotProtectionChallengeVisible)
+        if (!IsScreenshotProtectionChallengeVisible || IsScreenshotProtectionChallengeLocked)
         {
             return;
         }
@@ -1039,30 +1058,137 @@ public partial class MainViewModel : ViewModelBase
 
     public void ReportScreenshotProtectionChallengeFailed()
     {
-        if (!IsScreenshotProtectionChallengeVisible)
+        if (!IsScreenshotProtectionChallengeVisible || IsScreenshotProtectionChallengeLocked)
         {
             return;
         }
 
         ScreenshotProtectionChallengeProgress = 0;
+        var failures = AppPreferences.ScreenshotProtectionChallengeFailures;
+        if (failures < int.MaxValue)
+        {
+            failures++;
+        }
+
+        AppPreferences.ScreenshotProtectionChallengeFailures = failures;
+        var lockout = ScreenshotProtectionChallengeLockout.GetLockoutDuration(failures);
+        if (lockout > TimeSpan.Zero)
+        {
+            var lockoutUntil = DateTimeOffset.UtcNow.Add(lockout);
+            _screenshotProtectionChallengeLockoutUntil = lockoutUntil;
+            AppPreferences.ScreenshotProtectionChallengeLockedUntilUtcTicks = lockoutUntil.UtcTicks;
+            IsScreenshotProtectionChallengeLocked = true;
+            ScreenshotProtectionChallengeMessage = string.Empty;
+            UpdateScreenshotProtectionChallengeLockoutMessage(lockout);
+            StartScreenshotProtectionChallengeLockoutTimer();
+            return;
+        }
+
         ScreenshotProtectionChallengeMessage = L.ScreenshotProtectionChallengeWrong;
     }
 
     public void ReportScreenshotProtectionChallengeCompleted()
     {
-        if (!IsScreenshotProtectionChallengeVisible || !IsSettingsVisible)
+        if (!IsScreenshotProtectionChallengeVisible ||
+            IsScreenshotProtectionChallengeLocked ||
+            !IsSettingsVisible)
         {
             return;
         }
 
-        IsScreenshotProtectionChallengeVisible = false;
-        ScreenshotProtectionChallengeProgress = 0;
-        ScreenshotProtectionChallengeMessage = string.Empty;
+        ResetScreenshotProtectionChallengeUi();
+        AppPreferences.ScreenshotProtectionChallengeFailures = 0;
+        AppPreferences.ScreenshotProtectionChallengeLockedUntilUtcTicks = 0;
         var newValue = !IsScreenshotProtectionEnabled;
         IsScreenshotProtectionEnabled = newValue;
         Status = newValue
             ? L.ScreenshotProtectionEnabledToast
             : L.ScreenshotProtectionDisabledToast;
+    }
+
+    private void ResetScreenshotProtectionChallengeUi()
+    {
+        StopScreenshotProtectionChallengeLockoutTimer();
+        IsScreenshotProtectionChallengeVisible = false;
+        IsScreenshotProtectionChallengeLocked = false;
+        _screenshotProtectionChallengeLockoutUntil = default;
+        ScreenshotProtectionChallengeProgress = 0;
+        ScreenshotProtectionChallengeMessage = string.Empty;
+        ScreenshotProtectionChallengeLockoutMessage = string.Empty;
+    }
+
+    private static TimeSpan GetPersistedScreenshotProtectionChallengeLockoutRemaining()
+    {
+        var ticks = AppPreferences.ScreenshotProtectionChallengeLockedUntilUtcTicks;
+        if (ticks <= 0 || ticks > DateTimeOffset.MaxValue.UtcTicks)
+        {
+            return TimeSpan.Zero;
+        }
+
+        return new DateTimeOffset(ticks, TimeSpan.Zero) - DateTimeOffset.UtcNow;
+    }
+
+    private void StartScreenshotProtectionChallengeLockoutTimer()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_screenshotProtectionChallengeLockoutTimer is null)
+        {
+            _screenshotProtectionChallengeLockoutTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(250),
+            };
+            _screenshotProtectionChallengeLockoutTimer.Tick += OnScreenshotProtectionChallengeLockoutTick;
+        }
+
+        _screenshotProtectionChallengeLockoutTimer.Start();
+    }
+
+    private void StopScreenshotProtectionChallengeLockoutTimer()
+    {
+        _screenshotProtectionChallengeLockoutTimer?.Stop();
+    }
+
+    private void OnScreenshotProtectionChallengeLockoutTick(object? sender, EventArgs e)
+    {
+        if (_disposed || !IsScreenshotProtectionChallengeVisible || !IsScreenshotProtectionChallengeLocked)
+        {
+            StopScreenshotProtectionChallengeLockoutTimer();
+            return;
+        }
+
+        var remaining = _screenshotProtectionChallengeLockoutUntil - DateTimeOffset.UtcNow;
+        if (remaining <= TimeSpan.Zero)
+        {
+            FinishScreenshotProtectionChallengeLockout();
+            return;
+        }
+
+        UpdateScreenshotProtectionChallengeLockoutMessage(remaining);
+    }
+
+    private void FinishScreenshotProtectionChallengeLockout()
+    {
+        StopScreenshotProtectionChallengeLockoutTimer();
+        IsScreenshotProtectionChallengeLocked = false;
+        _screenshotProtectionChallengeLockoutUntil = default;
+        ScreenshotProtectionChallengeLockoutMessage = string.Empty;
+        ScreenshotProtectionChallengeMessage = string.Empty;
+        ScreenshotProtectionChallengeProgress = 0;
+        AppPreferences.ScreenshotProtectionChallengeLockedUntilUtcTicks = 0;
+        if (IsScreenshotProtectionChallengeVisible)
+        {
+            ScreenshotProtectionChallengeGeneration++;
+        }
+    }
+
+    private void UpdateScreenshotProtectionChallengeLockoutMessage(TimeSpan remaining)
+    {
+        ScreenshotProtectionChallengeLockoutMessage = L.ScreenshotProtectionChallengeLocked(
+            remaining > TimeSpan.Zero ? remaining : TimeSpan.FromMilliseconds(1));
     }
 
     [RelayCommand]
@@ -3071,6 +3197,7 @@ public partial class MainViewModel : ViewModelBase
         IsActivateConfirmVisible = false;
         ActivateConfirmMessage = string.Empty;
         _pendingActivateBaseIndex = null;
+        ResetScreenshotProtectionChallengeUi();
         RecoveryKeyText = string.Empty;
         IsRecoveryKeyConfirmed = false;
         IsRecoveryKeyDialogVisible = false;
@@ -3194,6 +3321,12 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(ScreenshotProtectionStatusText));
         OnPropertyChanged(nameof(ScreenshotProtectionToggleButtonText));
         OnPropertyChanged(nameof(ScreenshotProtectionChallengeProgressText));
+        if (IsScreenshotProtectionChallengeLocked)
+        {
+            UpdateScreenshotProtectionChallengeLockoutMessage(
+                _screenshotProtectionChallengeLockoutUntil - DateTimeOffset.UtcNow);
+        }
+
         RebuildSecureKeyboard();
     }
 
@@ -3229,7 +3362,14 @@ public partial class MainViewModel : ViewModelBase
         SntexExportExchangeKey = string.Empty;
         SntexImportExchangeKeyInput = string.Empty;
         DiscardPendingSntexImportSource();
+        StopScreenshotProtectionChallengeLockoutTimer();
+        if (_screenshotProtectionChallengeLockoutTimer is not null)
+        {
+            _screenshotProtectionChallengeLockoutTimer.Tick -= OnScreenshotProtectionChallengeLockoutTick;
+            _screenshotProtectionChallengeLockoutTimer = null;
+        }
 
+        ScreenshotProtectionChallengeLockoutMessage = string.Empty;
         _gate.Dispose();
     }
 }

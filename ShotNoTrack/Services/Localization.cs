@@ -131,6 +131,34 @@ public sealed class Localization : INotifyPropertyChanged
         "点错了，请从 1 重新开始。",
         "Wrong click. Start again from 1.");
 
+    public string ScreenshotProtectionChallengeLocked(TimeSpan remaining) => Pick(
+        $"失败次数过多，请在 {FormatLockoutRemaining(remaining)}后重试。",
+        $"Too many failed attempts. Try again in {FormatLockoutRemaining(remaining)}.");
+
+    private string FormatLockoutRemaining(TimeSpan remaining)
+    {
+        var totalSeconds = Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds));
+        var hours = totalSeconds / 3600;
+        var minutes = (totalSeconds % 3600) / 60;
+        var seconds = totalSeconds % 60;
+        if (hours > 0)
+        {
+            return IsChinese ? $"{hours} 小时" : $"{hours} hour";
+        }
+
+        if (minutes > 0)
+        {
+            if (seconds == 0)
+            {
+                return IsChinese ? $"{minutes} 分" : $"{minutes}m";
+            }
+
+            return IsChinese ? $"{minutes} 分 {seconds} 秒" : $"{minutes}m {seconds}s";
+        }
+
+        return IsChinese ? $"{seconds} 秒" : $"{seconds}s";
+    }
+
     public string SecureKeyboardLabel => Pick("使用安全键盘", "Use secure keyboard");
 
     public string SecureKeyboardHint => Pick(

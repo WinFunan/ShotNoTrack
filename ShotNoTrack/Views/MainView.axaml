@@ -766,6 +766,7 @@
                             HorizontalAlignment="Center">
                         <views:RandomPositionChallengeControl x:Name="ScreenshotProtectionChallengeCanvas"
                                                               ChallengeGeneration="{Binding ScreenshotProtectionChallengeGeneration}"
+                                                              IsLocked="{Binding IsScreenshotProtectionChallengeLocked}"
                                                               Width="280"
                                                               Height="200"
                                                               HorizontalAlignment="Center"
@@ -774,6 +775,11 @@
                     <TextBlock Text="{Binding ScreenshotProtectionChallengeProgressText}"
                                Foreground="#D0D0D0"
                                FontSize="12" />
+                    <TextBlock Text="{Binding ScreenshotProtectionChallengeLockoutMessage}"
+                               IsVisible="{Binding IsScreenshotProtectionChallengeLocked}"
+                               Foreground="#FFFFB74D"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
                     <TextBlock Text="{Binding ScreenshotProtectionChallengeMessage}"
                                Foreground="#FFFFB74D"
                                FontSize="12"

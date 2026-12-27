@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1
+using System.Globalization;
 using ShotNoTrack.Core;
 
 namespace ShotNoTrack.Services;
@@ -25,6 +26,8 @@ public static class AppPreferences
     private const string DangerPcHoldKeyFileName = "danger_pc_hold_key.txt";
     private const string PcRandomizeContainerDatesFileName = "pc_randomize_container_dates.txt";
     private const string ScreenshotProtectionFileName = "screenshot_protection.txt";
+    private const string ScreenshotProtectionChallengeFailuresFileName = "screenshot_challenge_failures.txt";
+    private const string ScreenshotProtectionChallengeLockoutUntilFileName = "screenshot_challenge_lockout_until.txt";
     private const string CngNoPresenceCompatFileName = "cng_no_presence_compat.txt";
     private const string VideoOverflowSlotPickerFileName = "video_overflow_slot_picker.txt";
     private const string AccessibilityBlockedFileName = "accessibility_blocked.txt";
@@ -41,6 +44,8 @@ public static class AppPreferences
     private static bool? _dangerPcHoldKeyEnabled;
     private static bool? _pcRandomizeContainerDatesEnabled;
     private static bool? _screenshotProtectionEnabled;
+    private static int? _screenshotProtectionChallengeFailures;
+    private static long? _screenshotProtectionChallengeLockedUntilUtcTicks;
     private static bool? _windowsCngNoPresenceCompatEnabled;
     private static bool? _videoOverflowSlotPickerEnabled;
     private static bool? _accessibilityBlocked;
@@ -204,6 +209,69 @@ public static class AppPreferences
 
             _screenshotProtectionEnabled = value;
             TrySaveBool(ScreenshotProtectionFileName, value);
+        }
+    }
+
+    /// <summary>
+    /// Cumulative failed clicks in the screenshot-protection challenge.
+    /// Persisted so restarting the app cannot bypass the 10-second or
+    /// 1-hour lockout tiers; reset only after the challenge succeeds.
+    /// </summary>
+    public static int ScreenshotProtectionChallengeFailures
+    {
+        get
+        {
+            if (_screenshotProtectionChallengeFailures is null)
+            {
+                var loaded = TryLoadLong(ScreenshotProtectionChallengeFailuresFileName) ?? 0;
+                _screenshotProtectionChallengeFailures = loaded <= 0
+                    ? 0
+                    : (int)Math.Min(loaded, int.MaxValue);
+            }
+
+            return _screenshotProtectionChallengeFailures.Value;
+        }
+        set
+        {
+            var normalized = Math.Max(0, value);
+            if (_screenshotProtectionChallengeFailures == normalized)
+            {
+                return;
+            }
+
+            _screenshotProtectionChallengeFailures = normalized;
+            TrySaveLong(ScreenshotProtectionChallengeFailuresFileName, normalized);
+        }
+    }
+
+    /// <summary>
+    /// UTC ticks until which the screenshot-protection challenge is frozen,
+    /// or 0 when it is not frozen. Persisted so a restart cannot clear an
+    /// active lockout.
+    /// </summary>
+    public static long ScreenshotProtectionChallengeLockedUntilUtcTicks
+    {
+        get
+        {
+            if (_screenshotProtectionChallengeLockedUntilUtcTicks is null)
+            {
+                var loaded = TryLoadLong(ScreenshotProtectionChallengeLockoutUntilFileName) ?? 0;
+                _screenshotProtectionChallengeLockedUntilUtcTicks =
+                    loaded > 0 && loaded <= DateTimeOffset.MaxValue.UtcTicks ? loaded : 0;
+            }
+
+            return _screenshotProtectionChallengeLockedUntilUtcTicks.Value;
+        }
+        set
+        {
+            var normalized = value > 0 && value <= DateTimeOffset.MaxValue.UtcTicks ? value : 0;
+            if (_screenshotProtectionChallengeLockedUntilUtcTicks == normalized)
+            {
+                return;
+            }
+
+            _screenshotProtectionChallengeLockedUntilUtcTicks = normalized;
+            TrySaveLong(ScreenshotProtectionChallengeLockoutUntilFileName, normalized);
         }
     }
 
@@ -439,6 +507,46 @@ public static class AppPreferences
             if (path is not null)
             {
                 File.WriteAllText(path, value ? "1" : "0");
+            }
+        }
+        catch
+        {
+            // Persisting preferences is best-effort only.
+        }
+    }
+
+    private static long? TryLoadLong(string fileName)
+    {
+        try
+        {
+            var path = TryGetFilePath(fileName);
+            if (path is null || !File.Exists(path))
+            {
+                return null;
+            }
+
+            return long.TryParse(
+                File.ReadAllText(path).Trim(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var value)
+                ? value
+                : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void TrySaveLong(string fileName, long value)
+    {
+        try
+        {
+            var path = TryGetFilePath(fileName);
+            if (path is not null)
+            {
+                File.WriteAllText(path, value.ToString(CultureInfo.InvariantCulture));
             }
         }
         catch
