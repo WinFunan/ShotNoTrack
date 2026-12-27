@@ -30,6 +30,8 @@ public partial class MainViewModel : ViewModelBase
     private bool _keyboardShift;
     private bool _keyboardSymbols;
     private string? _pendingExternalUrl;
+    private SntexImportSource? _pendingSntexImportSource;
+    private string? _pendingSntexImportDestination;
     private VaultConfig? _pendingCreateConfig;
     private bool _oobeWasShown;
     private bool _pendingOobeKeystoreEnable;
@@ -391,6 +393,61 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isExternalLinkConfirmVisible;
 
+    [ObservableProperty]
+    private bool _isSntexExportResultVisible;
+
+    [ObservableProperty]
+    private string _sntexExportDestination = string.Empty;
+
+    [ObservableProperty]
+    private string _sntexExportExchangeKey = string.Empty;
+
+    [ObservableProperty]
+    private bool _isSntexExportKeyConfirmed;
+
+    [ObservableProperty]
+    private bool _isSntexImportDialogVisible;
+
+    [ObservableProperty]
+    private string _sntexImportSourceName = string.Empty;
+
+    [ObservableProperty]
+    private string _sntexImportExchangeKeyInput = string.Empty;
+
+    [ObservableProperty]
+    private string _sntexImportError = string.Empty;
+
+    partial void OnSntexImportErrorChanged(string value)
+        => OnPropertyChanged(nameof(HasSntexImportError));
+
+    [ObservableProperty]
+    private bool _isSntexImportOverwriteConfirmVisible;
+
+    [ObservableProperty]
+    private string _sntexImportOverwriteMessage = string.Empty;
+
+    [ObservableProperty]
+    private string _sntexError = string.Empty;
+
+    partial void OnSntexErrorChanged(string value)
+        => OnPropertyChanged(nameof(HasSntexError));
+
+    public bool HasSntexError => !string.IsNullOrWhiteSpace(SntexError);
+
+    public bool HasSntexImportError => !string.IsNullOrWhiteSpace(SntexImportError);
+
+    public bool IsSntexExchangeAvailable => PlatformServices.SntexFiles is { IsSupported: true };
+
+    public bool CanExportSntex => IsSntexExchangeAvailable && _vault is not null && !IsBusy;
+
+    public bool CanImportSntex => IsSntexExchangeAvailable && !IsBusy;
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanExportSntex));
+        OnPropertyChanged(nameof(CanImportSntex));
+    }
+
     public bool IsMainVisible => !IsOobeVisible && !IsVaultLocked && !IsVaultLocationSelectionRequired;
 
     public bool IsStartupMain => AppPreferences.StartupScreen == StartupScreenKind.Main;
@@ -699,6 +756,9 @@ public partial class MainViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(IsKeystoreHeaderAvailable));
         OnPropertyChanged(nameof(IsCngNoPresenceCompatibilityAvailable));
+        OnPropertyChanged(nameof(IsSntexExchangeAvailable));
+        OnPropertyChanged(nameof(CanExportSntex));
+        OnPropertyChanged(nameof(CanImportSntex));
         OnPropertyChanged(nameof(CanRetryKeystoreUnlock));
         OnPropertyChanged(nameof(KeystoreToggleButtonText));
         OnPropertyChanged(nameof(KeystoreStatusText));
@@ -746,6 +806,9 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsDangerPcHoldKeyOptionVisible));
         OnPropertyChanged(nameof(IsPcContainerDateSettingAvailable));
         OnPropertyChanged(nameof(IsVaultLocationControlAvailable));
+        OnPropertyChanged(nameof(IsSntexExchangeAvailable));
+        OnPropertyChanged(nameof(CanExportSntex));
+        OnPropertyChanged(nameof(CanImportSntex));
         PlatformServices.ScreenshotProtection?.Apply(IsScreenshotProtectionEnabled);
         ApplyHeaderKeyProtectorPresencePolicy();
         SyncBoundHeaderKeyProtectorVaultPath();
@@ -870,6 +933,7 @@ public partial class MainViewModel : ViewModelBase
             IsLocalAutoUnlockConfirmVisible = false;
             IsCreateConfirmVisible = false;
             IsCreateRangeWarningVisible = false;
+            ClearSntexExchangeState();
             _pendingCreateConfig = null;
             _pendingExternalUrl = null;
         }
@@ -2100,11 +2164,518 @@ public partial class MainViewModel : ViewModelBase
         IsSecureKeyboardVisible = false;
         RefreshKeystoreProperties();
         RefreshLocalAutoUnlockProperties();
+        SntexError = string.Empty;
+        OnPropertyChanged(nameof(IsSntexExchangeAvailable));
+        OnPropertyChanged(nameof(CanExportSntex));
+        OnPropertyChanged(nameof(CanImportSntex));
         IsSettingsVisible = true;
     }
 
     [RelayCommand]
     private void CloseSettings() => IsSettingsVisible = false;
+
+    [RelayCommand]
+    private async Task ExportSntexAsync()
+    {
+        if (IsBusy || _disposed)
+        {
+            return;
+        }
+
+        var vault = _vault;
+        if (vault is null)
+        {
+            SntexError = L.SntexExportUnavailable;
+            Status = L.SntexExportUnavailable;
+            return;
+        }
+
+        var service = PlatformServices.SntexFiles;
+        if (service is not { IsSupported: true })
+        {
+            SntexError = L.SntexExchangeUnavailable;
+            Status = L.SntexExchangeUnavailable;
+            return;
+        }
+
+        SntexError = string.Empty;
+        IsBusy = true;
+        SntexExportTarget? target = null;
+        try
+        {
+            target = await service.PickExportTargetAsync(DefaultSntexExportFileName());
+            if (target is null)
+            {
+                return;
+            }
+
+            if (PathsEqual(target.LocalPath, VaultPath))
+            {
+                try
+                {
+                    await target.AbortAsync();
+                }
+                catch
+                {
+                    // Best-effort cleanup of the selected destination.
+                }
+
+                target = null;
+                SntexError = L.SntexExportSamePath;
+                Status = L.SntexExportSamePath;
+                return;
+            }
+
+            var displayName = target.DisplayName;
+            SntexExportResult result;
+            await _gate.WaitAsync();
+            try
+            {
+                var currentVault = _vault;
+                if (currentVault is null)
+                {
+                    try
+                    {
+                        await target.AbortAsync();
+                    }
+                    catch
+                    {
+                        // Best-effort cleanup of the selected destination.
+                    }
+
+                    target = null;
+                    SntexError = L.SntexExportUnavailable;
+                    return;
+                }
+
+                result = await Task.Run(() => SntexExchange.ExportVault(currentVault, target.LocalPath));
+            }
+            finally
+            {
+                _gate.Release();
+            }
+
+            await target.CommitAsync();
+            target = null;
+            SntexExportDestination = displayName;
+            SntexExportExchangeKey = result.ExchangeKey;
+            IsSntexExportKeyConfirmed = false;
+            IsSntexExportResultVisible = true;
+        }
+        catch
+        {
+            if (target is not null)
+            {
+                try
+                {
+                    await target.AbortAsync();
+                }
+                catch
+                {
+                    // Best-effort cleanup of a failed export.
+                }
+            }
+
+            SntexError = L.SntexExportFailed;
+            Status = L.SntexExportFailed;
+        }
+        finally
+        {
+            IsBusy = false;
+            RevokeDangerGraceSession();
+        }
+    }
+
+    [RelayCommand]
+    private void ConfirmSntexExportResult()
+    {
+        if (!IsSntexExportKeyConfirmed)
+        {
+            return;
+        }
+
+        IsSntexExportResultVisible = false;
+        SntexExportDestination = string.Empty;
+        SntexExportExchangeKey = string.Empty;
+        IsSntexExportKeyConfirmed = false;
+    }
+
+    [RelayCommand]
+    private async Task ImportSntexAsync()
+    {
+        if (IsBusy || _disposed)
+        {
+            return;
+        }
+
+        var service = PlatformServices.SntexFiles;
+        if (service is not { IsSupported: true })
+        {
+            SntexError = L.SntexExchangeUnavailable;
+            Status = L.SntexExchangeUnavailable;
+            return;
+        }
+
+        SntexError = string.Empty;
+        IsBusy = true;
+        try
+        {
+            var source = await service.PickImportSourceAsync();
+            if (source is null)
+            {
+                return;
+            }
+
+            await DiscardPendingSntexImportSourceAsync();
+            _pendingSntexImportSource = source;
+            _pendingSntexImportDestination = null;
+            SntexImportSourceName = source.DisplayName;
+            SntexImportExchangeKeyInput = string.Empty;
+            SntexImportError = string.Empty;
+            SntexImportOverwriteMessage = string.Empty;
+            IsSntexImportOverwriteConfirmVisible = false;
+            IsSntexImportDialogVisible = true;
+        }
+        catch
+        {
+            SntexError = L.SntexImportFailed;
+            Status = L.SntexImportFailed;
+        }
+        finally
+        {
+            IsBusy = false;
+            RevokeDangerGraceSession();
+        }
+    }
+
+    [RelayCommand]
+    private async Task CancelSntexImportAsync()
+    {
+        if (IsBusy || _disposed)
+        {
+            return;
+        }
+
+        IsSntexImportOverwriteConfirmVisible = false;
+        IsSntexImportDialogVisible = false;
+        _pendingSntexImportDestination = null;
+        SntexImportSourceName = string.Empty;
+        SntexImportExchangeKeyInput = string.Empty;
+        SntexImportError = string.Empty;
+        SntexImportOverwriteMessage = string.Empty;
+        await DiscardPendingSntexImportSourceAsync();
+    }
+
+    [RelayCommand]
+    private async Task ConfirmSntexImportAsync()
+    {
+        if (IsBusy || _disposed)
+        {
+            return;
+        }
+
+        var source = _pendingSntexImportSource;
+        if (source is null)
+        {
+            return;
+        }
+
+        var keyInput = SntexImportExchangeKeyInput;
+        if (string.IsNullOrWhiteSpace(keyInput))
+        {
+            SntexImportError = L.SntexImportKeyRequired;
+            return;
+        }
+
+        if (!SntexKey.TryParse(keyInput, out var parsedKey))
+        {
+            SntexImportError = L.SntexImportInvalidKey;
+            return;
+        }
+
+        CryptographicOperations.ZeroMemory(parsedKey);
+        SntexImportError = string.Empty;
+        IsBusy = true;
+        try
+        {
+            var destination = await ResolveSntexImportDestinationAsync();
+            if (string.IsNullOrWhiteSpace(destination))
+            {
+                return;
+            }
+
+            if (PathsEqual(destination, source.LocalPath))
+            {
+                SntexImportError = L.SntexImportSamePath;
+                return;
+            }
+
+            if (Directory.Exists(destination))
+            {
+                SntexImportError = L.SntexImportFailed;
+                return;
+            }
+
+            if (File.Exists(destination))
+            {
+                _pendingSntexImportDestination = destination;
+                SntexImportOverwriteMessage = L.SntexImportOverwriteMessage(destination);
+                IsSntexImportOverwriteConfirmVisible = true;
+                return;
+            }
+
+            await PerformSntexImportAsync(source, destination, keyInput);
+        }
+        catch
+        {
+            SntexImportError = L.SntexImportFailed;
+        }
+        finally
+        {
+            IsBusy = false;
+            RevokeDangerGraceSession();
+        }
+    }
+
+    [RelayCommand]
+    private void CancelSntexImportOverwrite()
+    {
+        IsSntexImportOverwriteConfirmVisible = false;
+        _pendingSntexImportDestination = null;
+        SntexImportOverwriteMessage = string.Empty;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmSntexImportOverwriteAsync()
+    {
+        if (IsBusy || _disposed)
+        {
+            return;
+        }
+
+        var source = _pendingSntexImportSource;
+        var destination = _pendingSntexImportDestination;
+        IsSntexImportOverwriteConfirmVisible = false;
+        if (source is null || string.IsNullOrWhiteSpace(destination))
+        {
+            return;
+        }
+
+        var keyInput = SntexImportExchangeKeyInput;
+        IsBusy = true;
+        try
+        {
+            await PerformSntexImportAsync(source, destination, keyInput);
+        }
+        catch
+        {
+            SntexImportError = L.SntexImportFailed;
+        }
+        finally
+        {
+            IsBusy = false;
+            RevokeDangerGraceSession();
+        }
+    }
+
+    private async Task<string?> ResolveSntexImportDestinationAsync()
+    {
+        if (!PlatformServices.IsDesktopPlatform)
+        {
+            return string.IsNullOrWhiteSpace(VaultPath) ? VaultPaths.DefaultVaultPath : VaultPath;
+        }
+
+        var picker = PlatformServices.VaultLocationPicker;
+        if (picker is not { IsSupported: true })
+        {
+            SntexImportError = L.VaultLocationUnavailable;
+            return null;
+        }
+
+        string suggested;
+        try
+        {
+            var directory = string.IsNullOrWhiteSpace(VaultPath) ? null : Path.GetDirectoryName(VaultPath);
+            if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+            {
+                directory = VaultPaths.DefaultVaultDirectory;
+            }
+
+            suggested = Path.Combine(directory, "imported.sntw");
+        }
+        catch
+        {
+            suggested = Path.Combine(VaultPaths.DefaultVaultDirectory, "imported.sntw");
+        }
+
+        var selected = await picker.PickVaultPathAsync(suggested);
+        return string.IsNullOrWhiteSpace(selected) ? null : selected;
+    }
+
+    private async Task PerformSntexImportAsync(SntexImportSource source, string destination, string keyInput)
+    {
+        SntexImportError = string.Empty;
+        var oldPath = VaultPath;
+        var replacingCurrent = PathsEqual(destination, oldPath);
+        var hadOpenVault = replacingCurrent && _vault is not null;
+        if (hadOpenVault)
+        {
+            await _gate.WaitAsync();
+            try
+            {
+                _vault?.Dispose();
+                _vault = null;
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
+        SntexImportResult? result = null;
+        try
+        {
+            result = await Task.Run(() => SntexExchange.ImportVault(
+                source.LocalPath,
+                destination,
+                keyInput,
+                PlatformVaultEnvelopeProfile,
+                PlatformFileTimestampObfuscation));
+
+            var recoveryCode = result.RecoveryCode;
+            var importedVault = result.Vault;
+            result = null;
+
+            // The imported vault has fresh native protection slots; old
+            // platform-key and convenience-unlock material must not linger.
+            VaultHeaderSession.Clear();
+            PlatformServices.HeaderKeyProtector?.DeleteKeystoreKey();
+            LocalAutoUnlockStore.DeleteKey();
+            AppPreferences.KeystoreHeaderEnabled = false;
+            AppPreferences.LocalAutoUnlockEnabled = false;
+            IsKeystoreHeaderEnabled = false;
+            IsLocalAutoUnlockEnabled = false;
+            IsLocalAutoUnlockConfirmVisible = false;
+            IsLocalAutoUnlockWarningAccepted = false;
+
+            ResetUiFields();
+            VaultPath = destination;
+            if (PlatformServices.IsDesktopPlatform)
+            {
+                VaultLocationStore.SaveSelection(destination, DoNotPersistVaultLocation);
+            }
+
+            try
+            {
+                ApplyUnlockedVault(importedVault, storeSession: true, allowStartupCapture: false);
+            }
+            catch
+            {
+                _vault = null;
+                importedVault.Dispose();
+                throw;
+            }
+
+            RecoveryKeyText = recoveryCode;
+            IsRecoveryKeyConfirmed = false;
+            IsRecoveryKeyDialogVisible = true;
+            Status = L.SntexImportSucceeded;
+        }
+        catch (Exception ex) when (ex is CryptographicException or InvalidDataException)
+        {
+            SntexImportError = L.SntexImportDecryptFailed;
+            RestoreVaultAfterFailedSntexImport(oldPath, hadOpenVault);
+        }
+        catch
+        {
+            SntexImportError = L.SntexImportFailed;
+            RestoreVaultAfterFailedSntexImport(oldPath, hadOpenVault);
+        }
+        finally
+        {
+            result?.Dispose();
+        }
+    }
+
+    private void RestoreVaultAfterFailedSntexImport(string oldPath, bool hadOpenVault)
+    {
+        if (_vault is not null)
+        {
+            return;
+        }
+
+        if (_headerKey is not null && !string.IsNullOrWhiteSpace(oldPath) && File.Exists(oldPath))
+        {
+            try
+            {
+                var restored = Vault.OpenWithHeaderKey(
+                    oldPath,
+                    _headerKey.AsReadOnlySpan(),
+                    fileTimestampObfuscation: PlatformFileTimestampObfuscation);
+                _vault = restored;
+                ApplyVaultConfig(restored.Config);
+                IsVaultLocked = false;
+                IsOobeVisible = false;
+                SyncBoundHeaderKeyProtectorVaultPath();
+                RefreshKeystoreProperties();
+                return;
+            }
+            catch
+            {
+                _headerKey.Dispose();
+                _headerKey = null;
+            }
+        }
+
+        if (hadOpenVault || !string.IsNullOrWhiteSpace(oldPath))
+        {
+            IsVaultLocked = !string.IsNullOrWhiteSpace(oldPath) && File.Exists(oldPath);
+            SyncBoundHeaderKeyProtectorVaultPath();
+            RefreshKeystoreProperties();
+        }
+    }
+
+    private static string DefaultSntexExportFileName()
+        => $"ShotNoTrack_{DateTime.Now:yyyyMMdd_HHmmss}.sntex";
+
+    private async Task DiscardPendingSntexImportSourceAsync()
+    {
+        var source = _pendingSntexImportSource;
+        _pendingSntexImportSource = null;
+        if (source is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await source.DisposeAsync();
+        }
+        catch
+        {
+            // Best-effort cleanup of a staged import file.
+        }
+    }
+
+    private void DiscardPendingSntexImportSource()
+        => _ = DiscardPendingSntexImportSourceAsync();
+
+    private void ClearSntexExchangeState()
+    {
+        IsSntexExportResultVisible = false;
+        SntexExportDestination = string.Empty;
+        SntexExportExchangeKey = string.Empty;
+        IsSntexExportKeyConfirmed = false;
+        IsSntexImportDialogVisible = false;
+        IsSntexImportOverwriteConfirmVisible = false;
+        SntexImportSourceName = string.Empty;
+        SntexImportExchangeKeyInput = string.Empty;
+        SntexImportError = string.Empty;
+        SntexImportOverwriteMessage = string.Empty;
+        SntexError = string.Empty;
+        _pendingSntexImportDestination = null;
+        DiscardPendingSntexImportSource();
+    }
 
     [RelayCommand]
     private void SetStartupMain() => SetStartupScreen(StartupScreenKind.Main);
@@ -2457,6 +3028,7 @@ public partial class MainViewModel : ViewModelBase
         IsExternalLinkConfirmVisible = false;
         IsLocalAutoUnlockConfirmVisible = false;
         IsLocalAutoUnlockWarningAccepted = false;
+        ClearSntexExchangeState();
         _pendingCreateConfig = null;
         _pendingExternalUrl = null;
     }
@@ -2605,6 +3177,9 @@ public partial class MainViewModel : ViewModelBase
         _password.Dispose();
         _recoveryCodeInput.Dispose();
         RecoveryKeyText = string.Empty;
+        SntexExportExchangeKey = string.Empty;
+        SntexImportExchangeKeyInput = string.Empty;
+        DiscardPendingSntexImportSource();
 
         _gate.Dispose();
     }

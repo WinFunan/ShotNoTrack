@@ -161,8 +161,10 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
 4. **可否认性与元数据最小化**：
    - 不向 Vault 增加明文 magic/版本/偏移/布局、稳定 Vault ID、时间戳、来源平台标识等元数据。
    - 不为方便而固定写入位置、跳过随机预填充或缩短随机布局；未使用 Slot 必须保持随机字节。
-   - `.sntex` v1 只能使用一次性交换密钥、整 Vault 交换与单次流式 AES-256-GCM；不要擅自增加
-     可复用密钥、口令模式、部分导出或 UI 入口，除非任务明确要求并经过设计讨论。
+   - `.sntex` v1 只能使用一次性交换密钥、整 Vault 交换与单次流式 AES-256-GCM；共享 UI 已在
+     设置页和锁定页提供导入/导出入口，但仍不要擅自增加可复用密钥、口令模式或部分导出，
+     除非任务明确要求并经过设计讨论。导出的一次性密钥只显示一次并要求确认已保存，导入前必须
+     确认目标位置的覆盖风险。
    - 导出的 JPEG 在入库前与导出前都要经过 `JpegSanitizer`；大媒体分片和清零逻辑不能绕过。
 5. **`sntex` 与容器格式**：
    - Android 使用标准 `.snt` v4；Windows 使用 `.sntw`，保持 512 字节随机外观头与相同文件几何，
@@ -241,8 +243,8 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
   修改英文/中文文档时保持两种语言内容同步（`README.md` 内含中英双语，`README.en.md` 是独立
   英文版；`WINDOWS.md`、`THREAT_MODEL*.md`、`PRIVACY*.md`、`SECURITY.md` 也需同步）。
 - 文档定位：Windows 作为与 Android 并列的支持平台表述；功能表合并描述，不单列“Windows 桌面预览”；
-  不写“单一产品、共享核心”之类刻意文案。`.sntex` 当前仅 Core 实现、客户端 UI 未接入；不要误写成
-  已接入 UI。
+  不写“单一产品、共享核心”之类刻意文案。`.sntex` v1 的 Core API 与共享 UI 导入/导出入口均已接入
+  （设置页导出/导入，锁定页导入），不要再写成“仅 Core 实现/UI 未接入”。
 - 提交信息用简洁英文祈使句；一个提交聚焦一个主题。不要提交 `bin/`、`obj/`、构建产物、测试 Vault、
   本地偏好、签名密钥/证书、软件著作权草稿或任何隐私数据；软件著作权材料应留在仓库外。
 - 代码注释与文档中不要宣称未经验证的结论；已知限制和残余风险应记录到 `THREAT_MODEL*.md`、

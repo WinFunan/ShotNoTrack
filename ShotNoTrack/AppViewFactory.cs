@@ -19,6 +19,11 @@ public static class AppViewFactory
     public static bool IsRecoveryKeyDialogVisible =>
         _mainViewModel?.IsRecoveryKeyDialogVisible == true;
 
+    public static bool HasBlockingSntexDialog =>
+        _mainViewModel?.IsSntexExportResultVisible == true ||
+        _mainViewModel?.IsSntexImportDialogVisible == true ||
+        _mainViewModel?.IsSntexImportOverwriteConfirmVisible == true;
+
     public static void RefreshPlatformCapabilities() =>
         _mainViewModel?.RefreshPlatformCapabilities();
 

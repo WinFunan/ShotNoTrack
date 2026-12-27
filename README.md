@@ -50,6 +50,7 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia** 的隐私相机与本地加
 | 防否认与元数据 | 随机默认布局（8–20 Base、16 Slot/Base、2–10 MiB/Slot）与越界警告；基础息屏封面流量与时间戳混淆（平台差异见文档） |
 | 相机与媒体 | 单张 JPEG + 无声视频（Android CameraX；Windows 使用 DirectShow USB 摄像头）；JPEG 元数据清洗；分片/非连续分片；视频确认/Slot 预算/溢出选择/接近上限提示 |
 | 解锁与查看 | Base 独立密码与操作界面；单 Slot 文件导入（JPEG 自动清洗，其他按原样加密）、清空 Slot（索引槽连同分片一起随机覆写）、仅写入空 Slot；拍摄自动使用当前 Base 空闲 Slot；照片预览/全屏查看；受控导出并再次清洗 JPEG |
+| Vault 迁移 | `.sntex` 整 Vault 导入/导出（一次性交换密钥）；导出需解锁当前 Vault，导入创建新的 Vault 并保留 Base 密码 |
 | Danger Mode | 仅本次运行；清空敏感 UI/吊销缓存；支持息屏、强晃动或松开使能区触发应激退出并移出最近任务；Windows 桌面端提供应急退出与“操作 Base 时必须按住 F8”断联子选项 |
 | 隐私与无障碍 | OOBE 合法使用警告、隐私政策门禁、平台密钥保护推荐、默认无障碍屏蔽（OOBE 可访问）、默认防点击劫持（可在 OOBE/设置关闭）、默认防截图保护（仅设置中通过随机位置点击验证修改）、安全键盘、`FLAG_SECURE`/Windows 窗口捕获排除 |
 | 构建与验证 | GitHub Actions APK（Artifact Attestation 仅适用于 APK）与 Windows 桌面/MSIX 构建、每周模拟器冒烟、Dependabot、80 项 Core 测试与确定性模糊测试 |
@@ -150,6 +151,7 @@ Current status: photo/silent-video capture, JPEG metadata sanitization, multi-Sl
 | Deniability & metadata | randomized defaults (8–20 Bases, 16 Slots/Base, 2–10 MiB/Slot) with out-of-range warning; basic screen-off cover traffic and timestamp obfuscation (see platform docs) |
 | Camera & media | single JPEG + silent video (Android CameraX; Windows uses DirectShow USB cameras); JPEG metadata sanitization; sharding/non-contiguous shards; video confirmation/Slot budget/overflow picker/near-limit warnings |
 | Unlock & viewing | independent Base passwords and operations UI; single-Slot file import (JPEG sanitized automatically, other files encrypted as-is), Slot clearing (index Slots clear their shards too via random overwrite), only-write-empty-Slot protection; capture automatically uses free Slots in the current Base; photo preview/full-screen viewer; controlled export with JPEG re-sanitization |
+| Vault transfer | `.sntex` whole-vault import/export with one-time exchange keys; export requires an unlocked vault, and import creates a new vault while keeping Base passwords |
 | Danger Mode | session-only; clears sensitive UI/revokes caches; supports screen-off, strong shake, or releasing hold-to-enable to trigger stress exit and remove app tasks; Windows desktop provides emergency exit and the "hold F8 while operating Base" dead-man's-switch sub-option |
 | Privacy & accessibility | OOBE legal-use warning, privacy policy gate, platform key-protection recommendation, accessibility blocking by default (OOBE accessible), tapjacking protection by default (configurable in OOBE/Settings), screenshot protection by default (configurable only in Settings after randomized-position click verification), secure keyboard, `FLAG_SECURE`/Windows capture exclusion |
 | Build & verification | GitHub Actions APK (Artifact Attestation applies to APKs only) and Windows desktop/MSIX builds, weekly emulator smoke, Dependabot, 80 Core tests and deterministic fuzzing |

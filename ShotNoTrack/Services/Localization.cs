@@ -550,6 +550,101 @@ public sealed class Localization : INotifyPropertyChanged
         "已开启位置记忆。",
         "Location memory is on.");
 
+    // .sntex whole-vault exchange.
+    public string SntexSectionHeading => Pick("Vault 传输（.sntex）", "Vault transfer (.sntex)");
+
+    public string SntexSectionHint => Pick(
+        "导出或导入整个 Vault。导出需要当前 Vault 已解锁；导入会创建一个新的 Vault，并保留各 Base 密码。",
+        "Export or import a whole vault. Export requires the vault to be unlocked; import creates a new vault and keeps Base passwords.");
+
+    public string SntexExportButton => Pick("导出为 .sntex 文件…", "Export to .sntex file…");
+
+    public string SntexImportButton => Pick("从 .sntex 文件导入…", "Import from .sntex file…");
+
+    public string SntexExportFilePickerTitle => Pick("导出为 .sntex 文件", "Export as .sntex file");
+
+    public string SntexImportFilePickerTitle => Pick("选择 .sntex 文件", "Choose .sntex file");
+
+    public string SntexExchangeUnavailable => Pick(
+        "当前平台不支持 .sntex 导入导出。",
+        ".sntex import/export is not available on this platform.");
+
+    public string SntexExportUnavailable => Pick(
+        "请先解锁 Vault 再导出。",
+        "Unlock the vault before exporting.");
+
+    public string SntexExportSamePath => Pick(
+        "导出位置不能与当前 Vault 文件相同。",
+        "The export destination cannot be the current vault file.");
+
+    public string SntexImportSamePath => Pick(
+        "导入文件不能与目标 Vault 为同一路径。",
+        "The import file and destination vault must be different files.");
+
+    public string SntexExportFailed => Pick(
+        "导出失败，请重试。",
+        "Export failed; please try again.");
+
+    public string SntexImportFailed => Pick(
+        "导入失败，请检查存储空间后重试。",
+        "Import failed; check free storage and try again.");
+
+    public string SntexImportInvalidKey => Pick(
+        "交换密钥格式无效，请检查后重试。",
+        "Invalid exchange key. Check it and try again.");
+
+    public string SntexImportKeyRequired => Pick(
+        "请输入交换密钥。",
+        "Enter the exchange key.");
+
+    public string SntexImportDecryptFailed => Pick(
+        "无法解密：交换密钥无效或文件已损坏。",
+        "Could not decrypt: the exchange key is invalid or the file is damaged.");
+
+    public string SntexExportResultTitle => Pick("导出完成", "Export complete");
+
+    public string SntexExportDestinationLabel => Pick("文件位置", "File location");
+
+    public string SntexExportExchangeKeyLabel => Pick("一次性交换密钥", "One-time exchange key");
+
+    public string SntexExportResultDescription => Pick(
+        "请立即保存或发送交换密钥给接收方。它只显示这一次，关闭后不会再次显示；.sntex 文件本身不包含密钥。",
+        "Save or send the exchange key to the recipient now. It is shown only once and will not appear again after closing; the .sntex file itself does not contain the key.");
+
+    public string SntexExportConfirmCheckbox => Pick(
+        "我已保存交换密钥",
+        "I have saved the exchange key");
+
+    public string SntexExportResultCloseButton => Pick("我已保存，关闭", "Saved, close");
+
+    public string SntexImportDialogTitle => Pick("导入 .sntex 文件", "Import .sntex file");
+
+    public string SntexImportSourceLabel => Pick("所选文件", "Selected file");
+
+    public string SntexImportKeyLabel => Pick("一次性交换密钥", "One-time exchange key");
+
+    public string SntexImportKeyPlaceholder => Pick(
+        "交换密钥（XXXX-XXXX-…）",
+        "Exchange key (XXXX-XXXX-…)");
+
+    public string SntexImportKeyHint => Pick(
+        "请输入导出时显示的交换密钥。",
+        "Enter the exchange key shown when the vault was exported.");
+
+    public string SntexImportConfirmButton => Pick("继续导入", "Continue");
+
+    public string SntexImportOverwriteTitle => Pick("替换现有 Vault？", "Replace existing vault?");
+
+    public string SntexImportOverwriteMessage(string path) => Pick(
+        $"目标位置已有 Vault：\n{path}\n\n导入会替换它，原 Vault 将无法恢复。",
+        $"A vault already exists at:\n{path}\n\nImporting will replace it and the original vault cannot be recovered.");
+
+    public string SntexImportOverwriteConfirmButton => Pick("替换并导入", "Replace and import");
+
+    public string SntexImportSucceeded => Pick(
+        "已导入 Vault。请保存新的恢复密钥。",
+        "Vault imported. Save the new recovery key.");
+
     // About.
     public string AboutTitle => Pick("关于 Shot No Track", "About Shot No Track");
 

@@ -23,6 +23,7 @@ public sealed class DesktopRuntime : IDisposable
     private DesktopBaseOperationsLauncher? _baseOperationsLauncher;
     private DesktopFileImportLauncher? _fileImportLauncher;
     private DesktopSlotExporter? _slotExporter;
+    private DesktopSntexFileService? _sntexFiles;
     private DesktopBrowserLauncher? _browserLauncher;
     private DesktopDangerStressTrigger? _dangerStressTrigger;
     private WindowsCngHeaderKeyProtector? _headerKeyProtector;
@@ -67,6 +68,7 @@ public sealed class DesktopRuntime : IDisposable
 
         _fileImportLauncher = new DesktopFileImportLauncher(() => ActiveWindow);
         _slotExporter = new DesktopSlotExporter(() => ActiveWindow);
+        _sntexFiles = new DesktopSntexFileService(() => ActiveWindow ?? _mainWindow);
         _baseOperationsLauncher = new DesktopBaseOperationsLauncher(this);
         _browserLauncher = new DesktopBrowserLauncher();
         _dangerStressTrigger = new DesktopDangerStressTrigger(TriggerDangerExit);
@@ -86,6 +88,7 @@ public sealed class DesktopRuntime : IDisposable
         PlatformServices.BaseOperations = _baseOperationsLauncher;
         PlatformServices.SlotExporter = _slotExporter;
         PlatformServices.FileImport = _fileImportLauncher;
+        PlatformServices.SntexFiles = _sntexFiles;
         PlatformServices.VaultLocationPicker = _vaultLocationPicker;
         PlatformServices.DangerStressTrigger = _dangerStressTrigger;
     }
@@ -223,6 +226,11 @@ public sealed class DesktopRuntime : IDisposable
         if (ReferenceEquals(PlatformServices.FileImport, _fileImportLauncher))
         {
             PlatformServices.FileImport = null;
+        }
+
+        if (ReferenceEquals(PlatformServices.SntexFiles, _sntexFiles))
+        {
+            PlatformServices.SntexFiles = null;
         }
 
         if (ReferenceEquals(PlatformServices.DangerStressTrigger, _dangerStressTrigger))

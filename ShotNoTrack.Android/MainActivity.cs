@@ -26,6 +26,7 @@ public class MainActivity : AvaloniaMainActivity
     private AndroidAccessibilityPrivacyController? _accessibilityPrivacy;
     private AndroidTapjackingProtectionController? _tapjackingProtection;
     private AndroidScreenshotProtectionController? _screenshotProtection;
+    private AndroidSntexFileService? _sntexFiles;
     private AndroidDangerStressTrigger? _dangerStressTrigger;
     private AndroidShakeMonitor? _shakeMonitor;
     private ScreenOffReceiver? _screenOffReceiver;
@@ -45,6 +46,8 @@ public class MainActivity : AvaloniaMainActivity
         _screenshotProtection = new AndroidScreenshotProtectionController(this);
         PlatformServices.ScreenshotProtection = _screenshotProtection;
         AndroidScreenshotProtection.ApplyCurrentPreference(this);
+        _sntexFiles = new AndroidSntexFileService(this);
+        PlatformServices.SntexFiles = _sntexFiles;
 
         _cameraLauncher = new AndroidCameraCaptureLauncher(this);
         PlatformServices.Camera = _cameraLauncher;
@@ -178,6 +181,11 @@ public class MainActivity : AvaloniaMainActivity
             PlatformServices.ScreenshotProtection = null;
         }
 
+        if (ReferenceEquals(PlatformServices.SntexFiles, _sntexFiles))
+        {
+            PlatformServices.SntexFiles = null;
+        }
+
         _shakeMonitor?.Stop();
         _shakeMonitor?.Dispose();
         _shakeMonitor = null;
@@ -296,7 +304,8 @@ public class MainActivity : AvaloniaMainActivity
     {
         // The newly created vault's recovery key must be explicitly saved and
         // acknowledged before the user can navigate away.
-        if (global::ShotNoTrack.AppViewFactory.IsRecoveryKeyDialogVisible)
+        if (global::ShotNoTrack.AppViewFactory.IsRecoveryKeyDialogVisible ||
+            global::ShotNoTrack.AppViewFactory.HasBlockingSntexDialog)
         {
             return;
         }
@@ -308,6 +317,7 @@ public class MainActivity : AvaloniaMainActivity
     {
         base.OnActivityResult(requestCode, resultCode, data);
         _cameraLauncher?.HandleActivityResult(requestCode, resultCode, data);
+        _sntexFiles?.HandleActivityResult(requestCode, resultCode, data);
     }
 }
 

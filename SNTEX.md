@@ -4,7 +4,7 @@
 
 `.sntex` 是 Shot No Track 的统一整 Vault 交换格式。它只携带平台无关的密码学状态，剥离 `.snt`/`.sntw` 外层容器、Android Keystore、Windows CNG/TPM、自动解锁密钥、物理 Slot 映射、路径、时间戳、设置和平台标识；导入后在目标平台创建全新的原生 Vault，并保留原有 Base 密码保护。当前 v1 只支持**整 Vault 交换**与**一次性交换密钥**模式，不提供口令模式或部分导出。
 
-> 当前实现位于 `ShotNoTrack.Core`（`SntexExchange`、`SntexKey`）；客户端 UI 的导出/导入入口尚未接入。
+> 核心实现位于 `ShotNoTrack.Core`（`SntexExchange`、`SntexKey`）；Android 与 Windows 桌面端的共享 UI 已在设置页（以及锁定页的导入入口）提供 `.sntex` 导入/导出界面：导出显示一次性交换密钥并要求确认已保存，导入输入交换密钥并创建新的原生 Vault。
 
 ## 外层文件格式
 
@@ -113,7 +113,7 @@ using SntexImportResult import = SntexExchange.ImportVault(
 
 `.sntex` is Shot No Track's unified whole-vault exchange format. It carries only platform-neutral cryptographic state and strips `.snt`/`.sntw` envelopes, Android Keystore, Windows CNG/TPM, convenience auto-unlock keys, physical Slot mappings, paths, timestamps, settings and platform identifiers. Import creates a fresh native vault on the target platform while preserving existing Base-password protection. V1 supports **whole-vault exchange** and **one-time exchange keys** only (no passphrase mode or partial export).
 
-> The implementation lives in `ShotNoTrack.Core` (`SntexExchange`, `SntexKey`); client UI export/import entry points are not wired yet.
+> The core implementation lives in `ShotNoTrack.Core` (`SntexExchange`, `SntexKey`); the shared Android and Windows desktop UI provides `.sntex` export/import entry points in Settings (plus an import entry on the locked screen): export shows the one-time exchange key and requires confirming it was saved, while import prompts for the exchange key and creates a new native vault.
 
 ### Outer file format
 

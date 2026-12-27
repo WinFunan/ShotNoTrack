@@ -120,6 +120,7 @@ public static class PlatformServices
     public static ICameraCaptureLauncher? BaseOperationsCamera { get; set; }
     public static IFileImportLauncher? FileImport { get; set; }
     public static IVaultLocationPicker? VaultLocationPicker { get; set; }
+    public static ISntexFileService? SntexFiles { get; set; }
 
     /// <summary>
     /// Registered by the active vault view model; invoked in the background

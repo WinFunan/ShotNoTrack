@@ -126,8 +126,8 @@ the envelope profile from authenticated manifest decryption, and
 `Vault.ReadKeystoreWrap(path, VaultEnvelopeProfile.Windows)` or the instance
 `ReadKeystoreWrap()` reads the profile-appropriate keystore wrap slot. Standard
 `.snt` Android/test behavior is unchanged. Cross-platform whole-vault exchange
-is provided by `.sntex` (`SntexExchange`, see `SNTEX.md`); client import/export
-UI is not wired yet.
+is provided by `.sntex` (`SntexExchange`, see `SNTEX.md`); the shared Android
+and Windows desktop UI exposes `.sntex` import/export entry points.
 
 ## Documentation
 
