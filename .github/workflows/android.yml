@@ -328,6 +328,15 @@ jobs:
           - Docs: [README](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/README.en.md) · [Privacy policy](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/PRIVACY.en.md) · [Licensing](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/LICENSING.md)
 
           > This release is a Shot No Track prototype build (Android) that has undergone multiple rounds of code self-review and fuzzing but has not yet undergone an independent security audit. The project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage. Verify the APK SHA-256 and signing fingerprint before installing.
+
+          ## 截图 / Screenshots
+
+          | Windows | Android |
+          | --- | --- |
+          | ![Windows onboarding](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/assets/screenshots/windows-onboarding.png) | ![Android onboarding](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/assets/screenshots/android-onboarding.png) |
+          | ![Windows vault](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/assets/screenshots/windows-vault.png) | ![Android vault](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/assets/screenshots/android-vault.png) |
+          | ![Windows settings](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/assets/screenshots/windows-settings.png) | ![Android drawer](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/assets/screenshots/android-drawer.png) |
+          |  | ![Android camera](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/assets/screenshots/android-camera.png) |
           EOF
 
           RELEASE_URL=$(gh release create "$TAG" "$ASSET" \

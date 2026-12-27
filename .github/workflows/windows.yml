@@ -16,6 +16,11 @@ on:
         type: string
         required: false
         default: ''
+      inno_release:
+        description: '发布 InnoSetup 安装包草稿（不需要 MSIX 证书；需要 release 环境审批）'
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   build:
@@ -160,6 +165,226 @@ jobs:
             artifacts/windows/packages/*.msix
             artifacts/windows/packages/SelfSignAndInstallMsix.bat
           if-no-files-found: error
+
+      - name: Ensure Inno Setup compiler
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $candidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          )
+          $found = (Get-Command ISCC.exe -ErrorAction SilentlyContinue)
+          if (-not $found) {
+            $found = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+          }
+          if (-not $found) {
+            Write-Host 'Inno Setup not found on runner; installing via Chocolatey...'
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw "Chocolatey failed to install Inno Setup with exit code $LASTEXITCODE." }
+            $found = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+          }
+          if (-not $found) { throw 'Inno Setup compiler ISCC.exe is unavailable.' }
+          Write-Host "ISCC available: $found"
+
+      - name: Build unsigned Inno Setup installer (validation artifact)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\.github\scripts\build_windows_inno.ps1 `
+            -Runtime win-x64 `
+            -OutputDirectory "$env:GITHUB_WORKSPACE\artifacts\windows"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup build failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Validate Inno Setup installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem 'artifacts/windows/packages/*-setup.exe' -File | Select-Object -First 1
+          if (-not $setup) { throw 'No Inno Setup installer was produced.' }
+          if (-not (Test-Path -LiteralPath "$($setup.FullName).sha256")) {
+            throw 'Inno Setup installer SHA-256 file is missing.'
+          }
+
+          $installDir = Join-Path $env:RUNNER_TEMP 'shotnotrack-inno-smoke'
+          $installLog = Join-Path $env:RUNNER_TEMP 'shotnotrack-inno-install.log'
+          if (Test-Path -LiteralPath $installDir) {
+            Remove-Item -LiteralPath $installDir -Recurse -Force
+          }
+          $install = Start-Process -FilePath $setup.FullName -ArgumentList @(
+            '/VERYSILENT',
+            '/SUPPRESSMSGBOXES',
+            '/NORESTART',
+            '/SP-',
+            "/DIR=`"$installDir`"",
+            "/LOG=`"$installLog`""
+          ) -PassThru -Wait
+          if ($install.ExitCode -ne 0) {
+            if (Test-Path -LiteralPath $installLog) { Get-Content -LiteralPath $installLog | Select-Object -Last 80 | ForEach-Object { Write-Host $_ } }
+            throw "Inno Setup silent install failed with exit code $($install.ExitCode)."
+          }
+
+          foreach ($required in @(
+            'ShotNoTrack.Desktop.exe',
+            'ShotNoTrack.Desktop.dll',
+            'ShotNoTrack.Core.dll',
+            'licenses/COPYING.LESSER',
+            'licenses/SOURCE-OFFER.txt',
+            'licenses/secile/UsbCamera.LICENSE.txt',
+            'licenses/secile/MotionJPEGWriter.LICENSE.txt'
+          )) {
+            if (-not (Test-Path -LiteralPath (Join-Path $installDir $required))) {
+              throw "Required payload/license missing from Inno Setup install: $required"
+            }
+          }
+
+          $exe = Join-Path $installDir 'ShotNoTrack.Desktop.exe'
+          $stdout = Join-Path $env:RUNNER_TEMP 'inno-camera-selftest-out.txt'
+          $stderr = Join-Path $env:RUNNER_TEMP 'inno-camera-selftest-err.txt'
+          $selfTest = Start-Process -FilePath $exe -ArgumentList '--self-test-camera' -PassThru -Wait `
+            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout | Select-Object -Last 5 | ForEach-Object { Write-Host $_ } }
+          if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr | Select-Object -Last 5 | ForEach-Object { Write-Host $_ } }
+          if ($selfTest.ExitCode -ne 0) {
+            throw "Installed Inno Setup build failed --self-test-camera with exit code $($selfTest.ExitCode)."
+          }
+
+          $uninstaller = Join-Path $installDir 'unins000.exe'
+          if (-not (Test-Path -LiteralPath $uninstaller)) {
+            throw 'Inno Setup uninstaller was not installed.'
+          }
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -PassThru -Wait
+          if ($uninstall.ExitCode -ne 0) {
+            throw "Inno Setup silent uninstall failed with exit code $($uninstall.ExitCode)."
+          }
+          Write-Host "Inno Setup validation passed: $($setup.Name)"
+
+      - name: Upload unsigned Inno Setup installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ShotNoTrack-windows-inno-unsigned
+          path: |
+            artifacts/windows/packages/*-setup.exe
+            artifacts/windows/packages/*-setup.exe.sha256
+          if-no-files-found: error
+
+  inno_release:
+    needs: build
+    runs-on: windows-latest
+    environment: release
+    if: github.event_name == 'workflow_dispatch' && inputs.inno_release == true && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download Inno Setup installer artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ShotNoTrack-windows-inno-unsigned
+          path: artifacts/windows/packages
+
+      - name: Create Inno Setup draft GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem 'artifacts/windows/packages/*-setup.exe' -File | Select-Object -First 1
+          if (-not $setup) { throw 'No Inno Setup installer artifact was downloaded.' }
+          $hash = (Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $hashFile = "$($setup.FullName).sha256"
+          if (-not (Test-Path -LiteralPath $hashFile)) {
+            throw 'Downloaded Inno Setup installer SHA-256 file is missing.'
+          }
+          if (-not ((Get-Content -LiteralPath $hashFile -Raw).Trim().StartsWith($hash))) {
+            throw 'Inno Setup installer SHA-256 file does not match the downloaded installer.'
+          }
+
+          [xml]$project = Get-Content 'ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj' -Raw
+          $version = [string]$project.Project.PropertyGroup.Version | Select-Object -First 1
+          if ([string]::IsNullOrWhiteSpace($version)) { throw 'Could not read desktop project version.' }
+
+          $tag = "$env:RELEASE_TAG_INPUT".Trim()
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+            $tag = "v$version-win-run$env:GITHUB_RUN_NUMBER"
+          }
+          if ($tag -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') {
+            throw "Invalid release tag '$tag'. Use letters, digits, '.', '_' and '-' only."
+          }
+
+          $assetName = "ShotNoTrack-$tag-win-x64-setup.exe"
+          $asset = Join-Path $env:RUNNER_TEMP $assetName
+          Copy-Item -LiteralPath $setup.FullName -Destination $asset -Force
+          $shortSha = $env:GITHUB_SHA.Substring(0, 7)
+          $notesPath = Join-Path $env:RUNNER_TEMP 'shotnotrack-windows-inno-release-notes.md'
+          $screenshotsBase = "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/assets/screenshots"
+
+          @"
+          # Shot No Track $tag (Windows)
+
+          > 这是由 Windows Desktop CI 在 ``release`` 环境审批后自动创建的**草稿 Release**。请检查说明、附件与签名状态后再手动发布。
+          > This is a **draft release** created after ``release`` environment approval by Windows Desktop CI. Review the notes, assets and signature status before publishing.
+
+          ## 中文
+
+          - 版本：``$tag``（桌面工程版本 ``$version``）
+          - 提交：[``$shortSha``]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/commit/$env:GITHUB_SHA)
+          - 构建工作流：[运行 #$env:GITHUB_RUN_NUMBER]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID)
+          - 安装包：``$assetName``（InnoSetup，Windows x64）
+          - SHA-256：``$hash``
+          - 签名状态：未进行 Authenticode 代码签名；Windows 可能显示未知发布者或 SmartScreen 提示。公开分发前建议使用普通代码签名证书签名，不需要 MSIX 证书。
+          - 安装方式：每用户安装到 ``%LOCALAPPDATA%\Programs\ShotNoTrack``，无需管理员权限；卸载不会删除 ``%LOCALAPPDATA%\ShotNoTrack`` 中的 Vault、偏好或自定义位置的容器。
+          - 桌面版能力：Vault 创建/解锁、Base 操作（读取/写入空 Slot/清空/导入/导出）、OOBE/设置、恢复密钥、便捷自动解锁、Windows Hello 门控的 Windows CNG/TPM 头密钥保护（仅 TPM，不静默降级软件 KSP）、DirectShow USB 摄像头拍照与无音频 MJPEG AVI 录制、桌面危险模式应急退出。传统 Win32 安装包不提供 AppContainer 沙箱；应用不请求或使用网络功能。
+          - 许可与源码：安装目录包含 ``licenses/``、完整许可文本与 LGPL 对应源码提供说明。
+          - 来源证明：当前 Windows InnoSetup 工作流不生成 SLSA Artifact Attestation；请以本页 SHA-256、可选 Authenticode 签名、来源提交和受保护的 main/release 环境记录为准。
+          - 文档：[README]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/README.md) · [Windows 说明]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/WINDOWS.md) · [隐私政策]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/PRIVACY.md) · [许可说明]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/LICENSING.md)
+
+          > 当前版本是已进行多轮代码自我审查和模糊测试的原型，尚未经过独立安全审计；项目当前宏观目标是发展到拥有足够资源以获得独立安全审计的程度。您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。安装前请核对安装包 SHA-256。
+
+          ## English
+
+          - Version: ``$tag`` (desktop project version ``$version``)
+          - Commit: [``$shortSha``]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/commit/$env:GITHUB_SHA)
+          - Workflow run: [#$env:GITHUB_RUN_NUMBER]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID)
+          - Installer: ``$assetName`` (InnoSetup, Windows x64)
+          - SHA-256: ``$hash``
+          - Signature status: not Authenticode-signed; Windows may show an unknown publisher or SmartScreen warning. For public distribution, sign the installer with a standard code-signing certificate; no MSIX certificate is required.
+          - Installation: per-user install to ``%LOCALAPPDATA%\Programs\ShotNoTrack`` without administrator rights; uninstall leaves Vaults, preferences and custom-location containers under ``%LOCALAPPDATA%\ShotNoTrack`` untouched.
+          - Desktop capabilities: vault creation/unlock, Base operations (read/write empty slot/clear/import/export), OOBE/Settings, recovery key, optional convenience auto-unlock, Windows Hello-gated Windows CNG/TPM header-key protection (TPM-only, no silent software-KSP fallback), DirectShow USB camera photo capture and silent MJPEG AVI recording, and desktop Danger Mode emergency exit. The traditional Win32 installer provides no AppContainer sandbox; the app does not request or use network features.
+          - Licensing and source: the installation directory includes ``licenses/``, full license texts and the LGPL corresponding-source offer.
+          - Provenance: the current Windows InnoSetup workflow does not produce SLSA Artifact Attestation; rely on this release's SHA-256, optional Authenticode signature, source commit, and protected main/release-environment records.
+          - Docs: [README]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/README.en.md) · [Windows notes]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/WINDOWS.md#english) · [Privacy policy]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/PRIVACY.en.md) · [Licensing]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/main/LICENSING.md)
+
+          > This is a prototype that has undergone multiple rounds of code self-review and fuzzing but has not yet undergone an independent security audit. The project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage. Verify the installer SHA-256 before installing.
+
+          ## 截图 / Screenshots
+
+          | Windows | Android |
+          | --- | --- |
+          | ![Windows onboarding]($screenshotsBase/windows-onboarding.png) | ![Android onboarding]($screenshotsBase/android-onboarding.png) |
+          | ![Windows vault]($screenshotsBase/windows-vault.png) | ![Android vault]($screenshotsBase/android-vault.png) |
+          | ![Windows settings]($screenshotsBase/windows-settings.png) | ![Android drawer]($screenshotsBase/android-drawer.png) |
+          |  | ![Android camera]($screenshotsBase/android-camera.png) |
+          "@ | Set-Content -LiteralPath $notesPath -Encoding utf8
+
+          $releaseUrl = & gh release create $tag $asset `
+            --draft `
+            --target $env:GITHUB_SHA `
+            --title "Shot No Track $tag" `
+            --notes-file $notesPath
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE." }
+          Write-Host "Draft release created: $releaseUrl"
+          Write-Host "- [``$tag``]($releaseUrl) — Inno Setup draft release created" >> $env:GITHUB_STEP_SUMMARY
 
   release:
     needs: build
