@@ -234,7 +234,11 @@ public class CameraActivity : AppCompatActivity
         bottomPanel.SetGravity(GravityFlags.CenterHorizontal);
         var scrim = new GradientDrawable(
             GradientDrawable.Orientation.TopBottom,
-            new[] { Color.ParseColor("#000F0F10"), Color.ParseColor("#E60F0F10") });
+            new[]
+            {
+                Color.ParseColor("#000F0F10").ToArgb(),
+                Color.ParseColor("#E60F0F10").ToArgb(),
+            });
         bottomPanel.Background = scrim;
         bottomPanel.SetPadding(Dp(16), Dp(36), Dp(16), Dp(32));
 

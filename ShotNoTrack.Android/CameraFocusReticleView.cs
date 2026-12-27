@@ -37,7 +37,7 @@ public sealed class CameraFocusReticleView : View
         var bottom = height - padding;
         _paint.StrokeWidth = Math.Max(2f, width * 0.045f);
 
-        var path = new Path();
+        var path = new Android.Graphics.Path();
         // Top-left
         path.MoveTo(left, top + arm);
         path.LineTo(left, top + radius);
