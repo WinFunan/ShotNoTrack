@@ -3,6 +3,7 @@ using Android.App;
 using Android.Content;
 using Android.Content.PM;
 using Android.Graphics;
+using Android.Graphics.Drawables;
 using Android.OS;
 using Android.Runtime;
 using Android.Views;
@@ -46,9 +47,9 @@ public class CameraActivity : AppCompatActivity
     private PreviewView? _previewView;
     private Spinner? _baseSpinner;
     private Spinner? _slotSpinner;
-    private Button? _focusButton;
+    private ImageButton? _focusButton;
     private Button? _modeButton;
-    private Button? _captureButton;
+    private CameraCaptureButtonView? _captureButton;
     private TextView? _statusText;
     private ImageCapture? _imageCapture;
     private VideoCapture? _videoCapture;
@@ -57,7 +58,16 @@ public class CameraActivity : AppCompatActivity
     private CameraSelector? _cameraSelector;
     private ProcessCameraProvider? _cameraProvider;
     private ICameraControl? _cameraControl;
-    private TextView? _focusIndicator;
+    private View? _focusIndicator;
+    private FrameLayout? _navOverlay;
+    private LinearLayout? _navDrawer;
+    private View? _navScrim;
+    private View? _edgeSwipeView;
+    private bool _navOpen;
+    private bool _navDragging;
+    private float _navDownRawX;
+    private float _navDragProgress;
+    private int _navDrawerWidthPx;
     private Recording? _recording;
     private Handler? _recordingTimerHandler;
     private string? _tempVideoPath;
@@ -169,55 +179,73 @@ public class CameraActivity : AppCompatActivity
                 ViewGroup.LayoutParams.MatchParent,
                 ViewGroup.LayoutParams.MatchParent));
 
+        // Edge-swipe target for the navigation drawer. It stays transparent
+        // and below the top/bottom controls so it never blocks them.
+        _edgeSwipeView = new View(this);
+        _edgeSwipeView.SetBackgroundColor(Color.Transparent);
+        _edgeSwipeView.Clickable = true;
+        _edgeSwipeView.Touch += OnEdgeSwipeTouch;
+        var edgeParams = new FrameLayout.LayoutParams(
+            Dp(24),
+            ViewGroup.LayoutParams.MatchParent,
+            GravityFlags.Left);
+        root.AddView(_edgeSwipeView, edgeParams);
+
         var topPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        topPanel.SetBackgroundColor(Color.ParseColor("#99000000"));
-        topPanel.SetPadding(Dp(12), Dp(12), Dp(12), Dp(8));
+        topPanel.Background = CreateRoundedDrawable("#CC141415", 18, "#24FFFFFF", 1);
+        topPanel.SetPadding(Dp(12), Dp(12), Dp(12), Dp(10));
 
         var selectors = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         selectors.SetGravity(GravityFlags.CenterVertical);
-        selectors.AddView(CreateOverlayLabel("Base"));
         _baseSpinner = CreateSpinner(
             Enumerable.Range(0, baseCount).Select(i => $"Base {i:00}").ToList(),
             initialBase);
-        selectors.AddView(_baseSpinner, new LinearLayout.LayoutParams(0, Dp(44), 1f));
+        var baseBox = CreateSelectorBox("BASE", _baseSpinner);
+        var baseParams = new LinearLayout.LayoutParams(0, Dp(58), 1f);
+        baseParams.RightMargin = Dp(8);
+        selectors.AddView(baseBox, baseParams);
 
-        var slotLabel = CreateOverlayLabel("Slot");
-        slotLabel.SetPadding(Dp(12), 0, Dp(4), 0);
-        selectors.AddView(slotLabel);
         _slotSpinner = CreateSpinner(
             _slotChoices.Select(i => $"Slot {i:00}").ToList(),
             Array.IndexOf(_slotChoices, initialSlot));
-        selectors.AddView(_slotSpinner, new LinearLayout.LayoutParams(0, Dp(44), 1f));
+        var slotBox = CreateSelectorBox("SLOT", _slotSpinner);
+        selectors.AddView(slotBox, new LinearLayout.LayoutParams(0, Dp(58), 1f));
 
         topPanel.AddView(selectors);
         var focusHint = new TextView(this)
         {
             Text = Localization.Current.CameraFocusHint,
         };
-        focusHint.SetTextColor(Color.ParseColor("#D0D0D0"));
-        focusHint.TextSize = 12;
-        focusHint.SetPadding(0, Dp(4), 0, 0);
+        focusHint.SetTextColor(Color.ParseColor("#FFA1A1AA"));
+        focusHint.TextSize = 11;
+        focusHint.SetPadding(Dp(4), Dp(8), 0, 0);
         topPanel.AddView(focusHint);
 
         var topParams = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent,
             ViewGroup.LayoutParams.WrapContent,
             GravityFlags.Top);
-        topParams.LeftMargin = Dp(12);
-        topParams.RightMargin = Dp(12);
-        topParams.TopMargin = Dp(12);
+        topParams.LeftMargin = Dp(16);
+        topParams.RightMargin = Dp(16);
+        topParams.TopMargin = Dp(16);
         root.AddView(topPanel, topParams);
 
         var bottomPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        bottomPanel.SetGravity(GravityFlags.Center);
+        bottomPanel.SetGravity(GravityFlags.CenterHorizontal);
+        var scrim = new GradientDrawable(
+            GradientDrawable.Orientation.TopBottom,
+            new[] { Color.ParseColor("#000F0F10"), Color.ParseColor("#E60F0F10") });
+        bottomPanel.Background = scrim;
+        bottomPanel.SetPadding(Dp(16), Dp(36), Dp(16), Dp(32));
+
         _statusText = new TextView(this)
         {
             Text = string.Empty,
             Gravity = GravityFlags.Center,
         };
-        _statusText.SetTextColor(Color.ParseColor("#FFFF6B6B"));
+        _statusText.SetTextColor(Color.ParseColor("#FFF0B8B2"));
         _statusText.TextSize = 13;
-        _statusText.SetPadding(0, 0, 0, Dp(6));
+        _statusText.SetPadding(0, 0, 0, Dp(10));
         _statusText.Visibility = ViewStates.Gone;
         bottomPanel.AddView(
             _statusText,
@@ -228,26 +256,29 @@ public class CameraActivity : AppCompatActivity
         var buttonRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         buttonRow.SetGravity(GravityFlags.Center);
 
-        _focusButton = new Button(this) { Text = Localization.Current.CameraFocusButton };
+        _focusButton = new ImageButton(this);
+        _focusButton.SetImageResource(Resource.Drawable.ic_focus);
+        _focusButton.SetBackgroundDrawable(CreateRoundedDrawable("#CC171719", 26, "#2EFFFFFF", 1));
+        _focusButton.SetPadding(Dp(14), Dp(14), Dp(14), Dp(14));
+        _focusButton.ContentDescription = Localization.Current.CameraFocusButton;
         _focusButton.Click += (_, _) => FocusAtCenter();
-        var focusParams = new LinearLayout.LayoutParams(0, Dp(56), 1f);
-        focusParams.LeftMargin = Dp(4);
-        focusParams.RightMargin = Dp(4);
-        buttonRow.AddView(_focusButton, focusParams);
+        buttonRow.AddView(_focusButton, new LinearLayout.LayoutParams(Dp(52), Dp(52)));
+
+        _captureButton = new CameraCaptureButtonView(this);
+        _captureButton.Click += (_, _) => OnCaptureButtonClick();
+        var captureParams = new LinearLayout.LayoutParams(Dp(88), Dp(88));
+        captureParams.LeftMargin = Dp(24);
+        captureParams.RightMargin = Dp(24);
+        buttonRow.AddView(_captureButton, captureParams);
 
         _modeButton = new Button(this);
+        _modeButton.SetAllCaps(false);
+        _modeButton.TextSize = 12;
+        _modeButton.SetTextColor(Color.White);
+        _modeButton.SetPadding(Dp(8), 0, Dp(8), 0);
+        _modeButton.SetBackgroundDrawable(CreateRoundedDrawable("#CC171719", 22, "#2EFFFFFF", 1));
         _modeButton.Click += (_, _) => ToggleMode();
-        var modeParams = new LinearLayout.LayoutParams(0, Dp(56), 1f);
-        modeParams.LeftMargin = Dp(4);
-        modeParams.RightMargin = Dp(4);
-        buttonRow.AddView(_modeButton, modeParams);
-
-        _captureButton = new Button(this);
-        _captureButton.Click += (_, _) => OnCaptureButtonClick();
-        var captureParams = new LinearLayout.LayoutParams(0, Dp(56), 1.15f);
-        captureParams.LeftMargin = Dp(4);
-        captureParams.RightMargin = Dp(4);
-        buttonRow.AddView(_captureButton, captureParams);
+        buttonRow.AddView(_modeButton, new LinearLayout.LayoutParams(Dp(120), Dp(44)));
 
         bottomPanel.AddView(
             buttonRow,
@@ -259,10 +290,14 @@ public class CameraActivity : AppCompatActivity
             ViewGroup.LayoutParams.MatchParent,
             ViewGroup.LayoutParams.WrapContent,
             GravityFlags.Bottom | GravityFlags.CenterHorizontal);
-        bottomParams.LeftMargin = Dp(8);
-        bottomParams.RightMargin = Dp(8);
-        bottomParams.BottomMargin = Dp(40);
         root.AddView(bottomPanel, bottomParams);
+
+        _navOverlay = BuildNavigationOverlay();
+        root.AddView(
+            _navOverlay,
+            new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent,
+                ViewGroup.LayoutParams.MatchParent));
 
         SetContentView(root);
         AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToNonOobeActivity(this);
@@ -306,23 +341,295 @@ public class CameraActivity : AppCompatActivity
         }
     }
 
-    private TextView CreateOverlayLabel(string text)
+    private LinearLayout CreateSelectorBox(string labelText, Spinner spinner)
     {
-        var label = new TextView(this) { Text = text };
-        label.SetTextColor(Color.White);
-        label.TextSize = 14;
-        label.SetPadding(0, 0, Dp(4), 0);
-        return label;
+        var box = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        box.Background = CreateRoundedDrawable("#CC171719", 14, "#26FFFFFF", 1);
+        box.SetGravity(GravityFlags.CenterVertical);
+        box.SetPadding(Dp(12), Dp(6), Dp(8), Dp(6));
+
+        var texts = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        var label = new TextView(this) { Text = labelText };
+        label.SetTextColor(Color.ParseColor("#FF71717A"));
+        label.TextSize = 10;
+        texts.AddView(label);
+        texts.AddView(spinner, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent,
+            Dp(28)));
+        box.AddView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f));
+
+        var chevron = new ImageView(this);
+        chevron.SetImageResource(Resource.Drawable.ic_chevron_down);
+        box.AddView(chevron, new LinearLayout.LayoutParams(Dp(18), Dp(18)));
+        return box;
+    }
+
+    private GradientDrawable CreateRoundedDrawable(
+        string fillColor,
+        int cornerRadiusDp,
+        string? strokeColor = null,
+        int strokeDp = 0)
+    {
+        var drawable = new GradientDrawable();
+        drawable.SetColor(Color.ParseColor(fillColor));
+        drawable.SetCornerRadius(Dp(cornerRadiusDp));
+        if (strokeColor is not null && strokeDp > 0)
+        {
+            drawable.SetStroke(Dp(strokeDp), Color.ParseColor(strokeColor));
+        }
+
+        return drawable;
     }
 
     private Spinner CreateSpinner(IList<string> items, int selectedIndex)
     {
         var spinner = new Spinner(this);
+        spinner.Background = null;
+        spinner.SetPadding(0, 0, 0, 0);
         var adapter = new ArrayAdapter<string>(this, Resource.Layout.camera_spinner_item, items);
         adapter.SetDropDownViewResource(Resource.Layout.camera_spinner_dropdown_item);
         spinner.Adapter = adapter;
         spinner.SetSelection(Math.Clamp(selectedIndex, 0, Math.Max(0, items.Count - 1)));
         return spinner;
+    }
+
+    private FrameLayout BuildNavigationOverlay()
+    {
+        var overlay = new FrameLayout(this) { Visibility = ViewStates.Gone };
+
+        _navScrim = new View(this);
+        _navScrim.SetBackgroundColor(Color.ParseColor("#99000000"));
+        _navScrim.Clickable = true;
+        _navScrim.Click += (_, _) => CloseNavigationDrawer();
+        overlay.AddView(
+            _navScrim,
+            new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent,
+                ViewGroup.LayoutParams.MatchParent));
+
+        var screenWidth = Resources?.DisplayMetrics?.WidthPixels ?? Dp(360);
+        _navDrawerWidthPx = Math.Max(Dp(160), screenWidth / 2);
+
+        var drawer = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        var background = new GradientDrawable();
+        background.SetColor(Color.ParseColor("#FF171719"));
+        var radius = (float)Dp(20);
+        background.SetCornerRadii(new[] { 0f, 0f, radius, radius, radius, radius, 0f, 0f });
+        drawer.Background = background;
+        drawer.SetPadding(Dp(20), Dp(32), Dp(20), Dp(20));
+        drawer.TranslationX = -_navDrawerWidthPx;
+
+        var brand = new TextView(this) { Text = "SHOT NO TRACK" };
+        brand.SetTextColor(Color.ParseColor("#FFFAFAFA"));
+        brand.TextSize = 16;
+        brand.SetTypeface(Typeface.Default, TypefaceStyle.Bold);
+        drawer.AddView(brand);
+
+        var subtitle = new TextView(this) { Text = Localization.Current.CameraTitle };
+        subtitle.SetTextColor(Color.ParseColor("#FFA1A1AA"));
+        subtitle.TextSize = 12;
+        subtitle.SetPadding(0, Dp(4), 0, Dp(16));
+        drawer.AddView(subtitle);
+
+        var divider = new View(this);
+        divider.SetBackgroundColor(Color.ParseColor("#14FFFFFF"));
+        drawer.AddView(
+            divider,
+            new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(1)));
+
+        var navList = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        navList.SetPadding(0, Dp(16), 0, 0);
+
+        var vaultItem = CreateNavItem(
+            Localization.Current.NavVault,
+            Resource.Drawable.ic_vault,
+            active: false,
+            onClick: () =>
+            {
+                CloseNavigationDrawerImmediately();
+                Finish();
+            });
+        navList.AddView(
+            vaultItem,
+            new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(52)));
+
+        var cameraItem = CreateNavItem(
+            Localization.Current.NavCamera,
+            Resource.Drawable.ic_photo_camera,
+            active: true,
+            onClick: CloseNavigationDrawer);
+        var cameraParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent,
+            Dp(52));
+        cameraParams.TopMargin = Dp(8);
+        navList.AddView(cameraItem, cameraParams);
+        drawer.AddView(navList);
+
+        var drawerParams = new FrameLayout.LayoutParams(
+            _navDrawerWidthPx,
+            ViewGroup.LayoutParams.MatchParent,
+            GravityFlags.Left);
+        overlay.AddView(drawer, drawerParams);
+        _navDrawer = drawer;
+        _navOverlay = overlay;
+        return overlay;
+    }
+
+    private LinearLayout CreateNavItem(
+        string label,
+        int iconResource,
+        bool active,
+        Action onClick)
+    {
+        var item = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        item.Clickable = true;
+        item.Focusable = true;
+        item.SetGravity(GravityFlags.CenterVertical);
+        item.SetPadding(Dp(14), 0, Dp(14), 0);
+        item.Background = CreateRoundedDrawable(active ? "#FF1B2A42" : "#00000000", 12);
+
+        var icon = new ImageView(this);
+        icon.SetImageResource(iconResource);
+        item.AddView(icon, new LinearLayout.LayoutParams(Dp(22), Dp(22)));
+
+        var text = new TextView(this) { Text = label };
+        text.TextSize = 14;
+        text.SetTextColor(active
+            ? Color.ParseColor("#FFA8C7FF")
+            : Color.ParseColor("#FFFAFAFA"));
+        text.SetPadding(Dp(12), 0, 0, 0);
+        item.AddView(text);
+        item.Click += (_, _) => onClick();
+        return item;
+    }
+
+    private void OnEdgeSwipeTouch(object? sender, View.TouchEventArgs e)
+    {
+        var motionEvent = e.Event;
+        if (motionEvent is null)
+        {
+            return;
+        }
+
+        switch (motionEvent.ActionMasked)
+        {
+            case MotionEventActions.Down:
+                if (_navOpen || _capturing || _finalizing)
+                {
+                    e.Handled = true;
+                    return;
+                }
+
+                _navDownRawX = motionEvent.RawX;
+                _navDragging = false;
+                _navDragProgress = 0f;
+                e.Handled = true;
+                break;
+            case MotionEventActions.Move:
+                if (_capturing || _finalizing)
+                {
+                    e.Handled = true;
+                    return;
+                }
+
+                var deltaX = motionEvent.RawX - _navDownRawX;
+                if (!_navDragging && deltaX > Dp(10))
+                {
+                    _navDragging = true;
+                    if (_navOverlay is not null)
+                    {
+                        _navOverlay.Visibility = ViewStates.Visible;
+                    }
+                }
+
+                if (_navDragging && _navDrawer is not null && _navScrim is not null)
+                {
+                    _navDragProgress = Math.Clamp(deltaX / Math.Max(1, _navDrawerWidthPx), 0f, 1f);
+                    _navDrawer.TranslationX = (_navDragProgress - 1f) * _navDrawerWidthPx;
+                    _navScrim.Alpha = _navDragProgress;
+                }
+
+                e.Handled = true;
+                break;
+            case MotionEventActions.Up:
+            case MotionEventActions.Cancel:
+                if (_navDragging)
+                {
+                    SnapNavigationDrawer(_navDragProgress >= 0.35f);
+                    _navDragging = false;
+                }
+                else if (_navOverlay is not null && !_navOpen)
+                {
+                    _navOverlay.Visibility = ViewStates.Gone;
+                }
+
+                e.Handled = true;
+                break;
+        }
+    }
+
+    private void SnapNavigationDrawer(bool open)
+    {
+        var overlay = _navOverlay;
+        var drawer = _navDrawer;
+        var scrim = _navScrim;
+        if (overlay is null || drawer is null || scrim is null)
+        {
+            return;
+        }
+
+        _navOpen = open;
+        overlay.Visibility = ViewStates.Visible;
+        drawer.Animate()?.TranslationX(open ? 0 : -_navDrawerWidthPx).SetDuration(180).Start();
+        var scrimAnimator = scrim.Animate();
+        if (scrimAnimator is not null)
+        {
+            scrimAnimator.Alpha(open ? 1f : 0f).SetDuration(180).Start();
+        }
+
+        if (!open)
+        {
+            _root?.PostDelayed(
+                () =>
+                {
+                    if (!_navOpen && _navOverlay is not null)
+                    {
+                        _navOverlay.Visibility = ViewStates.Gone;
+                    }
+                },
+                200);
+        }
+    }
+
+    private void CloseNavigationDrawer()
+    {
+        if (!_navOpen && _navOverlay?.Visibility != ViewStates.Visible)
+        {
+            return;
+        }
+
+        SnapNavigationDrawer(false);
+    }
+
+    private void CloseNavigationDrawerImmediately()
+    {
+        _navOpen = false;
+        _navDragging = false;
+        _navDragProgress = 0f;
+        if (_navDrawer is not null)
+        {
+            _navDrawer.TranslationX = -_navDrawerWidthPx;
+        }
+
+        if (_navScrim is not null)
+        {
+            _navScrim.Alpha = 0f;
+        }
+
+        if (_navOverlay is not null)
+        {
+            _navOverlay.Visibility = ViewStates.Gone;
+        }
     }
 
     private void StartCamera()
@@ -411,22 +718,28 @@ public class CameraActivity : AppCompatActivity
         {
             _modeButton.Text = localization.CameraModeButton(mode);
             _modeButton.Enabled = !_capturing && !_finalizing;
+            _modeButton.Alpha = _modeButton.Enabled ? 1f : 0.45f;
         }
 
         if (_captureButton is not null)
         {
-            _captureButton.Text = _videoMode
+            _captureButton.VideoMode = _videoMode;
+            _captureButton.Recording = _recordingInProgress;
+            var captureEnabled = !_finalizing &&
+                (!_capturing || (_recordingInProgress && !_stoppingRecording));
+            _captureButton.Enabled = captureEnabled;
+            _captureButton.Alpha = captureEnabled ? 1f : 0.45f;
+            _captureButton.ContentDescription = _videoMode
                 ? (_recordingInProgress
                     ? (_nearLimitWarning ? localization.CameraStopNowButton : localization.CameraStopButton)
                     : localization.CameraRecordButton)
                 : localization.CameraCaptureButton;
-            _captureButton.Enabled = !_finalizing &&
-                (!_capturing || (_recordingInProgress && !_stoppingRecording));
         }
 
         if (_focusButton is not null)
         {
             _focusButton.Enabled = !_capturing && !_finalizing;
+            _focusButton.Alpha = _focusButton.Enabled ? 1f : 0.45f;
         }
 
         if (_baseSpinner is not null)
@@ -558,17 +871,15 @@ public class CameraActivity : AppCompatActivity
             root.RemoveView(_focusIndicator);
         }
 
-        var size = Dp(48);
-        var indicator = new TextView(this) { Text = "◎" };
-        indicator.SetTextColor(Color.White);
-        indicator.TextSize = 28;
-        indicator.Gravity = GravityFlags.Center;
+        var size = Dp(56);
+        var indicator = new CameraFocusReticleView(this);
 
         var layoutParams = new FrameLayout.LayoutParams(size, size);
         layoutParams.LeftMargin = Math.Max(0, (int)x - size / 2);
         layoutParams.TopMargin = Math.Max(0, (int)y - size / 2);
         _focusIndicator = indicator;
         root.AddView(indicator, layoutParams);
+        indicator.Animate()?.Alpha(0f).SetStartDelay(550).SetDuration(250).Start();
 
         root.PostDelayed(
             () =>
@@ -579,7 +890,7 @@ public class CameraActivity : AppCompatActivity
                     _focusIndicator = null;
                 }
             },
-            800);
+            850);
     }
 
     private void CapturePhoto()
@@ -1806,6 +2117,17 @@ public class CameraActivity : AppCompatActivity
     private int Dp(int value)
         => (int)(value * (Resources?.DisplayMetrics?.Density ?? 1f));
 
+    public override void OnBackPressed()
+    {
+        if (_navOpen || _navOverlay?.Visibility == ViewStates.Visible)
+        {
+            CloseNavigationDrawer();
+            return;
+        }
+
+        base.OnBackPressed();
+    }
+
     protected override void OnDestroy()
     {
         _destroyed = true;
@@ -1877,6 +2199,17 @@ public class CameraActivity : AppCompatActivity
         {
             _previewView.Touch -= OnPreviewTouch;
         }
+
+        if (_edgeSwipeView is not null)
+        {
+            _edgeSwipeView.Touch -= OnEdgeSwipeTouch;
+            _edgeSwipeView = null;
+        }
+
+        _navOverlay = null;
+        _navDrawer = null;
+        _navScrim = null;
+        _root = null;
 
         base.OnDestroy();
     }

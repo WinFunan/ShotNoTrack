@@ -2,8 +2,9 @@
 """Emulator UI smoke test for Shot No Track.
 
 Runs against the debug APK installed by android_emulator_smoke.sh and verifies
-the first-run OOBE, legal-use warning, privacy gate, and layout collapse toggle
-using only read-only ADB UI automation (uiautomator dumps + key events).
+the first-run onboarding flow using only read-only ADB UI automation
+(uiautomator dumps + key events): the legal-use warning, privacy gate, Vault
+layout page, Base initialization page, and additional options page.
 """
 
 import re
@@ -26,12 +27,12 @@ PRIVACY_LABELS = {
     "I have read and agree to the privacy policy",
 }
 START_LABELS = {"开始使用", "Get started"}
-LAYOUT_LABELS = {
-    "Vault 布局（仅用于新建 Vault；已有 Vault 保持其已保存布局）",
-    "Vault layout (used for a new vault; existing vaults keep their stored layout)",
-}
-COLLAPSE_LABELS = {"折叠参数", "Hide parameters"}
-EXPAND_LABELS = {"展开参数", "Show parameters"}
+CONTINUE_LABELS = {"下一步", "Continue"}
+VAULT_LAYOUT_TITLES = {"选择 Vault 参数", "Vault layout"}
+BASE_PAGE_TITLES = {"初始化 Base 00", "Initialize Base 00"}
+BASE_PASSWORD_DESCS = {"Base 密码", "Base password"}
+OPTIONS_TITLES = {"附加选项", "Additional options"}
+TEST_PASSWORD = "SmokeTest1234"
 
 
 def adb(*args, check=True, timeout=60):
@@ -112,7 +113,8 @@ def keyevent(code):
     time.sleep(0.25)
 
 
-def wait_for_focus(labels, description, max_tabs=20):
+def wait_for_focus(labels, description, max_tabs=24):
+    focused = []
     for _ in range(max_tabs):
         keyevent("KEYCODE_TAB")
         nodes = dump_nodes()
@@ -152,14 +154,11 @@ def main():
     assert privacy, "OOBE privacy checkbox is missing"
     assert not privacy[0]["checked"], "privacy checkbox should start unchecked"
 
-    # The start button is usually below the fold; when it is present in the
-    # initial dump it must be disabled until privacy is accepted.
     start = [n for n in nodes if n["cls"] == "android.widget.Button" and n["text"] in START_LABELS]
     if start:
         assert not start[0]["enabled"], "start button should be disabled before accepting privacy"
     print("OOBE warning/privacy gate OK")
 
-    # Tab to the privacy checkbox and accept it.
     wait_for_focus(PRIVACY_LABELS, "privacy checkbox")
     keyevent("KEYCODE_ENTER")
     wait_for(
@@ -175,30 +174,35 @@ def main():
     assert start and start[0]["enabled"], "start button should be enabled after accepting privacy"
     keyevent("KEYCODE_ENTER")
 
+    wait_for(
+        lambda ns: any(n["text"] in VAULT_LAYOUT_TITLES for n in ns),
+        "Vault layout page",
+    )
+    nodes = dump_nodes()
+    assert count_layout_inputs(nodes) == 3, "Vault layout page should show 3 layout inputs"
+    print("OOBE Vault layout page OK")
+
+    wait_for_focus(CONTINUE_LABELS, "Vault layout Continue button")
+    keyevent("KEYCODE_ENTER")
+
     nodes = wait_for(
-        lambda ns: any(n["text"] in LAYOUT_LABELS for n in ns),
-        "main vault layout screen",
+        lambda ns: any(n["text"] in BASE_PAGE_TITLES for n in ns),
+        "Base initialization page",
     )
-    assert count_layout_inputs(nodes) == 3, "fresh vault layout inputs should be expanded"
-    collapse = [n for n in nodes if n["cls"] == "android.widget.Button" and n["text"] in COLLAPSE_LABELS]
-    assert collapse, "collapse button is missing; layout inputs should be expanded by default"
-    print("Main layout expanded OK")
+    wait_for_focus(BASE_PASSWORD_DESCS, "Base password field")
+    adb("shell", "input", "text", TEST_PASSWORD)
+    time.sleep(0.5)
 
-    wait_for_focus(COLLAPSE_LABELS, "collapse button")
+    nodes = wait_for_focus(CONTINUE_LABELS, "Base initialization Continue button")
+    continue_button = by_text(nodes, CONTINUE_LABELS)
+    assert continue_button and continue_button[0]["enabled"], "Base Continue button should be enabled"
     keyevent("KEYCODE_ENTER")
-    wait_for(
-        lambda ns: any(n["text"] in EXPAND_LABELS for n in ns) and count_layout_inputs(ns) == 0,
-        "layout inputs to collapse",
-    )
-    print("Layout collapse OK")
 
-    # The collapse button should still have focus; Enter expands it again.
-    keyevent("KEYCODE_ENTER")
     wait_for(
-        lambda ns: any(n["text"] in COLLAPSE_LABELS for n in ns) and count_layout_inputs(ns) == 3,
-        "layout inputs to expand again",
+        lambda ns: any(n["text"] in OPTIONS_TITLES for n in ns),
+        "Additional options page",
     )
-    print("Layout expand OK")
+    print("OOBE Base initialization and Additional options pages OK")
 
     print("EMULATOR SMOKE OK")
 

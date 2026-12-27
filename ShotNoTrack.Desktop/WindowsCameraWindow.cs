@@ -12,6 +12,7 @@ using GitHub.secile.Avi;
 using GitHub.secile.Video;
 using ShotNoTrack.Core;
 using ShotNoTrack.Services;
+using ShotNoTrack.Views;
 
 namespace ShotNoTrack.Desktop;
 
@@ -39,16 +40,41 @@ public sealed class WindowsCameraWindow : Window
     private readonly ComboBox _formatCombo = new();
     private readonly ComboBox _baseCombo = new();
     private readonly ComboBox _slotCombo = new();
-    private readonly TextBox _maxSlotsBox = new() { Text = "1", Width = 80 };
-    private readonly TextBlock _maxSlotsHint = new() { FontSize = 11, Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
-    private readonly StackPanel _maxSlotsPanel = new() { Spacing = 4 };
-    private readonly TextBlock _statusText = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
+    private readonly TextBox _maxSlotsBox = new() { Text = "1", Width = 96 };
+    private readonly TextBlock _maxSlotsHint = new()
+    {
+        FontSize = 12,
+        Foreground = UiTheme.TextTertiaryBrush,
+        TextWrapping = TextWrapping.Wrap,
+    };
+    private readonly StackPanel _maxSlotsPanel = new() { Spacing = 8 };
+    private readonly TextBlock _statusText = new()
+    {
+        TextWrapping = TextWrapping.Wrap,
+        FontSize = 13,
+        Foreground = UiTheme.TextSecondaryBrush,
+        TextAlignment = TextAlignment.Center,
+    };
     private readonly Image _previewImage = new() { Stretch = Stretch.Uniform };
+    private readonly Border _focusReticle = new()
+    {
+        Width = 64,
+        Height = 64,
+        CornerRadius = new CornerRadius(10),
+        BorderBrush = UiTheme.WhiteBrush,
+        BorderThickness = new Thickness(1.5),
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center,
+        IsHitTestVisible = false,
+        IsVisible = false,
+    };
     private readonly Button _modeButton = new();
-    private readonly Button _captureButton = new();
+    private readonly ShutterButton _captureButton = new();
+    private readonly Button _focusButton = new();
     private readonly Button _stopButton = new();
     private readonly Button _closeButton = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(PreviewIntervalMs) };
+    private readonly DispatcherTimer _focusReticleTimer = new() { Interval = TimeSpan.FromMilliseconds(850) };
 
     private string[] _deviceNames = Array.Empty<string>();
     private UsbCamera.VideoFormat[] _formatOptions = Array.Empty<UsbCamera.VideoFormat>();
@@ -82,14 +108,21 @@ public sealed class WindowsCameraWindow : Window
         _mode = options.InitialMode;
         Title = L.DesktopCameraTitle;
         Icon = icon;
-        Width = 760;
-        Height = 800;
-        MinWidth = 600;
-        MinHeight = 660;
+        Width = 1120;
+        Height = 740;
+        MinWidth = 960;
+        MinHeight = 640;
+        Background = UiTheme.CanvasBrush;
+        Foreground = UiTheme.TextPrimaryBrush;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         Content = BuildContent();
         _timer.Tick += OnTimerTick;
+        _focusReticleTimer.Tick += (_, _) =>
+        {
+            _focusReticleTimer.Stop();
+            _focusReticle.IsVisible = false;
+        };
         Deactivated += (_, _) =>
         {
             if (DangerModeState.IsEnabled)
@@ -105,116 +138,305 @@ public sealed class WindowsCameraWindow : Window
     {
         var root = new Grid
         {
+            ColumnDefinitions = new ColumnDefinitions("64,*"),
+            Background = UiTheme.CanvasBrush,
+        };
+
+        var rail = BuildCameraRail();
+        Grid.SetColumn(rail, 0);
+        root.Children.Add(rail);
+
+        var layout = new Grid
+        {
             Margin = new Thickness(16),
-            RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto"),
+            ColumnDefinitions = new ColumnDefinitions("*,320"),
+            ColumnSpacing = 16,
         };
+        Grid.SetColumn(layout, 1);
+        root.Children.Add(layout);
 
-        var controls = new StackPanel { Spacing = 8 };
-
-        var cameraRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,*"), ColumnSpacing = 8 };
-        cameraRow.Children.Add(new TextBlock
-        {
-            Text = L.DesktopCameraDeviceLabel,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        _cameraCombo.HorizontalAlignment = HorizontalAlignment.Stretch;
-        _cameraCombo.SelectionChanged += OnCameraSelectionChanged;
-        Grid.SetColumn(_cameraCombo, 1);
-        cameraRow.Children.Add(_cameraCombo);
-        var formatLabel = new TextBlock
-        {
-            Text = L.DesktopCameraFormatLabel,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        Grid.SetColumn(formatLabel, 2);
-        cameraRow.Children.Add(formatLabel);
-        _formatCombo.HorizontalAlignment = HorizontalAlignment.Stretch;
-        _formatCombo.SelectionChanged += OnFormatSelectionChanged;
-        Grid.SetColumn(_formatCombo, 3);
-        cameraRow.Children.Add(_formatCombo);
-        controls.Children.Add(cameraRow);
-
-        var targetRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,*"), ColumnSpacing = 8 };
-        targetRow.Children.Add(new TextBlock
-        {
-            Text = L.DesktopCameraTargetBaseLabel,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        _baseCombo.HorizontalAlignment = HorizontalAlignment.Stretch;
-        _baseCombo.SelectionChanged += OnTargetSelectionChanged;
-        Grid.SetColumn(_baseCombo, 1);
-        targetRow.Children.Add(_baseCombo);
-        var slotLabel = new TextBlock
-        {
-            Text = L.DesktopCameraStartSlotLabel,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        Grid.SetColumn(slotLabel, 2);
-        targetRow.Children.Add(slotLabel);
-        _slotCombo.HorizontalAlignment = HorizontalAlignment.Stretch;
-        _slotCombo.SelectionChanged += OnTargetSelectionChanged;
-        Grid.SetColumn(_slotCombo, 3);
-        targetRow.Children.Add(_slotCombo);
-        controls.Children.Add(targetRow);
-
-        var modeRow = new WrapPanel { Orientation = Orientation.Horizontal };
-        _modeButton.Margin = new Thickness(0, 0, 8, 0);
-        _modeButton.Click += (_, _) => ToggleMode();
-        modeRow.Children.Add(_modeButton);
-        _maxSlotsPanel.Margin = new Thickness(0, 0, 8, 0);
-        _maxSlotsPanel.Children.Add(new TextBlock
-        {
-            Text = L.DesktopCameraMaxSlotsLabel,
-            FontSize = 11,
-            Opacity = 0.7,
-        });
-        _maxSlotsPanel.Children.Add(_maxSlotsBox);
-        _maxSlotsPanel.Children.Add(_maxSlotsHint);
-        modeRow.Children.Add(_maxSlotsPanel);
-        controls.Children.Add(modeRow);
-        controls.Children.Add(new TextBlock
-        {
-            Text = L.DesktopCameraVideoFormatNote,
-            FontSize = 11,
-            Opacity = 0.65,
-            TextWrapping = TextWrapping.Wrap,
-        });
-        Grid.SetRow(controls, 0);
-        root.Children.Add(controls);
-
+        // Preview and bottom capture controls.
+        var left = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+        var previewGrid = new Grid();
+        previewGrid.Children.Add(_previewImage);
+        previewGrid.Children.Add(_focusReticle);
         var previewBorder = new Border
         {
-            Background = Brushes.Black,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(6),
-            Margin = new Thickness(0, 10, 0, 10),
-            Child = _previewImage,
+            Background = UiTheme.CameraBackdropBrush,
+            CornerRadius = new CornerRadius(18),
+            ClipToBounds = true,
+            Child = previewGrid,
         };
-        Grid.SetRow(previewBorder, 1);
-        root.Children.Add(previewBorder);
+        Grid.SetRow(previewBorder, 0);
+        left.Children.Add(previewBorder);
 
+        var controlArea = new StackPanel
+        {
+            Spacing = 12,
+            Margin = new Thickness(0, 12, 0, 0),
+        };
         _statusText.Text = L.DesktopCameraStarting;
-        Grid.SetRow(_statusText, 2);
-        root.Children.Add(_statusText);
+        controlArea.Children.Add(_statusText);
 
-        var buttons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-        _captureButton.Margin = new Thickness(0, 0, 8, 8);
-        _captureButton.Click += OnCaptureClicked;
-        buttons.Children.Add(_captureButton);
+        var controls = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Spacing = 24,
+        };
+
+        _focusButton.Classes.Add("icon");
+        _focusButton.Width = 52;
+        _focusButton.Height = 52;
+        _focusButton.CornerRadius = new CornerRadius(26);
+        _focusButton.Content = UiTheme.CreateLineIcon(UiTheme.IconFocusPath, UiTheme.TextPrimaryBrush, 22);
+        _focusButton.Click += (_, _) => FocusCamera();
+        ToolTip.SetTip(_focusButton, L.CameraFocusButton);
+        controls.Children.Add(_focusButton);
+
+        _captureButton.Width = 84;
+        _captureButton.Height = 84;
+        _captureButton.Clicked += (_, _) => OnCaptureClicked();
+        controls.Children.Add(_captureButton);
+
         _stopButton.Content = L.CameraStopButton;
-        _stopButton.Margin = new Thickness(0, 0, 8, 8);
+        _stopButton.Classes.Add("danger");
+        _stopButton.Classes.Add("small");
+        _stopButton.VerticalAlignment = VerticalAlignment.Center;
+        _stopButton.Margin = new Thickness(0, 0, 0, 0);
         _stopButton.Click += (_, _) => StopRecording(limitReached: false);
-        buttons.Children.Add(_stopButton);
-        _closeButton.Content = L.CloseButton;
-        _closeButton.Margin = new Thickness(0, 0, 8, 8);
-        _closeButton.Click += (_, _) => CancelAndClose();
-        buttons.Children.Add(_closeButton);
-        Grid.SetRow(buttons, 3);
-        root.Children.Add(buttons);
+        var stopHost = new Border
+        {
+            Width = 96,
+            Child = _stopButton,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        controls.Children.Add(stopHost);
+        controlArea.Children.Add(controls);
+        Grid.SetRow(controlArea, 1);
+        left.Children.Add(controlArea);
+        Grid.SetColumn(left, 0);
+        layout.Children.Add(left);
+
+        var sidePanel = BuildCameraSidePanel();
+        Grid.SetColumn(sidePanel, 1);
+        layout.Children.Add(sidePanel);
 
         InitializeTargets();
         UpdateModeUi();
         return root;
+    }
+
+    private Control BuildCameraRail()
+    {
+        var rail = new Border
+        {
+            Background = UiTheme.SurfaceBrush,
+            BorderBrush = UiTheme.DividerBrush,
+            BorderThickness = new Thickness(0, 0, 1, 0),
+        };
+
+        var content = new Grid
+        {
+            Margin = new Thickness(8, 16, 8, 12),
+            RowDefinitions = new RowDefinitions("Auto,*,Auto"),
+            RowSpacing = 8,
+        };
+
+        var mark = new Border
+        {
+            Width = 36,
+            Height = 36,
+            CornerRadius = new CornerRadius(10),
+            Background = UiTheme.AccentSurfaceBrush,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = "S",
+                FontSize = 18,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = UiTheme.AccentTextBrush,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        Grid.SetRow(mark, 0);
+        content.Children.Add(mark);
+
+        var nav = new StackPanel { Spacing = 6, Margin = new Thickness(0, 12, 0, 0) };
+        var vaultButton = new Button
+        {
+            Width = 48,
+            Height = 48,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(12),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Background = Brushes.Transparent,
+            Content = UiTheme.CreateLineIcon(UiTheme.IconVaultPath, UiTheme.TextSecondaryBrush, 20),
+        };
+        ToolTip.SetTip(vaultButton, L.NavVault);
+        vaultButton.Click += (_, _) => CancelAndClose();
+        nav.Children.Add(vaultButton);
+
+        var cameraButton = new Button
+        {
+            Width = 48,
+            Height = 48,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(12),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Background = UiTheme.AccentSurfaceBrush,
+            Content = UiTheme.CreateLineIcon(UiTheme.IconCameraPath, UiTheme.AccentTextBrush, 20),
+        };
+        ToolTip.SetTip(cameraButton, L.NavCamera);
+        nav.Children.Add(cameraButton);
+        Grid.SetRow(nav, 1);
+        content.Children.Add(nav);
+
+        var closeRailButton = new Button
+        {
+            Width = 48,
+            Height = 48,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(12),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Background = Brushes.Transparent,
+            Content = UiTheme.CreateLineIcon(UiTheme.IconClosePath, UiTheme.TextSecondaryBrush, 18),
+        };
+        ToolTip.SetTip(closeRailButton, L.CloseButton);
+        closeRailButton.Click += (_, _) => CancelAndClose();
+        Grid.SetRow(closeRailButton, 2);
+        content.Children.Add(closeRailButton);
+
+        rail.Child = content;
+        return rail;
+    }
+
+    private Control BuildCameraSidePanel()
+    {
+        var panel = new StackPanel { Spacing = 16 };
+
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var titles = new StackPanel { Spacing = 4 };
+        titles.Children.Add(new TextBlock
+        {
+            Text = L.NavCamera,
+            FontSize = 20,
+            FontWeight = FontWeight.SemiBold,
+        });
+        titles.Children.Add(Caption(L.DesktopCameraTitle));
+        Grid.SetColumn(titles, 0);
+        header.Children.Add(titles);
+
+        _closeButton.Classes.Add("icon");
+        _closeButton.Width = 40;
+        _closeButton.Height = 40;
+        _closeButton.CornerRadius = new CornerRadius(20);
+        _closeButton.Content = UiTheme.CreateLineIcon(UiTheme.IconClosePath, UiTheme.TextSecondaryBrush, 18);
+        ToolTip.SetTip(_closeButton, L.CloseButton);
+        _closeButton.Click += (_, _) => CancelAndClose();
+        Grid.SetColumn(_closeButton, 1);
+        header.Children.Add(_closeButton);
+        panel.Children.Add(header);
+        panel.Children.Add(Divider());
+
+        panel.Children.Add(SectionLabel(L.DesktopCameraCaptureSection));
+        _modeButton.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _modeButton.Click += (_, _) => ToggleMode();
+        panel.Children.Add(_modeButton);
+
+        panel.Children.Add(SectionLabel(L.DesktopCameraTargetSection));
+        _baseCombo.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _baseCombo.SelectionChanged += OnTargetSelectionChanged;
+        panel.Children.Add(Field(L.DesktopCameraTargetBaseLabel, _baseCombo));
+
+        _slotCombo.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _slotCombo.SelectionChanged += OnTargetSelectionChanged;
+        panel.Children.Add(Field(L.DesktopCameraStartSlotLabel, _slotCombo));
+
+        _maxSlotsPanel.Children.Add(Caption(L.DesktopCameraMaxSlotsLabel));
+        _maxSlotsBox.HorizontalAlignment = HorizontalAlignment.Left;
+        _maxSlotsPanel.Children.Add(_maxSlotsBox);
+        _maxSlotsPanel.Children.Add(_maxSlotsHint);
+        panel.Children.Add(_maxSlotsPanel);
+
+        panel.Children.Add(Divider());
+        panel.Children.Add(SectionLabel(L.DesktopCameraDeviceSection));
+
+        _cameraCombo.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _cameraCombo.SelectionChanged += OnCameraSelectionChanged;
+        panel.Children.Add(Field(L.DesktopCameraDeviceLabel, _cameraCombo));
+
+        _formatCombo.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _formatCombo.SelectionChanged += OnFormatSelectionChanged;
+        panel.Children.Add(Field(L.DesktopCameraFormatLabel, _formatCombo));
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = L.DesktopCameraVideoFormatNote,
+            FontSize = 12,
+            Foreground = UiTheme.TextTertiaryBrush,
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        var border = new Border
+        {
+            Background = UiTheme.SurfaceBrush,
+            CornerRadius = new CornerRadius(18),
+            Padding = new Thickness(20),
+            Child = new ScrollViewer
+            {
+                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+                Content = panel,
+            },
+        };
+        return border;
+    }
+
+    private static TextBlock Caption(string text)
+    {
+        var block = new TextBlock
+        {
+            Text = text,
+            FontSize = 12,
+            Foreground = UiTheme.TextTertiaryBrush,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        return block;
+    }
+
+    private static TextBlock SectionLabel(string text)
+    {
+        var block = new TextBlock
+        {
+            Text = text,
+            FontSize = 14,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = UiTheme.TextPrimaryBrush,
+        };
+        return block;
+    }
+
+    private static Control Divider()
+        => new Border
+        {
+            Height = 1,
+            Background = UiTheme.DividerBrush,
+        };
+
+    private static Control Field(string label, Control input)
+    {
+        var stack = new StackPanel { Spacing = 8 };
+        stack.Children.Add(Caption(label));
+        stack.Children.Add(input);
+        return stack;
     }
 
     private void InitializeTargets()
@@ -576,7 +798,9 @@ public sealed class WindowsCameraWindow : Window
         _modeButton.Content = isVideo
             ? L.DesktopCameraSwitchToPhoto
             : L.DesktopCameraSwitchToVideo;
-        _captureButton.Content = isVideo ? L.CameraRecordButton : L.CameraCaptureButton;
+        _captureButton.IsVideoMode = isVideo;
+        _captureButton.IsRecording = _recording;
+        ToolTip.SetTip(_captureButton, isVideo ? L.CameraRecordButton : L.CameraCaptureButton);
         _stopButton.IsVisible = _recording;
         _cameraCombo.IsEnabled = !_recording && _deviceNames.Length > 1;
         _formatCombo.IsEnabled = !_recording && _formatOptions.Length > 0;
@@ -584,6 +808,7 @@ public sealed class WindowsCameraWindow : Window
         _slotCombo.IsEnabled = !_recording && _slotIndices.Length > 0;
         _modeButton.IsEnabled = !_recording;
         _maxSlotsBox.IsEnabled = !_recording;
+        _focusButton.IsEnabled = _camera is not null && !_recording;
         _closeButton.IsEnabled = true;
         if (_camera is null)
         {
@@ -597,6 +822,31 @@ public sealed class WindowsCameraWindow : Window
         if (isVideo)
         {
             UpdateMaxSlotsHint();
+        }
+    }
+
+    private void FocusCamera()
+    {
+        _focusReticle.IsVisible = true;
+        _focusReticleTimer.Stop();
+        _focusReticleTimer.Start();
+        var camera = _camera;
+        if (camera is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var focus = camera.Properties[DirectShow.CameraControlProperty.Focus];
+            if (focus.Available && focus.CanAuto)
+            {
+                focus.SetValue(DirectShow.CameraControlFlags.Auto, 0);
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Desktop camera focus failed: {ex.Message}");
         }
     }
 
@@ -716,7 +966,7 @@ public sealed class WindowsCameraWindow : Window
         }
     }
 
-    private void OnCaptureClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    private void OnCaptureClicked()
     {
         if (_recording || _closed)
         {
@@ -1080,6 +1330,7 @@ public sealed class WindowsCameraWindow : Window
     private void Cleanup()
     {
         _timer.Stop();
+        _focusReticleTimer.Stop();
         CleanupRecording();
         StopCamera();
         if (_bgraScratch is not null)

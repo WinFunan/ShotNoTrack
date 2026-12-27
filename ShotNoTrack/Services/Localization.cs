@@ -507,6 +507,64 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string OobeStartButton => Pick("开始使用", "Get started");
 
+    public string OobeContinueButton => Pick("下一步", "Continue");
+
+    public string OobeBackButton => Pick("返回", "Back");
+
+    public string OobeCreateButton => Pick("完成并创建 Vault", "Finish and create vault");
+
+    public string OobeStepProgress(int step, int total) => Pick(
+        $"第 {step} 步，共 {total} 步",
+        $"Step {step} of {total}");
+
+    public string OobePrivacyPageTitle => Pick("隐私与使用条款", "Privacy and terms");
+
+    public string OobePrivacyPageHint => Pick(
+        "查看并同意以下说明后继续。",
+        "Review and accept the following to continue.");
+
+    public string OobeVaultLayoutPageTitle => Pick("选择 Vault 参数", "Vault layout");
+
+    public string OobeVaultLayoutPageHint => Pick(
+        "Base 数量创建后无法更改，请按需预留。",
+        "The number of Bases cannot be changed after creation, so choose enough now.");
+
+    public string OobeBasePasswordPageTitle => Pick("初始化 Base 00", "Initialize Base 00");
+
+    public string OobeBasePasswordPageHint => Pick(
+        "为第一个 Base 设置密码。进入 Vault 后可继续激活其他 Base。",
+        "Set a password for the first Base. You can activate other Bases after entering the vault.");
+
+    public string OobeOptionsPageTitle => Pick("附加选项", "Additional options");
+
+    public string OobeOptionsPageHint => Pick(
+        "以下选项可随时在设置中修改。",
+        "You can change these options at any time in Settings.");
+
+    public string NavVault => "Vault";
+
+    public string NavCamera => Pick("相机", "Camera");
+
+    public string NavNavigation => Pick("导航", "Navigation");
+
+    public string NavExpand => Pick("展开导航", "Expand navigation");
+
+    public string NavCollapse => Pick("收起导航", "Collapse navigation");
+
+    public string VaultPageSubtitle => Pick(
+        "选择 Base 并输入密码以继续。",
+        "Choose a Base and enter its password to continue.");
+
+    public string VaultEnterBaseTitle => Pick("进入 Base", "Open a Base");
+
+    public string VaultBaseSelectorLabel => "Base";
+
+    public string VaultStatsBases => Pick("Base 数量", "Bases");
+
+    public string VaultStatsSlots => Pick("每个 Base 的 Slot", "Slots / Base");
+
+    public string VaultStatsSlotSize => Pick("Slot 大小", "Slot size");
+
     // Desktop vault container location.
     public string PcRandomizeContainerDatesLabel => Pick(
         "操作后随机化容器文件时间",
@@ -1014,6 +1072,12 @@ public sealed class Localization : INotifyPropertyChanged
 
     // Desktop camera window.
     public string DesktopCameraTitle => Pick("Shot No Track 相机（Windows）", "Shot No Track Camera (Windows)");
+
+    public string DesktopCameraCaptureSection => Pick("拍摄", "Capture");
+
+    public string DesktopCameraTargetSection => Pick("保存位置", "Save to");
+
+    public string DesktopCameraDeviceSection => Pick("摄像头", "Camera source");
 
     public string DesktopCameraDeviceLabel => Pick("摄像头", "Camera");
 

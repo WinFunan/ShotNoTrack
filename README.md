@@ -53,6 +53,7 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia** 的隐私相机与本地加
 | Vault 迁移 | `.sntex` 整 Vault 导入/导出（一次性交换密钥）；导出需解锁当前 Vault，导入创建新的 Vault 并保留 Base 密码 |
 | Danger Mode | 仅本次运行；清空敏感 UI/吊销缓存；支持息屏、强晃动或松开使能区触发应激退出并移出最近任务；Windows 桌面端提供应急退出与“操作 Base 时必须按住 F8”断联子选项 |
 | 隐私与无障碍 | OOBE 合法使用警告、隐私政策门禁、平台密钥保护推荐、默认无障碍屏蔽（OOBE 可访问）、默认防点击劫持（可在 OOBE/设置关闭）、默认防截图保护（仅设置中通过随机位置点击验证修改；失败 5 次冻结 10 秒，达到 100 次后每 5 次失败冻结 1 小时）、安全键盘、`FLAG_SECURE`/Windows 窗口捕获排除 |
+| 界面与导航 | 四步首次启动（隐私与使用条款、选择 Vault 参数、初始化 Base 00、附加选项）；Vault 与主相机同级入口，Android 左半屏滑动抽屉、Windows 横向窗口与可展开图标栏；现代快门/对焦/选择器控件 |
 | 构建与验证 | GitHub Actions APK（Artifact Attestation 仅适用于 APK）与 Windows 桌面/MSIX 构建、每周模拟器冒烟、Dependabot、80 项 Core 测试与确定性模糊测试 |
 
 ### 构建与产物

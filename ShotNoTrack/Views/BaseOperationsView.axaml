@@ -5,228 +5,214 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:ShotNoTrack.ViewModels"
              mc:Ignorable="d"
-             d:DesignWidth="420"
+             d:DesignWidth="760"
              d:DesignHeight="900"
              x:Class="ShotNoTrack.Views.BaseOperationsView"
              x:DataType="vm:BaseOperationsViewModel">
-    <Grid RowDefinitions="*,Auto">
+    <Grid RowDefinitions="*,Auto" Background="{DynamicResource CanvasBrush}">
         <ScrollViewer Grid.Row="0"
-                      IsEnabled="{Binding IsSlotContentEnabled}">
-            <StackPanel Margin="20" Spacing="10">
-                <TextBlock Text="{Binding Header}"
-                           FontSize="22"
-                           FontWeight="Bold"
-                           TextWrapping="Wrap" />
-                <TextBlock Text="{Binding L.BaseOperationsSubtitle}"
-                           FontSize="12"
-                           Opacity="0.65"
-                           TextWrapping="Wrap" />
+                      IsEnabled="{Binding IsSlotContentEnabled}"
+                      HorizontalScrollBarVisibility="Disabled">
+            <Grid MaxWidth="760"
+                  Margin="24,32,24,48"
+                  HorizontalAlignment="Stretch"
+                  RowDefinitions="Auto,Auto,Auto,Auto,Auto"
+                  RowSpacing="20">
 
-                <TextBlock Text="{Binding L.UsedSlotsLabel}"
-                           FontWeight="SemiBold"
-                           Margin="0,10,0,0" />
-                <ListBox ItemsSource="{Binding Slots}"
-                         SelectedIndex="{Binding SelectedSlotListIndex, Mode=TwoWay}"
-                         Height="150" />
-                <TextBlock Text="{Binding FreeSlotsSummary}"
-                           FontSize="11"
-                           Opacity="0.7" />
+                <StackPanel Grid.Row="0" Spacing="8">
+                    <TextBlock Text="SHOT NO TRACK" Classes="overline" />
+                    <TextBlock Text="{Binding Header}"
+                               FontSize="24"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding L.BaseOperationsSubtitle}"
+                               Classes="secondary"
+                               TextWrapping="Wrap" />
+                </StackPanel>
 
-                <TextBlock Text="{Binding SlotIndexLabel}"
-                           FontSize="11"
-                           Opacity="0.7" />
-                <TextBox Text="{Binding SlotIndexText, Mode=TwoWay}"
-                         PlaceholderText="{Binding L.SlotIndexPlaceholder}" />
-
-                <TextBlock Text="{Binding L.PayloadPlaceholder}"
-                           FontSize="11"
-                           Opacity="0.7" />
-                <TextBox Text="{Binding Payload, Mode=TwoWay}"
-                         PlaceholderText="{Binding L.PayloadPlaceholder}"
-                         AcceptsReturn="True"
-                         TextWrapping="Wrap"
-                         Height="90" />
-                <TextBlock Text="{Binding L.WriteSlotProtectionHint}"
-                           FontSize="11"
-                           Opacity="0.7"
-                           TextWrapping="Wrap" />
-                <TextBlock Text="{Binding L.ClearSlotHint}"
-                           FontSize="11"
-                           Opacity="0.7"
-                           TextWrapping="Wrap" />
-                <TextBlock Text="{Binding L.ImportHint}"
-                           FontSize="11"
-                           Opacity="0.7"
-                           TextWrapping="Wrap" />
-                <TextBlock Text="{Binding L.AutoCaptureHint}"
-                           IsVisible="{Binding IsCaptureSupported}"
-                           FontSize="11"
-                           Opacity="0.7"
-                           TextWrapping="Wrap" />
-
-                <WrapPanel>
-                    <Button Content="{Binding L.ReadSlotButton}"
-                            Command="{Binding ReadSlotCommand}"
-                            Margin="0,0,8,8" />
-                    <Button Content="{Binding L.WriteSlotButton}"
-                            Command="{Binding WriteSlotCommand}"
-                            Margin="0,0,8,8" />
-                    <Button Content="{Binding L.ClearSlotButton}"
-                            Command="{Binding ClearSlotCommand}"
-                            Margin="0,0,8,8" />
-                    <Button Content="{Binding L.ImportFileButton}"
-                            Command="{Binding ImportFileCommand}"
-                            Margin="0,0,8,8" />
-                    <Button Content="{Binding L.CapturePhotoButton}"
-                            Command="{Binding CapturePhotoCommand}"
-                            IsVisible="{Binding IsCaptureSupported}"
-                            Margin="0,0,8,8" />
-                    <Button Content="{Binding L.CaptureVideoButton}"
-                            Command="{Binding CaptureVideoCommand}"
-                            IsVisible="{Binding IsCaptureSupported}"
-                            Margin="0,0,8,8" />
-                    <Button Content="{Binding L.ViewImageButton}"
-                            Command="{Binding OpenImageViewerCommand}"
-                            IsEnabled="{Binding HasPreviewImage}"
-                            Margin="0,0,8,8" />
-                    <Button Content="{Binding L.ExportSlotButton}"
-                            Command="{Binding ExportSlotCommand}"
-                            IsEnabled="{Binding HasLoadedSlot}"
-                            Margin="0,0,8,8" />
-                    <Button Content="{Binding L.DangerEmergencyExitButton}"
-                            Command="{Binding DangerEmergencyExitCommand}"
-                            IsVisible="{Binding IsDangerEmergencyExitVisible}"
-                            Background="#FF8B1E1E"
-                            Foreground="White"
-                            Margin="0,0,8,8" />
-                    <Button Content="{Binding L.BaseOperationsCloseButton}"
-                            Command="{Binding CloseCommand}"
-                            Margin="0,0,8,8" />
-                </WrapPanel>
-
-                <TextBlock Text="{Binding Status}"
-                           TextWrapping="Wrap"
-                           FontWeight="SemiBold" />
-
-                <TextBlock Text="{Binding L.DecryptedPayloadLabel}"
-                           FontWeight="SemiBold"
-                           Margin="0,10,0,0" />
-                <Border Background="#20808080" Padding="10" CornerRadius="6">
-                    <TextBlock Text="{Binding Details}"
-                               TextWrapping="Wrap"
-                               MinHeight="40" />
+                <Border Grid.Row="1"
+                        Classes="card-compact"
+                        Padding="14,12"
+                        CornerRadius="12"
+                        IsVisible="{Binding HasStatus}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Ellipse Width="6" Height="6"
+                                 Fill="{DynamicResource AccentBrush}"
+                                 VerticalAlignment="Top"
+                                 Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding Status}"
+                                   Classes="secondary"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
                 </Border>
 
-                <Border IsVisible="{Binding HasPreviewImage}"
-                        Background="#20808080"
-                        Padding="6"
-                        CornerRadius="6"
-                        Margin="0,8,0,0">
-                    <Image Source="{Binding PreviewImage}"
-                           MaxHeight="240"
-                           Stretch="Uniform" />
+                <Border Grid.Row="2" Classes="card">
+                    <StackPanel Spacing="16">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="{Binding L.UsedSlotsLabel}" Classes="section-title" />
+                            <ListBox ItemsSource="{Binding Slots}"
+                                     SelectedIndex="{Binding SelectedSlotListIndex, Mode=TwoWay}"
+                                     Height="160" />
+                            <TextBlock Text="{Binding FreeSlotsSummary}"
+                                       Classes="caption"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{Binding SlotIndexLabel}" Classes="caption" />
+                            <TextBox Text="{Binding SlotIndexText, Mode=TwoWay}"
+                                     PlaceholderText="{Binding L.SlotIndexPlaceholder}" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{Binding L.PayloadPlaceholder}" Classes="caption" />
+                            <TextBox Text="{Binding Payload, Mode=TwoWay}"
+                                     PlaceholderText="{Binding L.PayloadPlaceholder}"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     Height="104" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{Binding L.WriteSlotProtectionHint}" Classes="caption" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding L.ClearSlotHint}" Classes="caption" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding L.ImportHint}" Classes="caption" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding L.AutoCaptureHint}"
+                                       IsVisible="{Binding IsCaptureSupported}"
+                                       Classes="caption"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <WrapPanel>
+                            <Button Content="{Binding L.ReadSlotButton}"
+                                    Command="{Binding ReadSlotCommand}"
+                                    Classes="primary"
+                                    Margin="0,0,8,8" />
+                            <Button Content="{Binding L.WriteSlotButton}"
+                                    Command="{Binding WriteSlotCommand}"
+                                    Margin="0,0,8,8" />
+                            <Button Content="{Binding L.ImportFileButton}"
+                                    Command="{Binding ImportFileCommand}"
+                                    Margin="0,0,8,8" />
+                            <Button Content="{Binding L.ExportSlotButton}"
+                                    Command="{Binding ExportSlotCommand}"
+                                    IsEnabled="{Binding HasLoadedSlot}"
+                                    Margin="0,0,8,8" />
+                            <Button Content="{Binding L.ViewImageButton}"
+                                    Command="{Binding OpenImageViewerCommand}"
+                                    IsEnabled="{Binding HasPreviewImage}"
+                                    Margin="0,0,8,8" />
+                            <Button Content="{Binding L.CapturePhotoButton}"
+                                    Command="{Binding CapturePhotoCommand}"
+                                    IsVisible="{Binding IsCaptureSupported}"
+                                    Margin="0,0,8,8" />
+                            <Button Content="{Binding L.CaptureVideoButton}"
+                                    Command="{Binding CaptureVideoCommand}"
+                                    IsVisible="{Binding IsCaptureSupported}"
+                                    Margin="0,0,8,8" />
+                            <Button Content="{Binding L.ClearSlotButton}"
+                                    Command="{Binding ClearSlotCommand}"
+                                    Classes="danger"
+                                    Margin="0,0,8,8" />
+                            <Button Content="{Binding L.DangerEmergencyExitButton}"
+                                    Command="{Binding DangerEmergencyExitCommand}"
+                                    IsVisible="{Binding IsDangerEmergencyExitVisible}"
+                                    Classes="danger-solid"
+                                    Margin="0,0,8,8" />
+                        </WrapPanel>
+                    </StackPanel>
                 </Border>
-            </StackPanel>
+
+                <Border Grid.Row="3" Classes="card">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="{Binding L.DecryptedPayloadLabel}" Classes="section-title" />
+                        <Border Background="{DynamicResource SurfaceRaisedBrush}"
+                                Padding="16"
+                                CornerRadius="12">
+                            <TextBlock Text="{Binding Details}"
+                                       Classes="secondary"
+                                       TextWrapping="Wrap"
+                                       MinHeight="48" />
+                        </Border>
+                        <Border IsVisible="{Binding HasPreviewImage}"
+                                Background="{DynamicResource SurfaceRaisedBrush}"
+                                Padding="8"
+                                CornerRadius="12">
+                            <Image Source="{Binding PreviewImage}"
+                                   MaxHeight="260"
+                                   Stretch="Uniform" />
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <Button Grid.Row="4"
+                        Content="{Binding L.BaseOperationsCloseButton}"
+                        Command="{Binding CloseCommand}"
+                        HorizontalAlignment="Left" />
+            </Grid>
         </ScrollViewer>
 
         <!-- Full-screen image viewer -->
-        <Border IsVisible="{Binding IsImageViewerVisible}" Background="#EE000000">
-            <Grid Margin="12" RowDefinitions="Auto,*,Auto">
+        <Border Grid.Row="0" Grid.RowSpan="2"
+                IsVisible="{Binding IsImageViewerVisible}"
+                Background="#EE050506">
+            <Grid Margin="16" RowDefinitions="Auto,*,Auto">
                 <TextBlock Grid.Row="0"
                            Text="{Binding L.ImageViewerTitle}"
-                           Foreground="White"
                            FontSize="18"
                            FontWeight="SemiBold"
-                           Margin="0,0,0,8" />
+                           Margin="0,0,0,12" />
                 <Image Grid.Row="1"
                        Source="{Binding PreviewImage}"
                        Stretch="Uniform" />
-                <StackPanel Grid.Row="2" Spacing="8" Margin="0,8,0,0">
+                <StackPanel Grid.Row="2" Spacing="10" Margin="0,12,0,0">
                     <TextBlock Text="{Binding Status}"
-                               Foreground="#D0D0D0"
-                               FontSize="12"
+                               Classes="secondary"
                                TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal"
-                                Spacing="8"
-                                HorizontalAlignment="Right">
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                         <Button Content="{Binding L.ExportSlotButton}"
                                 Command="{Binding ExportSlotCommand}"
-                                Background="#33FFFFFF"
-                                Foreground="White" />
+                                Classes="primary" />
                         <Button Content="{Binding L.CloseButton}"
-                                Command="{Binding CloseImageViewerCommand}"
-                                Background="#33FFFFFF"
-                                Foreground="White" />
+                                Command="{Binding CloseImageViewerCommand}" />
                     </StackPanel>
                 </StackPanel>
             </Grid>
         </Border>
 
         <!-- Export confirmation -->
-        <Border Grid.Row="0"
+        <Border Grid.Row="0" Grid.RowSpan="2"
                 IsVisible="{Binding IsExportConfirmVisible}"
-                Background="#CC000000">
-            <Border Background="#FF1E1E1E"
-                    CornerRadius="10"
-                    Padding="20"
-                    Margin="24"
-                    MaxWidth="440"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="{Binding L.ExportConfirmTitle}"
-                               FontSize="20"
-                               FontWeight="Bold"
-                               Foreground="White" />
-                    <TextBlock Text="{Binding L.ExportConfirmMessage}"
-                               Foreground="#D0D0D0"
-                               TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal"
-                                Spacing="8"
-                                HorizontalAlignment="Right">
+                Background="{DynamicResource ScrimBrush}">
+            <Border Classes="dialog">
+                <StackPanel Spacing="16">
+                    <TextBlock Text="{Binding L.ExportConfirmTitle}" Classes="dialog-title" />
+                    <TextBlock Text="{Binding L.ExportConfirmMessage}" Classes="secondary" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                         <Button Content="{Binding L.CancelButton}"
-                                Command="{Binding CancelExportCommand}"
-                                Background="#33FFFFFF"
-                                Foreground="White" />
+                                Command="{Binding CancelExportCommand}" />
                         <Button Content="{Binding L.ConfirmExportButton}"
                                 Command="{Binding ConfirmExportSlotCommand}"
-                                Background="#FF2D6CDF"
-                                Foreground="White" />
+                                Classes="primary" />
                     </StackPanel>
                 </StackPanel>
             </Border>
         </Border>
 
         <!-- Clear slot confirmation -->
-        <Border Grid.Row="0"
+        <Border Grid.Row="0" Grid.RowSpan="2"
                 IsVisible="{Binding IsClearConfirmVisible}"
-                Background="#CC000000">
-            <Border Background="#FF1E1E1E"
-                    CornerRadius="10"
-                    Padding="20"
-                    Margin="24"
-                    MaxWidth="440"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="{Binding L.ClearSlotConfirmTitle}"
-                               FontSize="20"
-                               FontWeight="Bold"
-                               Foreground="White" />
-                    <TextBlock Text="{Binding ClearConfirmMessage}"
-                               Foreground="#D0D0D0"
-                               TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal"
-                                Spacing="8"
-                                HorizontalAlignment="Right">
+                Background="{DynamicResource ScrimBrush}">
+            <Border Classes="dialog">
+                <StackPanel Spacing="16">
+                    <TextBlock Text="{Binding L.ClearSlotConfirmTitle}" Classes="dialog-title" />
+                    <TextBlock Text="{Binding ClearConfirmMessage}" Classes="secondary" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                         <Button Content="{Binding L.CancelButton}"
-                                Command="{Binding CancelClearSlotCommand}"
-                                Background="#33FFFFFF"
-                                Foreground="White" />
+                                Command="{Binding CancelClearSlotCommand}" />
                         <Button Content="{Binding L.ClearSlotConfirmButton}"
                                 Command="{Binding ConfirmClearSlotCommand}"
-                                Background="#FFB03030"
-                                Foreground="White" />
+                                Classes="danger-solid" />
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -236,9 +222,7 @@
         <Border Grid.Row="1"
                 x:Name="DangerHoldBar"
                 IsVisible="{Binding IsDangerHoldRequired}"
-                Background="#FF7A1A1A"
-                BorderBrush="#FFFF6B6B"
-                BorderThickness="0,2,0,0"
+                Background="{DynamicResource DangerSolidBrush}"
                 Padding="16,14"
                 MinHeight="84"
                 PointerPressed="OnDangerHoldBarPointerPressed"
@@ -247,7 +231,7 @@
                 PointerCaptureLost="OnDangerHoldBarPointerCaptureLost">
             <TextBlock Text="{Binding HoldBarText}"
                        Foreground="White"
-                       FontWeight="Bold"
+                       FontWeight="SemiBold"
                        TextWrapping="Wrap"
                        TextAlignment="Center"
                        VerticalAlignment="Center" />

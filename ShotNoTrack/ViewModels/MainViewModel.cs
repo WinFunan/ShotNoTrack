@@ -11,6 +11,14 @@ using ShotNoTrack.Services;
 
 namespace ShotNoTrack.ViewModels;
 
+public enum OobePage
+{
+    Privacy,
+    VaultLayout,
+    BasePassword,
+    Options,
+}
+
 public partial class MainViewModel : ViewModelBase
 {
     private const int MinStartupBaseCount = 8;
@@ -64,6 +72,14 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _status = Localization.Current.StatusReady;
+
+    public bool HasStatus =>
+        !string.IsNullOrWhiteSpace(Status) &&
+        !string.Equals(Status, L.StatusReady, StringComparison.Ordinal) &&
+        !string.Equals(Status, L.RecoveryUnlockPrompt, StringComparison.Ordinal);
+
+    partial void OnStatusChanged(string value)
+        => OnPropertyChanged(nameof(HasStatus));
 
     /// <summary>
     /// Raised when the view model clears the password so the view can clear
@@ -153,6 +169,23 @@ public partial class MainViewModel : ViewModelBase
             ScreenshotProtectionChallengeProgress,
             ScreenshotProtectionChallengeTargetCount);
 
+    public string VaultBaseCountValue => string.IsNullOrWhiteSpace(BaseCountText) ? "—" : BaseCountText;
+
+    public string VaultSlotsPerBaseValue => string.IsNullOrWhiteSpace(SlotsPerBaseText) ? "—" : SlotsPerBaseText;
+
+    public string VaultSlotSizeValue => string.IsNullOrWhiteSpace(SlotSizeKibText)
+        ? "—"
+        : $"{SlotSizeKibText} KiB";
+
+    partial void OnBaseCountTextChanged(string value)
+        => OnPropertyChanged(nameof(VaultBaseCountValue));
+
+    partial void OnSlotsPerBaseTextChanged(string value)
+        => OnPropertyChanged(nameof(VaultSlotsPerBaseValue));
+
+    partial void OnSlotSizeKibTextChanged(string value)
+        => OnPropertyChanged(nameof(VaultSlotSizeValue));
+
     public bool UseSystemPasswordBox => !SecureKeyboardEnabled;
 
     public string MaskedPassword => new('*', _password.Length);
@@ -233,6 +266,55 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     private int _selectedBaseIndex;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNavigationRailCollapsed))]
+    [NotifyPropertyChangedFor(nameof(NavigationRailWidth))]
+    private bool _isNavigationRailExpanded;
+
+    public bool IsDesktopLayout => PlatformServices.IsDesktopPlatform;
+
+    public bool IsMobileLayout => !PlatformServices.IsDesktopPlatform;
+
+    public bool IsNavigationRailCollapsed => !IsNavigationRailExpanded;
+
+    public double NavigationRailWidth => IsNavigationRailExpanded ? 232 : 72;
+
+    [RelayCommand]
+    private void ToggleNavigationRail()
+    {
+        IsNavigationRailExpanded = !IsNavigationRailExpanded;
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOobePrivacyPage))]
+    [NotifyPropertyChangedFor(nameof(IsOobeVaultLayoutPage))]
+    [NotifyPropertyChangedFor(nameof(IsOobeBasePasswordPage))]
+    [NotifyPropertyChangedFor(nameof(IsOobeOptionsPage))]
+    [NotifyPropertyChangedFor(nameof(IsOobeFirstPage))]
+    [NotifyPropertyChangedFor(nameof(CanOobeGoBack))]
+    [NotifyPropertyChangedFor(nameof(IsOobeLastPage))]
+    [NotifyPropertyChangedFor(nameof(OobeProgressValue))]
+    [NotifyPropertyChangedFor(nameof(OobeStepProgressText))]
+    private OobePage _oobePage = OobePage.Privacy;
+
+    public bool IsOobePrivacyPage => OobePage == OobePage.Privacy;
+
+    public bool IsOobeVaultLayoutPage => OobePage == OobePage.VaultLayout;
+
+    public bool IsOobeBasePasswordPage => OobePage == OobePage.BasePassword;
+
+    public bool IsOobeOptionsPage => OobePage == OobePage.Options;
+
+    public bool IsOobeFirstPage => OobePage == OobePage.Privacy;
+
+    public bool CanOobeGoBack => OobePage != OobePage.Privacy;
+
+    public bool IsOobeLastPage => OobePage == OobePage.Options;
+
+    public double OobeProgressValue => (int)OobePage + 1;
+
+    public string OobeStepProgressText => L.OobeStepProgress((int)OobePage + 1, 4);
 
     [ObservableProperty]
     private bool _isBusy;
@@ -820,6 +902,8 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsDangerPcHoldKeyAvailable));
         OnPropertyChanged(nameof(IsDangerPcHoldKeyOptionVisible));
         OnPropertyChanged(nameof(IsPcContainerDateSettingAvailable));
+        OnPropertyChanged(nameof(IsDesktopLayout));
+        OnPropertyChanged(nameof(IsMobileLayout));
         OnPropertyChanged(nameof(IsVaultLocationControlAvailable));
         OnPropertyChanged(nameof(IsSntexExchangeAvailable));
         OnPropertyChanged(nameof(CanExportSntex));
@@ -966,6 +1050,12 @@ public partial class MainViewModel : ViewModelBase
         IsVaultLocked = vaultExists;
         IsOobeVisible = !vaultExists;
         _oobeWasShown = IsOobeVisible;
+        if (IsOobeVisible)
+        {
+            OobePage = OobePage.Privacy;
+            IsPrivacyPolicyAccepted = false;
+        }
+
         IsVaultLayoutExpanded = !vaultExists;
 
         if (vaultExists)
@@ -2308,14 +2398,61 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void CompleteOobe()
+    private void OobeContinue()
     {
-        if (!IsPrivacyPolicyAccepted)
+        if (IsBusy)
         {
             return;
         }
 
-        IsOobeVisible = false;
+        switch (OobePage)
+        {
+            case OobePage.Privacy:
+                if (!IsPrivacyPolicyAccepted)
+                {
+                    return;
+                }
+
+                Status = string.Empty;
+                OobePage = OobePage.VaultLayout;
+                break;
+            case OobePage.VaultLayout:
+                if (!TryReadConfigFromText(out _))
+                {
+                    return;
+                }
+
+                Status = string.Empty;
+                OobePage = OobePage.BasePassword;
+                break;
+            case OobePage.BasePassword:
+                IsSecureKeyboardVisible = false;
+                if (IsPasswordBlank())
+                {
+                    Status = L.EnterPasswordForThisBase;
+                    return;
+                }
+
+                Status = string.Empty;
+                OobePage = OobePage.Options;
+                break;
+            case OobePage.Options:
+                CreateVault();
+                break;
+        }
+    }
+
+    [RelayCommand]
+    private void OobeBack()
+    {
+        if (IsBusy || OobePage == OobePage.Privacy)
+        {
+            return;
+        }
+
+        IsSecureKeyboardVisible = false;
+        Status = string.Empty;
+        OobePage = (OobePage)((int)OobePage - 1);
     }
 
     [RelayCommand]
@@ -3321,6 +3458,7 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(ScreenshotProtectionStatusText));
         OnPropertyChanged(nameof(ScreenshotProtectionToggleButtonText));
         OnPropertyChanged(nameof(ScreenshotProtectionChallengeProgressText));
+        OnPropertyChanged(nameof(OobeStepProgressText));
         if (IsScreenshotProtectionChallengeLocked)
         {
             UpdateScreenshotProtectionChallengeLockoutMessage(

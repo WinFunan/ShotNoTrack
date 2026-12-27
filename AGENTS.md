@@ -68,6 +68,23 @@
 - `MainViewModel.cs` 集中管理 OOBE、Vault、锁定、设置、CNG/Keystore、防截图挑战、偏好同步等状态。
 - 偏好与设置大多由 `AppPreferences.cs` 读写；敏感操作前需要确认的流程参考现有模态/挑战控件。
 - 本地化在 `Localization.cs`：新增或修改用户可见文案时，必须同时更新中文与英文字符串。
+- 视觉规范集中在 `App.axaml` 的颜色/图标资源与控件样式类（`.card`、`.card-compact`、`.dialog`、
+  `.primary`、`.nav-item` 等），代码构建的桌面界面使用 `Services/UiTheme.cs` 中的同一组 token。
+  新页面保持中性深色底、8px 间距节奏、克制圆角、单一品牌蓝强调色，不要堆叠高饱和描边/渐变/Emoji；
+  可复用的空状态、卡片、设置分组和模态框优先复用这些样式与 `UiTheme`。
+- 首次启动 OOBE 分为四页：隐私与使用条款（隐私同意门禁）→ 选择 Vault 参数 → 初始化 Base 00 →
+  附加选项；最终页调用 `CreateVaultCommand` 并保留创建确认与恢复密钥确认。`OobeContinueCommand`/
+  `OobeBackCommand` 管理页间切换；Android 模拟器冒烟脚本按此流程验证。法律警告、隐私同意与
+  恢复密钥确认不得跳过或弱化。
+- 主导航把 Vault 与主相机作为同级入口：Windows `MainWindow` 为横向布局，左侧是默认折叠的常驻
+  图标栏（`NavigationRailWidth`/`IsNavigationRailExpanded`，点击控件展开）；Android 在
+  `MainView.axaml.cs` 中实现默认隐藏的左侧半屏滑动抽屉（右侧半透明遮罩，非交互区域右滑唤出），
+  Android 相机页在 `CameraActivity.cs` 中使用同样左半屏抽屉与遮罩。新增顶层页面/入口时同步两侧
+  导航与无障碍标签。
+- 相机控件：共享 `Views/ShutterButton.cs` 与 Android `CameraCaptureButtonView` 绘制“外圈 + 内圆”
+  快门（照片白色、视频红色，按下变暗并回弹）；Windows/Android 相机界面使用现代圆形对焦按钮与
+  圆角选择器，不再使用默认裸 Spinner/方框按钮。Android CameraActivity 的 Base/Slot 选择器、
+  抽屉与模式切换必须保持可点击、禁用和录制状态同步。
 
 ## 构建、运行与测试
 

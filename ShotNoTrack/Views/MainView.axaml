@@ -15,449 +15,813 @@
         <vm:MainViewModel />
     </Design.DataContext>
 
-    <Grid>
-        <ScrollViewer IsVisible="{Binding IsMainVisible}">
-            <StackPanel Margin="20" Spacing="10">
-                <TextBlock Text="SHOT NO TRACK"
-                           FontSize="30"
-                           FontWeight="Bold" />
-                <TextBlock Text="{Binding L.Subtitle}"
-                           FontSize="12"
-                           Opacity="0.65"
-                           TextWrapping="Wrap" />
-                <TextBlock Text="{Binding VaultPath}"
-                           FontSize="10"
-                           Opacity="0.45"
-                           TextWrapping="Wrap" />
+    <UserControl.Styles>
+        <Style Selector="Border.password-box">
+            <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="14,10" />
+            <Setter Property="MinHeight" Value="44" />
+        </Style>
+        <Style Selector="Border.rail">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,1,0" />
+        </Style>
+        <Style Selector="Border.brand-mark">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Background" Value="{DynamicResource AccentSurfaceBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Styles>
 
-                <CheckBox Content="{Binding L.DangerModeLabel}"
-                          IsChecked="{Binding IsDangerModeEnabled, Mode=TwoWay}" />
-                <TextBlock Text="{Binding L.DangerModeHint}"
-                           FontSize="11"
-                           Opacity="0.7"
-                           TextWrapping="Wrap" />
-                <StackPanel Spacing="4"
-                            IsVisible="{Binding IsDangerEmergencyExitVisible}"
-                            Margin="20,0,0,0">
-                    <Button Content="{Binding L.DangerEmergencyExitButton}"
-                            Command="{Binding DangerEmergencyExitCommand}"
-                            Background="#FF8B1E1E"
-                            Foreground="White"
-                            HorizontalAlignment="Left" />
-                    <TextBlock Text="{Binding L.DangerEmergencyExitHint}"
-                               FontSize="11"
-                               Opacity="0.7"
-                               TextWrapping="Wrap" />
-                </StackPanel>
-                <CheckBox Content="{Binding L.DangerEnhancedStressLabel}"
-                          IsChecked="{Binding IsDangerEnhancedStressEnabled, Mode=TwoWay}"
-                          IsVisible="{Binding IsDangerEnhancedStressOptionVisible}"
-                          Margin="20,0,0,0" />
-                <TextBlock Text="{Binding L.DangerEnhancedStressHint}"
-                           IsVisible="{Binding IsDangerEnhancedStressOptionVisible}"
-                           FontSize="11"
-                           Opacity="0.7"
-                           TextWrapping="Wrap"
-                           Margin="20,0,0,0" />
-                <CheckBox Content="{Binding L.DangerPcHoldKeyLabel}"
-                          IsChecked="{Binding IsDangerPcHoldKeyEnabled, Mode=TwoWay}"
-                          IsVisible="{Binding IsDangerPcHoldKeyOptionVisible}"
-                          Margin="20,0,0,0" />
-                <TextBlock Text="{Binding L.DangerPcHoldKeyHint}"
-                           IsVisible="{Binding IsDangerPcHoldKeyOptionVisible}"
-                           FontSize="11"
-                           Opacity="0.7"
-                           TextWrapping="Wrap"
-                           Margin="20,0,0,0" />
+    <Grid x:Name="RootLayout" Background="{DynamicResource CanvasBrush}">
 
-                <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0">
-                    <TextBlock Grid.Column="0"
-                               Text="{Binding L.VaultLayoutLabel}"
-                               FontWeight="SemiBold"
-                               FontSize="12"
-                               TextWrapping="Wrap"
-                               VerticalAlignment="Center" />
-                    <Button Grid.Column="1"
-                            Content="{Binding VaultLayoutToggleButtonText}"
-                            Command="{Binding ToggleVaultLayoutCommand}"
-                            FontSize="11"
-                            Padding="10,4"
-                            Margin="8,0,0,0"
-                            VerticalAlignment="Center" />
-                </Grid>
-                <StackPanel Spacing="4"
-                            IsVisible="{Binding IsVaultLayoutExpanded}">
-                    <Grid ColumnDefinitions="*,*,*">
-                        <StackPanel Grid.Column="0" Spacing="2" Margin="0,0,6,0">
-                            <TextBlock Text="{Binding L.BaseCountLabel}" FontSize="11" Opacity="0.7" />
-                            <TextBox Text="{Binding BaseCountText}" PlaceholderText="8" />
+        <!-- ============================= MAIN SHELL ============================= -->
+        <Grid IsVisible="{Binding IsMainVisible}">
+            <Grid ColumnDefinitions="Auto,*">
+
+                <!-- Windows persistent icon rail (expandable) -->
+                <Border Grid.Column="0"
+                        Classes="rail"
+                        IsVisible="{Binding IsDesktopLayout}"
+                        Width="{Binding NavigationRailWidth}">
+                    <Grid Margin="12,16,12,12" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+                        <StackPanel Grid.Row="0"
+                                    Orientation="Horizontal"
+                                    Spacing="10"
+                                    Margin="2,0,0,8">
+                            <Border Classes="brand-mark" Width="36" Height="36" CornerRadius="10" HorizontalAlignment="Left">
+                                <TextBlock Text="S"
+                                           Foreground="{DynamicResource AccentTextBrush}"
+                                           FontSize="18"
+                                           FontWeight="SemiBold"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock Text="Shot No Track"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       IsVisible="{Binding IsNavigationRailExpanded}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,6,0">
-                            <TextBlock Text="{Binding L.SlotsPerBaseLabel}" FontSize="11" Opacity="0.7" />
-                            <TextBox Text="{Binding SlotsPerBaseText}" PlaceholderText="16" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Spacing="2">
-                            <TextBlock Text="{Binding L.SlotSizeLabel}" FontSize="11" Opacity="0.7" />
-                            <TextBox Text="{Binding SlotSizeKibText}" PlaceholderText="2048-10240" />
-                        </StackPanel>
-                    </Grid>
-                    <TextBlock Text="{Binding L.BaseCountHint}"
-                               FontSize="11"
-                               Opacity="0.7"
-                               TextWrapping="Wrap" />
-                </StackPanel>
 
-                <TextBlock Text="{Binding L.BasesLabel}" FontWeight="SemiBold" Margin="0,10,0,0" />
-                <ListBox ItemsSource="{Binding Bases}"
-                         SelectedIndex="{Binding SelectedBaseIndex}"
-                         Height="150" />
-
-                <StackPanel Spacing="4">
-                    <TextBox x:Name="SystemPasswordBox"
-                             IsVisible="{Binding UseSystemPasswordBox}"
-                             PlaceholderText="{Binding L.BasePasswordPlaceholder}"
-                             PasswordChar="*"
-                             input:TextInputOptions.ContentType="Password"
-                             input:TextInputOptions.IsSensitive="True"
-                             input:TextInputOptions.ShowSuggestions="False"
-                             input:TextInputOptions.AutoCapitalization="False" />
-                    <Border IsVisible="{Binding SecureKeyboardEnabled}"
-                            Background="Transparent"
-                            BorderBrush="#80808080"
-                            BorderThickness="1"
-                            CornerRadius="4"
-                            Padding="10,8"
-                            MinHeight="36"
-                            PointerPressed="OnSecurePasswordFieldPressed">
-                        <Grid>
-                            <TextBlock Text="{Binding L.SecurePasswordPlaceholder}"
-                                       IsVisible="{Binding HasNoPassword}"
-                                       Foreground="#80808080"
-                                       TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding MaskedPassword}"
-                                       IsVisible="{Binding HasPassword}"
-                                       TextWrapping="NoWrap"
-                                       TextTrimming="CharacterEllipsis" />
-                        </Grid>
-                    </Border>
-                    <ProgressBar Minimum="0"
-                                 Maximum="4"
-                                 Value="{Binding PasswordStrengthValue}"
-                                 Height="4"
-                                 Width="140"
-                                 HorizontalAlignment="Left" />
-                    <TextBlock Text="{Binding PasswordStrengthText}"
-                               FontSize="11"
-                               Opacity="0.7" />
-                </StackPanel>
-
-                <WrapPanel>
-                    <Button Content="{Binding L.CreateVaultButton}"
-                            Command="{Binding CreateVaultCommand}"
-                            Margin="0,0,8,8" />
-                    <Button Content="{Binding L.CapturePhotoButton}"
-                            Command="{Binding CapturePhotoCommand}"
-                            IsVisible="{Binding IsCameraAvailable}"
-                            Margin="0,0,8,8" />
-                    <Button Content="{Binding L.CaptureVideoButton}"
-                            Command="{Binding CaptureVideoCommand}"
-                            IsVisible="{Binding IsCameraAvailable}"
-                            Margin="0,0,8,8" />
-                    <Button Content="{Binding L.ActivateButton}"
-                            Command="{Binding ActivateBaseCommand}"
-                            Margin="0,0,8,8" />
-                    <Button Content="{Binding L.UnlockBaseButton}"
-                            Command="{Binding UnlockBaseCommand}"
-                            Margin="0,0,8,8" />
-                    <Button Content="{Binding L.SettingsButton}"
-                            Command="{Binding ShowSettingsCommand}"
-                            Margin="0,0,8,8" />
-                    <Button Content="{Binding L.AboutButton}"
-                            Command="{Binding ShowAboutCommand}"
-                            Margin="0,0,8,8" />
-                </WrapPanel>
-
-                <TextBlock Text="{Binding Status}"
-                           TextWrapping="Wrap"
-                           FontWeight="SemiBold" />
-
-            </StackPanel>
-        </ScrollViewer>
-
-        <!-- v4 vault header unlock (recovery key or Keystore fallback) -->
-        <Border IsVisible="{Binding IsVaultLocked}" Background="#FA141414">
-            <ScrollViewer>
-                <StackPanel Margin="24" Spacing="12" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding L.RecoveryUnlockTitle}"
-                               FontSize="26"
-                               FontWeight="Bold"
-                               Foreground="White" />
-                    <TextBlock Text="{Binding L.RecoveryUnlockDescription}"
-                               Foreground="#C8C8C8"
-                               TextWrapping="Wrap" />
-                    <TextBox x:Name="RecoveryCodeBox"
-                             PlaceholderText="{Binding L.RecoveryCodePlaceholder}"
-                             PasswordChar="*"
-                             FontFamily="Consolas,monospace"
-                             TextWrapping="Wrap"
-                             input:TextInputOptions.IsSensitive="True"
-                             input:TextInputOptions.ShowSuggestions="False"
-                             input:TextInputOptions.AutoCapitalization="False"
-                             Margin="0,8,0,0" />
-                    <Button Content="{Binding L.RecoveryUnlockButton}"
-                            Command="{Binding UnlockWithRecoveryKeyCommand}"
-                            Background="#FF2D6CDF"
-                            Foreground="White"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Center" />
-                    <Button Content="{Binding L.KeystoreUnlockButton}"
-                            Command="{Binding TryKeystoreUnlockCommand}"
-                            IsVisible="{Binding CanRetryKeystoreUnlock}"
-                            Background="#33FFFFFF"
-                            Foreground="White"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Center" />
-                    <Button Content="{Binding L.SntexImportButton}"
-                            Command="{Binding ImportSntexCommand}"
-                            IsVisible="{Binding IsSntexExchangeAvailable}"
-                            IsEnabled="{Binding CanImportSntex}"
-                            Background="#33FFFFFF"
-                            Foreground="White"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Center" />
-                    <StackPanel Spacing="4"
-                                IsVisible="{Binding IsVaultLocationControlAvailable}">
-                        <TextBlock Text="{Binding L.VaultLocationHeading}"
-                                   Foreground="White"
-                                   FontWeight="SemiBold"
-                                   Margin="0,8,0,0" />
-                        <TextBlock Text="{Binding VaultPath}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <Button Content="{Binding L.VaultLocationChooseButton}"
-                                Command="{Binding ChooseVaultLocationCommand}"
-                                Background="#33FFFFFF"
-                                Foreground="White"
-                                HorizontalAlignment="Left" />
-                    </StackPanel>
-                    <TextBlock Text="{Binding Status}"
-                               Foreground="#E0E0E0"
-                               FontSize="12"
-                               TextWrapping="Wrap"
-                               Margin="0,4,0,0" />
-                </StackPanel>
-            </ScrollViewer>
-        </Border>
-
-        <!-- Desktop: manual container location selection when location persistence is off -->
-        <Border IsVisible="{Binding IsVaultLocationSelectionRequired}" Background="#FA141414">
-            <ScrollViewer>
-                <StackPanel Margin="24" Spacing="12" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding L.VaultLocationRequiredTitle}"
-                               FontSize="26"
-                               FontWeight="Bold"
-                               Foreground="White"
-                               TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding L.VaultLocationRequiredHint}"
-                               Foreground="#C8C8C8"
-                               TextWrapping="Wrap" />
-                    <CheckBox Content="{Binding L.VaultLocationDoNotPersistLabel}"
-                              IsChecked="{Binding DoNotPersistVaultLocation, Mode=TwoWay}"
-                              Foreground="White" />
-                    <TextBlock Text="{Binding L.VaultLocationDoNotPersistHint}"
-                               Foreground="#B0B0B0"
-                               FontSize="12"
-                               TextWrapping="Wrap" />
-                    <Button Content="{Binding L.VaultLocationChooseButton}"
-                            Command="{Binding ChooseVaultLocationCommand}"
-                            Background="#FF2D6CDF"
-                            Foreground="White"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Center" />
-                    <TextBlock Text="{Binding Status}"
-                               Foreground="#E0E0E0"
-                               FontSize="12"
-                               TextWrapping="Wrap" />
-                </StackPanel>
-            </ScrollViewer>
-        </Border>
-
-        <!-- First-run onboarding (OOBE) -->
-        <Border IsVisible="{Binding IsOobeVisible}" Background="#FA141414">
-            <ScrollViewer>
-                <StackPanel Margin="24" Spacing="14" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding L.OobeAsIsDisclaimer}"
-                               Foreground="#B0B0B0"
-                               FontSize="12"
-                               TextWrapping="Wrap" />
-                    <TextBlock Text="SHOT NO TRACK"
-                               FontSize="32"
-                               FontWeight="Bold"
-                               Foreground="White" />
-                    <TextBlock Text="{Binding L.OobeSubtitle}"
-                               FontSize="16"
-                               Foreground="#D0D0D0"
-                               TextWrapping="Wrap" />
-                    <Border Background="#33D9534F"
-                            BorderBrush="#FFFFB020"
-                            BorderThickness="2"
-                            CornerRadius="8"
-                            Padding="14,12"
-                            Margin="0,4,0,4">
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="{Binding L.OobeLegalWarningTitle}"
-                                       FontSize="16"
-                                       FontWeight="Bold"
-                                       Foreground="#FFFFC857"
-                                       TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding L.OobeLegalWarningText}"
-                                       FontSize="13"
-                                       Foreground="White"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Border>
-                    <TextBlock Text="{Binding L.OobeReadPolicyLead}"
-                               Foreground="White"
-                               FontWeight="SemiBold"
-                               TextWrapping="Wrap"
-                               Margin="0,10,0,0" />
-                    <TextBlock Text="{Binding L.OobePolicyBlurb}"
-                               Foreground="#B0B0B0"
-                               TextWrapping="Wrap" />
-                    <Button Content="{Binding L.OobeViewPolicyButton}"
-                            Command="{Binding ShowPrivacyPolicyCommand}"
-                            Background="#FF2D6CDF"
-                            Foreground="White"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Center"
-                            Margin="0,8,0,0" />
-                    <CheckBox Content="{Binding L.OobePrivacyAgreement}"
-                              IsChecked="{Binding IsPrivacyPolicyAccepted, Mode=TwoWay}"
-                              Foreground="White"
-                              Margin="0,4,0,0" />
-                    <StackPanel Spacing="4"
-                                IsVisible="{Binding IsAndroidPrivacyControlsAvailable}">
-                        <CheckBox Content="{Binding L.AccessibilityBlockLabel}"
-                                  IsChecked="{Binding IsAccessibilityBlocked, Mode=TwoWay}"
-                                  Foreground="White"
-                                  Margin="0,6,0,0" />
-                        <TextBlock Text="{Binding L.AccessibilityBlockOobeHint}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <CheckBox Content="{Binding L.TapjackingProtectionLabel}"
-                                  IsChecked="{Binding IsTapjackingProtectionEnabled, Mode=TwoWay}"
-                                  Foreground="White"
-                                  Margin="0,6,0,0" />
-                        <TextBlock Text="{Binding L.TapjackingProtectionOobeHint}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                    </StackPanel>
-                    <StackPanel Spacing="4"
-                                IsVisible="{Binding IsScreenOffMaintenanceAvailable}">
-                        <CheckBox Content="{Binding L.CoverTrafficLabel}"
-                                  IsChecked="{Binding AutoCoverTrafficOnScreenOff, Mode=TwoWay}"
-                                  Foreground="White" />
-                        <TextBlock Text="{Binding L.CoverTrafficHint}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <CheckBox Content="{Binding L.MtimeFlipLabel}"
-                                  IsChecked="{Binding FlipMtimeOnScreenOff, Mode=TwoWay}"
-                                  Foreground="White" />
-                        <TextBlock Text="{Binding L.MtimeFlipHint}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                    </StackPanel>
-                    <CheckBox Content="{Binding L.OobeKeystoreLabel}"
-                              IsChecked="{Binding IsOobeKeystoreRequested, Mode=TwoWay}"
-                              IsVisible="{Binding IsKeystoreHeaderAvailable}"
-                              Foreground="White"
-                              Margin="0,6,0,0" />
-                    <TextBlock Text="{Binding L.OobeKeystoreHint}"
-                               IsVisible="{Binding IsKeystoreHeaderAvailable}"
-                               Foreground="#B0B0B0"
-                               FontSize="12"
-                               TextWrapping="Wrap" />
-                    <StackPanel Spacing="4"
-                                IsVisible="{Binding IsVaultLocationControlAvailable}">
-                        <TextBlock Text="{Binding L.VaultLocationHeading}"
-                                   Foreground="White"
-                                   FontWeight="SemiBold"
-                                   Margin="0,8,0,0" />
-                        <TextBlock Text="{Binding L.VaultLocationHint}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding VaultPath}"
-                                   Foreground="#D0D0D0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <Button Content="{Binding L.VaultLocationChooseButton}"
-                                Command="{Binding ChooseVaultLocationCommand}"
-                                Background="#33FFFFFF"
-                                Foreground="White"
-                                HorizontalAlignment="Left" />
-                        <CheckBox Content="{Binding L.VaultLocationDoNotPersistLabel}"
-                                  IsChecked="{Binding DoNotPersistVaultLocation, Mode=TwoWay}"
-                                  Foreground="White" />
-                        <TextBlock Text="{Binding L.VaultLocationDoNotPersistHint}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                    </StackPanel>
-                    <Button Content="{Binding L.OobeStartButton}"
-                            Command="{Binding CompleteOobeCommand}"
-                            IsEnabled="{Binding IsPrivacyPolicyAccepted}"
-                            Background="#33FFFFFF"
-                            Foreground="White"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Center" />
-                </StackPanel>
-            </ScrollViewer>
-        </Border>
-
-        <!-- About page -->
-        <Border IsVisible="{Binding IsAboutVisible}" Background="#CC000000">
-            <ScrollViewer>
-                <Border Background="#FF1E1E1E"
-                        CornerRadius="10"
-                        Padding="20"
-                        Margin="24"
-                        MaxWidth="480"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center">
-                    <StackPanel Spacing="10">
-                        <TextBlock Text="{Binding L.AboutTitle}"
-                                   FontSize="22"
-                                   FontWeight="Bold"
-                                   Foreground="White" />
-                        <TextBlock Text="{Binding L.VersionText}"
-                                   Foreground="#D0D0D0" />
-                        <TextBlock Text="{Binding L.AboutDescription}"
-                                   Foreground="#D0D0D0"
-                                   TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding L.AboutLicenseHeading}"
-                                   FontWeight="SemiBold"
-                                   Foreground="White"
-                                   Margin="0,8,0,0" />
-                        <TextBlock Text="{Binding L.LicenseSummary}"
-                                   Foreground="#D0D0D0"
-                                   TextWrapping="Wrap" />
-                        <Button Content="{Binding L.AboutPrivacyButton}"
-                                Command="{Binding ShowPrivacyPolicyCommand}"
-                                Background="#FF2D6CDF"
-                                Foreground="White"
+                        <Button Grid.Row="1"
+                                Classes="ghost"
+                                Height="34"
+                                MinHeight="34"
+                                Padding="0"
+                                CornerRadius="8"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Center"
-                                Margin="0,8,0,0" />
+                                Command="{Binding ToggleNavigationRailCommand}">
+                            <Panel>
+                                <Path Data="{StaticResource IconChevronRight}"
+                                      Stroke="{DynamicResource TextSecondaryBrush}"
+                                      StrokeThickness="1.7"
+                                      StrokeLineCap="Round"
+                                      StrokeJoin="Round"
+                                      Fill="Transparent"
+                                      Width="16" Height="16"
+                                      Stretch="Uniform"
+                                      IsVisible="{Binding IsNavigationRailCollapsed}" />
+                                <Path Data="{StaticResource IconChevronLeft}"
+                                      Stroke="{DynamicResource TextSecondaryBrush}"
+                                      StrokeThickness="1.7"
+                                      StrokeLineCap="Round"
+                                      StrokeJoin="Round"
+                                      Fill="Transparent"
+                                      Width="16" Height="16"
+                                      Stretch="Uniform"
+                                      IsVisible="{Binding IsNavigationRailExpanded}" />
+                            </Panel>
+                        </Button>
+
+                        <StackPanel Grid.Row="2" Spacing="6">
+                            <Button Classes="nav-item active"
+                                    Classes.expanded="{Binding IsNavigationRailExpanded}">
+                                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource IconVault}"
+                                          Stroke="{DynamicResource AccentTextBrush}"
+                                          StrokeThickness="1.7"
+                                          StrokeLineCap="Round"
+                                          StrokeJoin="Round"
+                                          Fill="Transparent"
+                                          Width="20" Height="20"
+                                          Stretch="Uniform"
+                                          VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding L.NavVault}"
+                                               Foreground="{DynamicResource AccentTextBrush}"
+                                               FontSize="14"
+                                               VerticalAlignment="Center"
+                                               IsVisible="{Binding IsNavigationRailExpanded}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="nav-item"
+                                    Classes.expanded="{Binding IsNavigationRailExpanded}"
+                                    Command="{Binding CapturePhotoCommand}"
+                                    IsEnabled="{Binding IsCameraAvailable}"
+                                    ToolTip.Tip="{Binding L.NavCamera}">
+                                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource IconCamera}"
+                                          Stroke="{DynamicResource TextSecondaryBrush}"
+                                          StrokeThickness="1.7"
+                                          StrokeLineCap="Round"
+                                          StrokeJoin="Round"
+                                          Fill="Transparent"
+                                          Width="20" Height="20"
+                                          Stretch="Uniform"
+                                          VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding L.NavCamera}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               FontSize="14"
+                                               VerticalAlignment="Center"
+                                               IsVisible="{Binding IsNavigationRailExpanded}" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="3" Spacing="6">
+                            <Button Classes="nav-item"
+                                    Classes.expanded="{Binding IsNavigationRailExpanded}"
+                                    Command="{Binding ShowSettingsCommand}"
+                                    ToolTip.Tip="{Binding L.SettingsTitle}">
+                                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource IconSettings}"
+                                          Stroke="{DynamicResource TextSecondaryBrush}"
+                                          StrokeThickness="1.7"
+                                          StrokeLineCap="Round"
+                                          StrokeJoin="Round"
+                                          Fill="Transparent"
+                                          Width="20" Height="20"
+                                          Stretch="Uniform"
+                                          VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding L.SettingsTitle}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               FontSize="14"
+                                               VerticalAlignment="Center"
+                                               IsVisible="{Binding IsNavigationRailExpanded}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="nav-item"
+                                    Classes.expanded="{Binding IsNavigationRailExpanded}"
+                                    Command="{Binding ShowAboutCommand}"
+                                    ToolTip.Tip="{Binding L.AboutTitle}">
+                                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource IconInfo}"
+                                          Stroke="{DynamicResource TextSecondaryBrush}"
+                                          StrokeThickness="1.7"
+                                          StrokeLineCap="Round"
+                                          StrokeJoin="Round"
+                                          Fill="Transparent"
+                                          Width="20" Height="20"
+                                          Stretch="Uniform"
+                                          VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding L.AboutTitle}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               FontSize="14"
+                                               VerticalAlignment="Center"
+                                               IsVisible="{Binding IsNavigationRailExpanded}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="danger small"
+                                    IsVisible="{Binding IsDangerEmergencyExitVisible}"
+                                    Command="{Binding DangerEmergencyExitCommand}"
+                                    Content="{Binding L.DangerEmergencyExitButton}"
+                                    ToolTip.Tip="{Binding L.DangerEmergencyExitHint}"
+                                    HorizontalAlignment="Stretch" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Vault page -->
+                <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+                    <Grid MaxWidth="760"
+                          Margin="24,24,24,32"
+                          HorizontalAlignment="Stretch"
+                          RowDefinitions="Auto,Auto,Auto,Auto"
+                          RowSpacing="16">
+
+                        <StackPanel Grid.Row="0" Spacing="4">
+                            <TextBlock Text="SHOT NO TRACK" Classes="overline" />
+                            <TextBlock Text="{Binding L.NavVault}" Classes="title" />
+                            <TextBlock Text="{Binding L.VaultPageSubtitle}" Classes="secondary" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding VaultPath}"
+                                       Classes="caption"
+                                       TextWrapping="Wrap"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <Border Grid.Row="1"
+                                Classes="card-compact"
+                                Padding="12,10"
+                                CornerRadius="12"
+                                IsVisible="{Binding HasStatus}">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Ellipse Width="6" Height="6"
+                                         Fill="{DynamicResource AccentBrush}"
+                                         VerticalAlignment="Top"
+                                         Margin="0,6,0,0" />
+                                <TextBlock Text="{Binding Status}"
+                                           Classes="secondary"
+                                           TextWrapping="Wrap"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Row="2" Classes="card" Padding="20">
+                            <StackPanel Spacing="14">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{Binding L.VaultBaseSelectorLabel}" Classes="caption" />
+                                    <ComboBox ItemsSource="{Binding Bases}"
+                                              SelectedIndex="{Binding SelectedBaseIndex, Mode=TwoWay}" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{Binding L.BasePasswordPlaceholder}" Classes="caption" />
+                                    <TextBox x:Name="SystemPasswordBox"
+                                             IsVisible="{Binding UseSystemPasswordBox}"
+                                             PlaceholderText="{Binding L.BasePasswordPlaceholder}"
+                                             PasswordChar="*"
+                                             input:TextInputOptions.ContentType="Password"
+                                             input:TextInputOptions.IsSensitive="True"
+                                             input:TextInputOptions.ShowSuggestions="False"
+                                             input:TextInputOptions.AutoCapitalization="False" />
+                                    <Border Classes="password-box"
+                                            IsVisible="{Binding SecureKeyboardEnabled}"
+                                            PointerPressed="OnSecurePasswordFieldPressed">
+                                        <Grid>
+                                            <TextBlock Text="{Binding L.SecurePasswordPlaceholder}"
+                                                       IsVisible="{Binding HasNoPassword}"
+                                                       Foreground="{DynamicResource TextTertiaryBrush}"
+                                                       TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding MaskedPassword}"
+                                                       IsVisible="{Binding HasPassword}"
+                                                       TextWrapping="NoWrap"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                    </Border>
+                                    <ProgressBar Minimum="0"
+                                                 Maximum="4"
+                                                 Value="{Binding PasswordStrengthValue}"
+                                                 Height="4"
+                                                 Width="160"
+                                                 HorizontalAlignment="Left" />
+                                    <TextBlock Text="{Binding PasswordStrengthText}" Classes="caption" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="8">
+                                    <Button Content="{Binding L.UnlockBaseButton}"
+                                            Command="{Binding UnlockBaseCommand}"
+                                            Classes="primary"
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Center" />
+                                    <Button Content="{Binding L.ActivateButton}"
+                                            Command="{Binding ActivateBaseCommand}"
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Center" />
+                                </StackPanel>
+
+                                <Button Content="{Binding L.CreateVaultButton}"
+                                        Command="{Binding CreateVaultCommand}"
+                                        Classes="ghost small"
+                                        HorizontalAlignment="Left" />
+                            </StackPanel>
+                        </Border>
+
+                        <Grid Grid.Row="3" ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                            <Border Grid.Column="0" Classes="stat-card" Padding="12">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding L.VaultStatsBases}" Classes="caption" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding VaultBaseCountValue}"
+                                               Classes="numeric"
+                                               FontSize="18"
+                                               FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="1" Classes="stat-card" Padding="12">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding L.VaultStatsSlots}" Classes="caption" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding VaultSlotsPerBaseValue}"
+                                               Classes="numeric"
+                                               FontSize="18"
+                                               FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Classes="stat-card" Padding="12">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding L.VaultStatsSlotSize}" Classes="caption" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding VaultSlotSizeValue}"
+                                               Classes="numeric"
+                                               FontSize="15"
+                                               FontWeight="SemiBold"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Grid>
+                </ScrollViewer>
+            </Grid>
+
+            <!-- Mobile swipe drawer: hidden by default; left half + right scrim -->
+            <Grid x:Name="MobileNavigationOverlay"
+                  IsVisible="False">
+                <Border x:Name="MobileNavigationScrim"
+                        Background="{DynamicResource ScrimBrush}"
+                        Opacity="0"
+                        PointerPressed="OnMobileScrimPressed" />
+                <Border x:Name="MobileNavigationDrawer"
+                        Width="240"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Stretch"
+                        Background="{DynamicResource SurfaceBrush}"
+                        CornerRadius="0,20,20,0"
+                        ClipToBounds="True">
+                    <Grid Margin="16,24,16,16" RowDefinitions="Auto,*,Auto" RowSpacing="16">
+                        <StackPanel Grid.Row="0" Spacing="14">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Border Classes="brand-mark">
+                                    <TextBlock Text="S"
+                                               Foreground="{DynamicResource AccentTextBrush}"
+                                               FontSize="18"
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock Text="SHOT NO TRACK" FontSize="15" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding L.Subtitle}" Classes="caption" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </StackPanel>
+                            <Border Height="1" Background="{DynamicResource DividerBrush}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="1" Spacing="6">
+                            <Button Classes="nav-item expanded active"
+                                    Click="OnNavigationItemClick">
+                                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource IconVault}"
+                                          Stroke="{DynamicResource AccentTextBrush}"
+                                          StrokeThickness="1.7"
+                                          StrokeLineCap="Round"
+                                          StrokeJoin="Round"
+                                          Fill="Transparent"
+                                          Width="20" Height="20"
+                                          Stretch="Uniform"
+                                          VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding L.NavVault}"
+                                               Foreground="{DynamicResource AccentTextBrush}"
+                                               FontSize="14"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="nav-item expanded"
+                                    Command="{Binding CapturePhotoCommand}"
+                                    IsEnabled="{Binding IsCameraAvailable}"
+                                    Click="OnNavigationItemClick">
+                                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource IconCamera}"
+                                          Stroke="{DynamicResource TextSecondaryBrush}"
+                                          StrokeThickness="1.7"
+                                          StrokeLineCap="Round"
+                                          StrokeJoin="Round"
+                                          Fill="Transparent"
+                                          Width="20" Height="20"
+                                          Stretch="Uniform"
+                                          VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding L.NavCamera}"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               FontSize="14"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="2" Spacing="6">
+                            <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,0,0,6" />
+                            <Button Classes="nav-item expanded"
+                                    Command="{Binding ShowSettingsCommand}"
+                                    Click="OnNavigationItemClick">
+                                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource IconSettings}"
+                                          Stroke="{DynamicResource TextSecondaryBrush}"
+                                          StrokeThickness="1.7"
+                                          StrokeLineCap="Round"
+                                          StrokeJoin="Round"
+                                          Fill="Transparent"
+                                          Width="20" Height="20"
+                                          Stretch="Uniform"
+                                          VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding L.SettingsTitle}"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               FontSize="14"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="nav-item expanded"
+                                    Command="{Binding ShowAboutCommand}"
+                                    Click="OnNavigationItemClick">
+                                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource IconInfo}"
+                                          Stroke="{DynamicResource TextSecondaryBrush}"
+                                          StrokeThickness="1.7"
+                                          StrokeLineCap="Round"
+                                          StrokeJoin="Round"
+                                          Fill="Transparent"
+                                          Width="20" Height="20"
+                                          Stretch="Uniform"
+                                          VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding L.AboutTitle}"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               FontSize="14"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="danger small"
+                                    IsVisible="{Binding IsDangerEmergencyExitVisible}"
+                                    Command="{Binding DangerEmergencyExitCommand}"
+                                    Content="{Binding L.DangerEmergencyExitButton}"
+                                    HorizontalAlignment="Stretch" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- ============================= LOCKED / UNLOCK ============================= -->
+        <Border IsVisible="{Binding IsVaultLocked}" Background="{DynamicResource CanvasBrush}">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <StackPanel MaxWidth="440"
+                            Margin="24,40"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Center"
+                            Spacing="20">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Border Classes="brand-mark">
+                            <TextBlock Text="S"
+                                       Foreground="{DynamicResource AccentTextBrush}"
+                                       FontSize="18"
+                                       FontWeight="SemiBold"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel VerticalAlignment="Center" Spacing="2">
+                            <TextBlock Text="SHOT NO TRACK" FontSize="15" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding L.Subtitle}" Classes="caption" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{Binding L.RecoveryUnlockTitle}" Classes="title" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding L.RecoveryUnlockDescription}" Classes="secondary" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="14">
+                            <TextBox x:Name="RecoveryCodeBox"
+                                     PlaceholderText="{Binding L.RecoveryCodePlaceholder}"
+                                     PasswordChar="*"
+                                     FontFamily="JetBrains Mono, Consolas, monospace"
+                                     TextWrapping="Wrap"
+                                     input:TextInputOptions.IsSensitive="True"
+                                     input:TextInputOptions.ShowSuggestions="False"
+                                     input:TextInputOptions.AutoCapitalization="False" />
+                            <Button Content="{Binding L.RecoveryUnlockButton}"
+                                    Command="{Binding UnlockWithRecoveryKeyCommand}"
+                                    Classes="primary"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center" />
+                            <Button Content="{Binding L.KeystoreUnlockButton}"
+                                    Command="{Binding TryKeystoreUnlockCommand}"
+                                    IsVisible="{Binding CanRetryKeystoreUnlock}"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center" />
+                            <Button Content="{Binding L.SntexImportButton}"
+                                    Command="{Binding ImportSntexCommand}"
+                                    IsVisible="{Binding IsSntexExchangeAvailable}"
+                                    IsEnabled="{Binding CanImportSntex}"
+                                    Classes="ghost"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center" />
+
+                            <Border Height="1"
+                                    Background="{DynamicResource DividerBrush}"
+                                    IsVisible="{Binding IsVaultLocationControlAvailable}" />
+
+                            <StackPanel Spacing="8"
+                                        IsVisible="{Binding IsVaultLocationControlAvailable}">
+                                <TextBlock Text="{Binding L.VaultLocationHeading}" Classes="section-title" />
+                                <TextBlock Text="{Binding VaultPath}"
+                                           Classes="caption"
+                                           TextWrapping="Wrap" />
+                                <Button Content="{Binding L.VaultLocationChooseButton}"
+                                        Command="{Binding ChooseVaultLocationCommand}"
+                                        Classes="small"
+                                        HorizontalAlignment="Left" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="{Binding Status}"
+                               IsVisible="{Binding HasStatus}"
+                               Classes="secondary"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- ============================= CONTAINER LOCATION REQUIRED ============================= -->
+        <Border IsVisible="{Binding IsVaultLocationSelectionRequired}" Background="{DynamicResource CanvasBrush}">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <Border Classes="card" MaxWidth="480" Margin="24" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                    <StackPanel Spacing="16">
+                        <TextBlock Text="{Binding L.VaultLocationRequiredTitle}"
+                                   Classes="title"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding L.VaultLocationRequiredHint}"
+                                   Classes="secondary"
+                                   TextWrapping="Wrap" />
+                        <CheckBox Content="{Binding L.VaultLocationDoNotPersistLabel}"
+                                  IsChecked="{Binding DoNotPersistVaultLocation, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding L.VaultLocationDoNotPersistHint}"
+                                   Classes="caption"
+                                   TextWrapping="Wrap" />
+                        <Button Content="{Binding L.VaultLocationChooseButton}"
+                                Command="{Binding ChooseVaultLocationCommand}"
+                                Classes="primary"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center" />
+                        <TextBlock Text="{Binding Status}"
+                                   IsVisible="{Binding HasStatus}"
+                                   Classes="secondary"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </ScrollViewer>
+        </Border>
+
+        <!-- ============================= FIRST-RUN ONBOARDING (4 PAGES) ============================= -->
+        <Border IsVisible="{Binding IsOobeVisible}" Background="{DynamicResource CanvasBrush}">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <Grid MaxWidth="620"
+                      Margin="24,32,24,40"
+                      HorizontalAlignment="Stretch"
+                      RowDefinitions="Auto,Auto"
+                      RowSpacing="20">
+
+                    <StackPanel Grid.Row="0" Spacing="10">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Border Classes="brand-mark">
+                                <TextBlock Text="S"
+                                           Foreground="{DynamicResource AccentTextBrush}"
+                                           FontSize="18"
+                                           FontWeight="SemiBold"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center" Spacing="2">
+                                <TextBlock Text="SHOT NO TRACK" FontSize="17" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding L.OobeSubtitle}" Classes="caption" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Border Grid.Row="1" Classes="card">
+                        <StackPanel Spacing="20">
+                            <StackPanel Spacing="10">
+                                <ProgressBar Minimum="0"
+                                             Maximum="4"
+                                             Value="{Binding OobeProgressValue}"
+                                             Height="3" />
+                                <TextBlock Text="{Binding OobeStepProgressText}" Classes="caption" />
+                            </StackPanel>
+
+                            <!-- Step 1: Privacy and terms -->
+                            <StackPanel Spacing="16" IsVisible="{Binding IsOobePrivacyPage}">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{Binding L.OobePrivacyPageTitle}" Classes="dialog-title" />
+                                    <TextBlock Text="{Binding L.OobePrivacyPageHint}" Classes="secondary" TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <Border Classes="notice-warning">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="{Binding L.OobeLegalWarningTitle}"
+                                                   Classes="section-title warning"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding L.OobeLegalWarningText}"
+                                                   FontSize="13"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+
+                                <TextBlock Text="{Binding L.OobeAsIsDisclaimer}"
+                                           Classes="caption"
+                                           TextWrapping="Wrap" />
+
+                                <Border Height="1" Background="{DynamicResource DividerBrush}" />
+
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="{Binding L.OobeReadPolicyLead}"
+                                               Classes="section-title"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding L.OobePolicyBlurb}"
+                                               Classes="secondary"
+                                               TextWrapping="Wrap" />
+                                    <Button Content="{Binding L.OobeViewPolicyButton}"
+                                            Command="{Binding ShowPrivacyPolicyCommand}"
+                                            HorizontalAlignment="Left" />
+                                    <CheckBox Content="{Binding L.OobePrivacyAgreement}"
+                                              IsChecked="{Binding IsPrivacyPolicyAccepted, Mode=TwoWay}"
+                                              Margin="0,6,0,0" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Step 2: Vault layout -->
+                            <StackPanel Spacing="16" IsVisible="{Binding IsOobeVaultLayoutPage}">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{Binding L.OobeVaultLayoutPageTitle}" Classes="dialog-title" />
+                                    <TextBlock Text="{Binding L.OobeVaultLayoutPageHint}" Classes="secondary" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                                    <StackPanel Grid.Column="0" Spacing="8">
+                                        <TextBlock Text="{Binding L.BaseCountLabel}" Classes="caption" TextWrapping="Wrap" />
+                                        <TextBox Text="{Binding BaseCountText}" PlaceholderText="8" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="8">
+                                        <TextBlock Text="{Binding L.SlotsPerBaseLabel}" Classes="caption" TextWrapping="Wrap" />
+                                        <TextBox Text="{Binding SlotsPerBaseText}" PlaceholderText="16" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="8">
+                                        <TextBlock Text="{Binding L.SlotSizeLabel}" Classes="caption" TextWrapping="Wrap" />
+                                        <TextBox Text="{Binding SlotSizeKibText}" PlaceholderText="2048-10240" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- Step 3: Initialize Base 00 -->
+                            <StackPanel Spacing="16" IsVisible="{Binding IsOobeBasePasswordPage}">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{Binding L.OobeBasePasswordPageTitle}" Classes="dialog-title" />
+                                    <TextBlock Text="{Binding L.OobeBasePasswordPageHint}" Classes="secondary" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="{Binding L.BasePasswordPlaceholder}" Classes="caption" />
+                                    <TextBox x:Name="OobeSystemPasswordBox"
+                                             IsVisible="{Binding UseSystemPasswordBox}"
+                                             PlaceholderText="{Binding L.BasePasswordPlaceholder}"
+                                             PasswordChar="*"
+                                             input:TextInputOptions.ContentType="Password"
+                                             input:TextInputOptions.IsSensitive="True"
+                                             input:TextInputOptions.ShowSuggestions="False"
+                                             input:TextInputOptions.AutoCapitalization="False" />
+                                    <Border Classes="password-box"
+                                            IsVisible="{Binding SecureKeyboardEnabled}"
+                                            PointerPressed="OnSecurePasswordFieldPressed">
+                                        <Grid>
+                                            <TextBlock Text="{Binding L.SecurePasswordPlaceholder}"
+                                                       IsVisible="{Binding HasNoPassword}"
+                                                       Foreground="{DynamicResource TextTertiaryBrush}"
+                                                       TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding MaskedPassword}"
+                                                       IsVisible="{Binding HasPassword}"
+                                                       TextWrapping="NoWrap"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                    </Border>
+                                    <ProgressBar Minimum="0"
+                                                 Maximum="4"
+                                                 Value="{Binding PasswordStrengthValue}"
+                                                 Height="4"
+                                                 Width="160"
+                                                 HorizontalAlignment="Left" />
+                                    <TextBlock Text="{Binding PasswordStrengthText}" Classes="caption" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Step 4: Additional options -->
+                            <StackPanel Spacing="18" IsVisible="{Binding IsOobeOptionsPage}">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{Binding L.OobeOptionsPageTitle}" Classes="dialog-title" />
+                                    <TextBlock Text="{Binding L.OobeOptionsPageHint}" Classes="secondary" TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="6" IsVisible="{Binding IsAndroidPrivacyControlsAvailable}">
+                                    <CheckBox Content="{Binding L.AccessibilityBlockLabel}"
+                                              IsChecked="{Binding IsAccessibilityBlocked, Mode=TwoWay}" />
+                                    <TextBlock Text="{Binding L.AccessibilityBlockOobeHint}"
+                                               Classes="caption"
+                                               TextWrapping="Wrap" />
+                                    <CheckBox Content="{Binding L.TapjackingProtectionLabel}"
+                                              IsChecked="{Binding IsTapjackingProtectionEnabled, Mode=TwoWay}"
+                                              Margin="0,6,0,0" />
+                                    <TextBlock Text="{Binding L.TapjackingProtectionOobeHint}"
+                                               Classes="caption"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="6" IsVisible="{Binding IsScreenOffMaintenanceAvailable}">
+                                    <CheckBox Content="{Binding L.CoverTrafficLabel}"
+                                              IsChecked="{Binding AutoCoverTrafficOnScreenOff, Mode=TwoWay}" />
+                                    <TextBlock Text="{Binding L.CoverTrafficHint}"
+                                               Classes="caption"
+                                               TextWrapping="Wrap" />
+                                    <CheckBox Content="{Binding L.MtimeFlipLabel}"
+                                              IsChecked="{Binding FlipMtimeOnScreenOff, Mode=TwoWay}"
+                                              Margin="0,6,0,0" />
+                                    <TextBlock Text="{Binding L.MtimeFlipHint}"
+                                               Classes="caption"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="6" IsVisible="{Binding IsKeystoreHeaderAvailable}">
+                                    <CheckBox Content="{Binding L.OobeKeystoreLabel}"
+                                              IsChecked="{Binding IsOobeKeystoreRequested, Mode=TwoWay}" />
+                                    <TextBlock Text="{Binding L.OobeKeystoreHint}"
+                                               Classes="caption"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="8" IsVisible="{Binding IsVaultLocationControlAvailable}">
+                                    <TextBlock Text="{Binding L.VaultLocationHeading}" Classes="section-title" />
+                                    <TextBlock Text="{Binding L.VaultLocationHint}"
+                                               Classes="caption"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding VaultPath}"
+                                               Classes="secondary"
+                                               TextWrapping="Wrap" />
+                                    <Button Content="{Binding L.VaultLocationChooseButton}"
+                                            Command="{Binding ChooseVaultLocationCommand}"
+                                            HorizontalAlignment="Left" />
+                                    <CheckBox Content="{Binding L.VaultLocationDoNotPersistLabel}"
+                                              IsChecked="{Binding DoNotPersistVaultLocation, Mode=TwoWay}" />
+                                    <TextBlock Text="{Binding L.VaultLocationDoNotPersistHint}"
+                                               Classes="caption"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <TextBlock Text="{Binding Status}"
+                                       IsVisible="{Binding HasStatus}"
+                                       Classes="secondary"
+                                       TextWrapping="Wrap" />
+
+                            <Border Height="1" Background="{DynamicResource DividerBrush}" />
+
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                <Button Grid.Column="0"
+                                        Content="{Binding L.OobeBackButton}"
+                                        Command="{Binding OobeBackCommand}"
+                                        IsVisible="{Binding CanOobeGoBack}"
+                                        Classes="ghost" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                    <Button Content="{Binding L.OobeStartButton}"
+                                            Command="{Binding OobeContinueCommand}"
+                                            IsVisible="{Binding IsOobePrivacyPage}"
+                                            IsEnabled="{Binding IsPrivacyPolicyAccepted}"
+                                            Classes="primary" />
+                                    <Button Content="{Binding L.OobeContinueButton}"
+                                            Command="{Binding OobeContinueCommand}"
+                                            IsVisible="{Binding IsOobeVaultLayoutPage}"
+                                            Classes="primary" />
+                                    <Button Content="{Binding L.OobeContinueButton}"
+                                            Command="{Binding OobeContinueCommand}"
+                                            IsVisible="{Binding IsOobeBasePasswordPage}"
+                                            Classes="primary" />
+                                    <Button Content="{Binding L.OobeCreateButton}"
+                                            Command="{Binding CreateVaultCommand}"
+                                            IsVisible="{Binding IsOobeOptionsPage}"
+                                            Classes="primary" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </ScrollViewer>
+        </Border>
+
+        <!-- ============================= ABOUT ============================= -->
+        <Border IsVisible="{Binding IsAboutVisible}" Background="{DynamicResource ScrimBrush}">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <Border Classes="dialog">
+                    <StackPanel Spacing="16">
+                        <TextBlock Text="{Binding L.AboutTitle}" Classes="dialog-title" />
+                        <TextBlock Text="{Binding L.VersionText}" Classes="secondary" />
+                        <TextBlock Text="{Binding L.AboutDescription}" Classes="body" TextWrapping="Wrap" />
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="{Binding L.AboutLicenseHeading}" Classes="section-title" />
+                            <TextBlock Text="{Binding L.LicenseSummary}" Classes="secondary" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button Content="{Binding L.AboutPrivacyButton}"
+                                Command="{Binding ShowPrivacyPolicyCommand}"
+                                Classes="primary"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center" />
                         <Button Content="{Binding L.CloseButton}"
                                 Command="{Binding CloseAboutCommand}"
-                                Background="#33FFFFFF"
-                                Foreground="White"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Center" />
                     </StackPanel>
@@ -465,303 +829,234 @@
             </ScrollViewer>
         </Border>
 
-        <!-- Settings -->
-        <Border IsVisible="{Binding IsSettingsVisible}" Background="#CC000000">
-            <ScrollViewer>
-                <Border Background="#FF1E1E1E"
-                        CornerRadius="10"
-                        Padding="20"
-                        Margin="24"
-                        MaxWidth="480"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center">
-                    <StackPanel Spacing="10">
-                        <TextBlock Text="{Binding L.SettingsTitle}"
-                                   FontSize="22"
-                                   FontWeight="Bold"
-                                   Foreground="White" />
-                        <TextBlock Text="{Binding L.LanguageLabel}"
-                                   FontWeight="SemiBold"
-                                   Foreground="White"
-                                   Margin="0,8,0,0" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Content="简体中文"
-                                    Command="{Binding UseChineseCommand}"
-                                    Background="#33FFFFFF"
-                                    Foreground="White" />
-                            <Button Content="English"
-                                    Command="{Binding UseEnglishCommand}"
-                                    Background="#33FFFFFF"
-                                    Foreground="White" />
-                        </StackPanel>
-                        <StackPanel Spacing="8"
-                                    IsVisible="{Binding IsCameraAvailable}">
-                            <StackPanel Spacing="4">
-                                <TextBlock Text="{Binding L.StartupScreenHeading}"
-                                           FontWeight="SemiBold"
-                                           Foreground="White"
-                                           Margin="0,8,0,0" />
-                                <TextBlock Text="{Binding L.StartupScreenHint}"
-                                           Foreground="#B0B0B0"
-                                           FontSize="12"
-                                           TextWrapping="Wrap" />
+        <!-- ============================= SETTINGS ============================= -->
+        <Border IsVisible="{Binding IsSettingsVisible}" Background="{DynamicResource ScrimBrush}">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <Border Classes="dialog-wide">
+                    <StackPanel Spacing="16">
+                        <TextBlock Text="{Binding L.SettingsTitle}" Classes="dialog-title" />
+
+                        <!-- Language -->
+                        <Border Classes="card-compact">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="{Binding L.LanguageLabel}" Classes="section-title" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="简体中文" Command="{Binding UseChineseCommand}" Classes="small" />
+                                    <Button Content="English" Command="{Binding UseEnglishCommand}" Classes="small" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Startup screen -->
+                        <Border Classes="card-compact" IsVisible="{Binding IsCameraAvailable}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{Binding L.StartupScreenHeading}" Classes="section-title" />
+                                <TextBlock Text="{Binding L.StartupScreenHint}" Classes="caption" TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding L.StartupCurrentMain}"
-                                           IsVisible="{Binding IsStartupMain}"
-                                           Foreground="#D0D0D0" />
+                                           Classes="secondary"
+                                           IsVisible="{Binding IsStartupMain}" />
                                 <TextBlock Text="{Binding L.StartupCurrentCamera}"
-                                           IsVisible="{Binding IsStartupCamera}"
-                                           Foreground="#D0D0D0" />
+                                           Classes="secondary"
+                                           IsVisible="{Binding IsStartupCamera}" />
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button Content="{Binding L.StartupMainOption}"
                                             Command="{Binding SetStartupMainCommand}"
-                                            Background="#33FFFFFF"
-                                            Foreground="White" />
+                                            Classes="small" />
                                     <Button Content="{Binding L.StartupCameraOption}"
                                             Command="{Binding SetStartupCameraCommand}"
-                                            Background="#33FFFFFF"
-                                            Foreground="White" />
+                                            Classes="small" />
                                 </StackPanel>
                             </StackPanel>
-                        </StackPanel>
-                        <StackPanel Spacing="6"
-                                    IsVisible="{Binding IsVaultLocationControlAvailable}">
-                            <TextBlock Text="{Binding L.VaultLocationHeading}"
-                                       FontWeight="SemiBold"
-                                       Foreground="White"
-                                       TextWrapping="Wrap"
-                                       Margin="0,10,0,0" />
-                            <TextBlock Text="{Binding L.VaultLocationHint}"
-                                       Foreground="#B0B0B0"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding VaultPath}"
-                                       Foreground="#D0D0D0"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
-                            <Button Content="{Binding L.VaultLocationChooseButton}"
-                                    Command="{Binding ChooseVaultLocationCommand}"
-                                    Background="#33FFFFFF"
-                                    Foreground="White"
-                                    HorizontalAlignment="Left" />
-                            <CheckBox Content="{Binding L.VaultLocationDoNotPersistLabel}"
-                                      IsChecked="{Binding DoNotPersistVaultLocation, Mode=TwoWay}"
-                                      Foreground="White" />
-                            <TextBlock Text="{Binding L.VaultLocationDoNotPersistHint}"
-                                       Foreground="#B0B0B0"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Spacing="4"
-                                    IsVisible="{Binding IsPcContainerDateSettingAvailable}">
-                            <CheckBox Content="{Binding L.PcRandomizeContainerDatesLabel}"
-                                      IsChecked="{Binding PcRandomizeContainerDatesEnabled, Mode=TwoWay}"
-                                      Foreground="White"
-                                      Margin="0,8,0,0" />
-                            <TextBlock Text="{Binding L.PcRandomizeContainerDatesHint}"
-                                       Foreground="#B0B0B0"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="{Binding L.ScreenshotProtectionLabel}"
-                                       FontWeight="SemiBold"
-                                       Foreground="White"
-                                       TextWrapping="Wrap"
-                                       Margin="0,10,0,0" />
-                            <TextBlock Text="{Binding L.ScreenshotProtectionHint}"
-                                       Foreground="#B0B0B0"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding ScreenshotProtectionStatusText}"
-                                       Foreground="#D0D0D0"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
-                            <Button Content="{Binding ScreenshotProtectionToggleButtonText}"
-                                    Command="{Binding BeginScreenshotProtectionChallengeCommand}"
-                                    Background="#33FFFFFF"
-                                    Foreground="White"
-                                    HorizontalAlignment="Left" />
-                        </StackPanel>
-                        <CheckBox Content="{Binding L.SecureKeyboardLabel}"
-                                  IsChecked="{Binding SecureKeyboardEnabled, Mode=TwoWay}"
-                                  Foreground="White"
-                                  Margin="0,8,0,0" />
-                        <TextBlock Text="{Binding L.SecureKeyboardHint}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <StackPanel Spacing="4"
-                                    IsVisible="{Binding IsScreenOffMaintenanceAvailable}">
-                            <CheckBox Content="{Binding L.CoverTrafficLabel}"
-                                      IsChecked="{Binding AutoCoverTrafficOnScreenOff, Mode=TwoWay}"
-                                      Foreground="White"
-                                      Margin="0,8,0,0" />
-                            <TextBlock Text="{Binding L.CoverTrafficHint}"
-                                       Foreground="#B0B0B0"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
-                            <CheckBox Content="{Binding L.MtimeFlipLabel}"
-                                      IsChecked="{Binding FlipMtimeOnScreenOff, Mode=TwoWay}"
-                                      Foreground="White"
-                                      Margin="0,8,0,0" />
-                            <TextBlock Text="{Binding L.MtimeFlipHint}"
-                                       Foreground="#B0B0B0"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Spacing="4"
-                                    IsVisible="{Binding IsAndroidPrivacyControlsAvailable}">
-                            <CheckBox Content="{Binding L.AccessibilityBlockLabel}"
-                                      IsChecked="{Binding IsAccessibilityBlocked, Mode=TwoWay}"
-                                      Foreground="White"
-                                      Margin="0,8,0,0" />
-                            <TextBlock Text="{Binding L.AccessibilityBlockSettingsHint}"
-                                       Foreground="#B0B0B0"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
-                            <CheckBox Content="{Binding L.TapjackingProtectionLabel}"
-                                      IsChecked="{Binding IsTapjackingProtectionEnabled, Mode=TwoWay}"
-                                      Foreground="White"
-                                      Margin="0,8,0,0" />
-                            <TextBlock Text="{Binding L.TapjackingProtectionSettingsHint}"
-                                       Foreground="#B0B0B0"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Spacing="6"
-                                    IsVisible="{Binding IsKeystoreHeaderAvailable}">
-                            <TextBlock Text="{Binding L.KeystoreHeaderLabel}"
-                                       FontWeight="SemiBold"
-                                       Foreground="White"
-                                       TextWrapping="Wrap"
-                                       Margin="0,10,0,0" />
-                            <TextBlock Text="{Binding L.KeystoreHeaderHint}"
-                                       Foreground="#B0B0B0"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding KeystoreStatusText}"
-                                       Foreground="#D0D0D0"
-                                       FontSize="12" />
-                            <Button Content="{Binding KeystoreToggleButtonText}"
-                                    Command="{Binding ToggleKeystoreHeaderCommand}"
-                                    IsEnabled="{Binding IsKeystoreHeaderAvailable}"
-                                    Background="#33FFFFFF"
-                                    Foreground="White"
-                                    HorizontalAlignment="Left" />
-                            <StackPanel Spacing="4"
+                        </Border>
+
+                        <!-- Vault location -->
+                        <Border Classes="card-compact" IsVisible="{Binding IsVaultLocationControlAvailable}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{Binding L.VaultLocationHeading}" Classes="section-title" />
+                                <TextBlock Text="{Binding L.VaultLocationHint}" Classes="caption" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding VaultPath}" Classes="secondary" TextWrapping="Wrap" />
+                                <Button Content="{Binding L.VaultLocationChooseButton}"
+                                        Command="{Binding ChooseVaultLocationCommand}"
+                                        Classes="small"
+                                        HorizontalAlignment="Left" />
+                                <CheckBox Content="{Binding L.VaultLocationDoNotPersistLabel}"
+                                          IsChecked="{Binding DoNotPersistVaultLocation, Mode=TwoWay}" />
+                                <TextBlock Text="{Binding L.VaultLocationDoNotPersistHint}"
+                                           Classes="caption"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Privacy & protection -->
+                        <Border Classes="card-compact">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="{Binding L.ScreenshotProtectionLabel}" Classes="section-title" />
+                                <TextBlock Text="{Binding L.ScreenshotProtectionHint}" Classes="caption" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding ScreenshotProtectionStatusText}" Classes="secondary" TextWrapping="Wrap" />
+                                <Button Content="{Binding ScreenshotProtectionToggleButtonText}"
+                                        Command="{Binding BeginScreenshotProtectionChallengeCommand}"
+                                        Classes="small"
+                                        HorizontalAlignment="Left" />
+
+                                <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,4" />
+
+                                <CheckBox Content="{Binding L.SecureKeyboardLabel}"
+                                          IsChecked="{Binding SecureKeyboardEnabled, Mode=TwoWay}" />
+                                <TextBlock Text="{Binding L.SecureKeyboardHint}" Classes="caption" TextWrapping="Wrap" />
+
+                                <StackPanel Spacing="6" IsVisible="{Binding IsScreenOffMaintenanceAvailable}">
+                                    <CheckBox Content="{Binding L.CoverTrafficLabel}"
+                                              IsChecked="{Binding AutoCoverTrafficOnScreenOff, Mode=TwoWay}" />
+                                    <TextBlock Text="{Binding L.CoverTrafficHint}" Classes="caption" TextWrapping="Wrap" />
+                                    <CheckBox Content="{Binding L.MtimeFlipLabel}"
+                                              IsChecked="{Binding FlipMtimeOnScreenOff, Mode=TwoWay}" />
+                                    <TextBlock Text="{Binding L.MtimeFlipHint}" Classes="caption" TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="6" IsVisible="{Binding IsAndroidPrivacyControlsAvailable}">
+                                    <CheckBox Content="{Binding L.AccessibilityBlockLabel}"
+                                              IsChecked="{Binding IsAccessibilityBlocked, Mode=TwoWay}" />
+                                    <TextBlock Text="{Binding L.AccessibilityBlockSettingsHint}" Classes="caption" TextWrapping="Wrap" />
+                                    <CheckBox Content="{Binding L.TapjackingProtectionLabel}"
+                                              IsChecked="{Binding IsTapjackingProtectionEnabled, Mode=TwoWay}" />
+                                    <TextBlock Text="{Binding L.TapjackingProtectionSettingsHint}" Classes="caption" TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="6" IsVisible="{Binding IsPcContainerDateSettingAvailable}">
+                                    <CheckBox Content="{Binding L.PcRandomizeContainerDatesLabel}"
+                                              IsChecked="{Binding PcRandomizeContainerDatesEnabled, Mode=TwoWay}" />
+                                    <TextBlock Text="{Binding L.PcRandomizeContainerDatesHint}" Classes="caption" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Key protection -->
+                        <Border Classes="card-compact" IsVisible="{Binding IsKeystoreHeaderAvailable}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{Binding L.KeystoreHeaderLabel}" Classes="section-title" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding L.KeystoreHeaderHint}" Classes="caption" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding KeystoreStatusText}" Classes="secondary" TextWrapping="Wrap" />
+                                <Button Content="{Binding KeystoreToggleButtonText}"
+                                        Command="{Binding ToggleKeystoreHeaderCommand}"
+                                        IsEnabled="{Binding IsKeystoreHeaderAvailable}"
+                                        Classes="small"
+                                        HorizontalAlignment="Left" />
+                                <Border Classes="notice-warning"
                                         IsVisible="{Binding IsCngNoPresenceCompatibilityAvailable}">
-                                <CheckBox Content="{Binding L.CngNoPresenceCompatibilityLabel}"
-                                          IsChecked="{Binding IsWindowsCngNoPresenceCompatEnabled, Mode=TwoWay}"
-                                          Foreground="#FFFFB74D"
-                                          Margin="0,6,0,0" />
-                                <TextBlock Text="{Binding L.CngNoPresenceCompatibilityHint}"
-                                           Foreground="#FFFFB74D"
+                                    <StackPanel Spacing="6">
+                                        <CheckBox Content="{Binding L.CngNoPresenceCompatibilityLabel}"
+                                                  IsChecked="{Binding IsWindowsCngNoPresenceCompatEnabled, Mode=TwoWay}"
+                                                  Foreground="{DynamicResource WarningBrush}" />
+                                        <TextBlock Text="{Binding L.CngNoPresenceCompatibilityHint}"
+                                                   Foreground="{DynamicResource WarningBrush}"
+                                                   FontSize="12"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding L.CngNoPresenceActiveWarning}"
+                                                   IsVisible="{Binding IsWindowsCngNoPresenceCompatEnabled}"
+                                                   Foreground="{DynamicResource DangerBrush}"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Convenience & media -->
+                        <Border Classes="card-compact">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{Binding L.LocalAutoUnlockLabel}" Classes="section-title" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding L.LocalAutoUnlockHint}" Classes="caption" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding LocalAutoUnlockStatusText}" Classes="secondary" TextWrapping="Wrap" />
+                                <Button Content="{Binding LocalAutoUnlockToggleButtonText}"
+                                        Command="{Binding ToggleLocalAutoUnlockCommand}"
+                                        Classes="small"
+                                        HorizontalAlignment="Left" />
+
+                                <StackPanel Spacing="6" IsVisible="{Binding IsVideoOverflowPickerAvailable}">
+                                    <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,4" />
+                                    <TextBlock Text="{Binding L.VideoOverflowSlotPickerLabel}" Classes="section-title" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding L.VideoOverflowSlotPickerHint}" Classes="caption" TextWrapping="Wrap" />
+                                    <CheckBox Content="{Binding L.VideoOverflowSlotPickerCheckbox}"
+                                              IsChecked="{Binding IsVideoOverflowSlotPickerEnabled, Mode=TwoWay}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- sntex exchange -->
+                        <Border Classes="card-compact" IsVisible="{Binding IsSntexExchangeAvailable}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{Binding L.SntexSectionHeading}" Classes="section-title" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding L.SntexSectionHint}" Classes="caption" TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="{Binding L.SntexExportButton}"
+                                            Command="{Binding ExportSntexCommand}"
+                                            IsEnabled="{Binding CanExportSntex}"
+                                            Classes="small" />
+                                    <Button Content="{Binding L.SntexImportButton}"
+                                            Command="{Binding ImportSntexCommand}"
+                                            IsEnabled="{Binding CanImportSntex}"
+                                            Classes="small" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding SntexError}"
+                                           IsVisible="{Binding HasSntexError}"
+                                           Foreground="{DynamicResource WarningBrush}"
                                            FontSize="12"
                                            TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding L.CngNoPresenceActiveWarning}"
-                                           IsVisible="{Binding IsWindowsCngNoPresenceCompatEnabled}"
-                                           Foreground="#FFFF8A65"
-                                           FontSize="12"
-                                           FontWeight="SemiBold"
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Danger Mode -->
+                        <Border Classes="notice-danger">
+                            <StackPanel Spacing="8">
+                                <CheckBox Content="{Binding L.DangerModeLabel}"
+                                          IsChecked="{Binding IsDangerModeEnabled, Mode=TwoWay}" />
+                                <TextBlock Text="{Binding L.DangerModeHint}" Classes="secondary" TextWrapping="Wrap" />
+                                <StackPanel Spacing="4" IsVisible="{Binding IsDangerEmergencyExitVisible}">
+                                    <Button Content="{Binding L.DangerEmergencyExitButton}"
+                                            Command="{Binding DangerEmergencyExitCommand}"
+                                            Classes="danger-solid small"
+                                            HorizontalAlignment="Left" />
+                                    <TextBlock Text="{Binding L.DangerEmergencyExitHint}"
+                                               Classes="caption"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <CheckBox Content="{Binding L.DangerEnhancedStressLabel}"
+                                          IsChecked="{Binding IsDangerEnhancedStressEnabled, Mode=TwoWay}"
+                                          IsVisible="{Binding IsDangerEnhancedStressOptionVisible}" />
+                                <TextBlock Text="{Binding L.DangerEnhancedStressHint}"
+                                           Classes="caption"
+                                           IsVisible="{Binding IsDangerEnhancedStressOptionVisible}"
+                                           TextWrapping="Wrap" />
+                                <CheckBox Content="{Binding L.DangerPcHoldKeyLabel}"
+                                          IsChecked="{Binding IsDangerPcHoldKeyEnabled, Mode=TwoWay}"
+                                          IsVisible="{Binding IsDangerPcHoldKeyOptionVisible}" />
+                                <TextBlock Text="{Binding L.DangerPcHoldKeyHint}"
+                                           Classes="caption"
+                                           IsVisible="{Binding IsDangerPcHoldKeyOptionVisible}"
                                            TextWrapping="Wrap" />
                             </StackPanel>
-                        </StackPanel>
-                        <TextBlock Text="{Binding L.LocalAutoUnlockLabel}"
-                                   FontWeight="SemiBold"
-                                   Foreground="White"
-                                   TextWrapping="Wrap"
-                                   Margin="0,10,0,0" />
-                        <TextBlock Text="{Binding L.LocalAutoUnlockHint}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding LocalAutoUnlockStatusText}"
-                                   Foreground="#D0D0D0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <Button Content="{Binding LocalAutoUnlockToggleButtonText}"
-                                Command="{Binding ToggleLocalAutoUnlockCommand}"
-                                Background="#33FFFFFF"
-                                Foreground="White"
-                                HorizontalAlignment="Left" />
-                        <StackPanel Spacing="4"
-                                    IsVisible="{Binding IsVideoOverflowPickerAvailable}">
-                            <TextBlock Text="{Binding L.VideoOverflowSlotPickerLabel}"
-                                       FontWeight="SemiBold"
-                                       Foreground="White"
-                                       TextWrapping="Wrap"
-                                       Margin="0,10,0,0" />
-                            <TextBlock Text="{Binding L.VideoOverflowSlotPickerHint}"
-                                       Foreground="#B0B0B0"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
-                            <CheckBox Content="{Binding L.VideoOverflowSlotPickerCheckbox}"
-                                      IsChecked="{Binding IsVideoOverflowSlotPickerEnabled, Mode=TwoWay}"
-                                      Foreground="White"
-                                      Margin="0,0,0,0" />
-                        </StackPanel>
-                        <StackPanel Spacing="6"
-                                    IsVisible="{Binding IsSntexExchangeAvailable}">
-                            <TextBlock Text="{Binding L.SntexSectionHeading}"
-                                       FontWeight="SemiBold"
-                                       Foreground="White"
-                                       TextWrapping="Wrap"
-                                       Margin="0,10,0,0" />
-                            <TextBlock Text="{Binding L.SntexSectionHint}"
-                                       Foreground="#B0B0B0"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Content="{Binding L.SntexExportButton}"
-                                        Command="{Binding ExportSntexCommand}"
-                                        IsEnabled="{Binding CanExportSntex}"
-                                        Background="#33FFFFFF"
-                                        Foreground="White" />
-                                <Button Content="{Binding L.SntexImportButton}"
-                                        Command="{Binding ImportSntexCommand}"
-                                        IsEnabled="{Binding CanImportSntex}"
-                                        Background="#33FFFFFF"
-                                        Foreground="White" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding SntexError}"
-                                       IsVisible="{Binding HasSntexError}"
-                                       Foreground="#FFFFB74D"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
+                        </Border>
+
                         <Button Content="{Binding L.CloseButton}"
                                 Command="{Binding CloseSettingsCommand}"
-                                Background="#33FFFFFF"
-                                Foreground="White"
                                 HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Center"
-                                Margin="0,8,0,0" />
+                                HorizontalContentAlignment="Center" />
                     </StackPanel>
                 </Border>
             </ScrollViewer>
         </Border>
 
+        <!-- ============================= MODALS ============================= -->
+
         <!-- Screenshot protection change challenge (Settings only) -->
-        <Border IsVisible="{Binding IsScreenshotProtectionChallengeVisible}" Background="#CC000000">
-            <Border Background="#FF1E1E1E"
-                    CornerRadius="10"
-                    Padding="20"
-                    Margin="24"
-                    MaxWidth="440"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="{Binding L.ScreenshotProtectionChallengeTitle}"
-                               FontSize="20"
-                               FontWeight="Bold"
-                               Foreground="White"
-                               TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding L.ScreenshotProtectionChallengeInstruction}"
-                               Foreground="#D0D0D0"
-                               FontSize="12"
-                               TextWrapping="Wrap" />
-                    <Border Background="#FF2A2A2A"
-                            CornerRadius="8"
+        <Border IsVisible="{Binding IsScreenshotProtectionChallengeVisible}" Background="{DynamicResource ScrimBrush}">
+            <Border Classes="dialog">
+                <StackPanel Spacing="16">
+                    <TextBlock Text="{Binding L.ScreenshotProtectionChallengeTitle}" Classes="dialog-title" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding L.ScreenshotProtectionChallengeInstruction}" Classes="secondary" TextWrapping="Wrap" />
+                    <Border Background="{DynamicResource SurfaceRaisedBrush}"
+                            CornerRadius="12"
                             Padding="8"
                             HorizontalAlignment="Center">
                         <views:RandomPositionChallengeControl x:Name="ScreenshotProtectionChallengeCanvas"
@@ -772,232 +1067,141 @@
                                                               HorizontalAlignment="Center"
                                                               VerticalAlignment="Center" />
                     </Border>
-                    <TextBlock Text="{Binding ScreenshotProtectionChallengeProgressText}"
-                               Foreground="#D0D0D0"
-                               FontSize="12" />
+                    <TextBlock Text="{Binding ScreenshotProtectionChallengeProgressText}" Classes="caption" />
                     <TextBlock Text="{Binding ScreenshotProtectionChallengeLockoutMessage}"
                                IsVisible="{Binding IsScreenshotProtectionChallengeLocked}"
-                               Foreground="#FFFFB74D"
+                               Foreground="{DynamicResource WarningBrush}"
                                FontSize="12"
                                TextWrapping="Wrap" />
                     <TextBlock Text="{Binding ScreenshotProtectionChallengeMessage}"
-                               Foreground="#FFFFB74D"
+                               Foreground="{DynamicResource WarningBrush}"
                                FontSize="12"
                                TextWrapping="Wrap" />
                     <Button Content="{Binding L.CancelButton}"
                             Command="{Binding CancelScreenshotProtectionChallengeCommand}"
-                            Background="#33FFFFFF"
-                            Foreground="White"
                             HorizontalAlignment="Right" />
                 </StackPanel>
             </Border>
         </Border>
 
         <!-- Create vault confirmation -->
-        <Border IsVisible="{Binding IsCreateConfirmVisible}" Background="#CC000000">
-            <Border Background="#FF1E1E1E"
-                    CornerRadius="10"
-                    Padding="20"
-                    Margin="24"
-                    MaxWidth="440"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="{Binding L.CreateConfirmTitle}"
-                               FontSize="20"
-                               FontWeight="Bold"
-                               Foreground="White" />
-                    <TextBlock Text="{Binding CreateConfirmSummary}"
-                               Foreground="#D0D0D0"
-                               TextWrapping="Wrap" />
+        <Border IsVisible="{Binding IsCreateConfirmVisible}" Background="{DynamicResource ScrimBrush}">
+            <Border Classes="dialog">
+                <StackPanel Spacing="16">
+                    <TextBlock Text="{Binding L.CreateConfirmTitle}" Classes="dialog-title" />
+                    <TextBlock Text="{Binding CreateConfirmSummary}" Classes="secondary" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding CreateConfirmSize}"
-                               Foreground="White"
                                FontWeight="SemiBold"
                                TextWrapping="Wrap" />
                     <TextBlock Text="{Binding L.CreateConfirmBaseCountReminder}"
-                               Foreground="#B0E0B0"
+                               Foreground="{DynamicResource SuccessBrush}"
                                FontSize="12"
                                TextWrapping="Wrap" />
                     <TextBlock Text="{Binding L.CreateConfirmNonRandomWarning}"
                                IsVisible="{Binding IsCreateRangeWarningVisible}"
-                               Foreground="#FFFFB74D"
+                               Classes="warning"
                                FontWeight="SemiBold"
                                FontSize="12"
                                TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding L.CreateConfirmWarning}"
-                               Foreground="#B0B0B0"
-                               FontSize="12"
-                               TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal"
-                                Spacing="8"
-                                HorizontalAlignment="Right">
+                    <TextBlock Text="{Binding L.CreateConfirmWarning}" Classes="caption" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                         <Button Content="{Binding L.CancelButton}"
-                                Command="{Binding CancelCreateVaultCommand}"
-                                Background="#33FFFFFF"
-                                Foreground="White" />
+                                Command="{Binding CancelCreateVaultCommand}" />
                         <Button Content="{Binding L.CreateConfirmButton}"
                                 Command="{Binding ConfirmCreateVaultCommand}"
-                                Background="#FF2D6CDF"
-                                Foreground="White" />
+                                Classes="primary" />
                     </StackPanel>
                 </StackPanel>
             </Border>
         </Border>
 
-        <!-- Activate Base confirmation (destructive: wipes existing Base content) -->
-        <Border IsVisible="{Binding IsActivateConfirmVisible}" Background="#CC000000">
-            <Border Background="#FF1E1E1E"
-                    CornerRadius="10"
-                    Padding="20"
-                    Margin="24"
-                    MaxWidth="440"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center">
-                <StackPanel Spacing="12">
+        <!-- Activate Base confirmation -->
+        <Border IsVisible="{Binding IsActivateConfirmVisible}" Background="{DynamicResource ScrimBrush}">
+            <Border Classes="dialog">
+                <StackPanel Spacing="16">
                     <TextBlock Text="{Binding L.ActivateConfirmTitle}"
-                               FontSize="20"
-                               FontWeight="Bold"
-                               Foreground="White"
+                               Classes="dialog-title"
                                TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding ActivateConfirmMessage}"
-                               Foreground="#D0D0D0"
-                               TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal"
-                                Spacing="8"
-                                HorizontalAlignment="Right">
+                    <TextBlock Text="{Binding ActivateConfirmMessage}" Classes="secondary" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                         <Button Content="{Binding L.CancelButton}"
-                                Command="{Binding CancelActivateBaseCommand}"
-                                Background="#33FFFFFF"
-                                Foreground="White" />
+                                Command="{Binding CancelActivateBaseCommand}" />
                         <Button Content="{Binding L.ActivateConfirmButton}"
                                 Command="{Binding ConfirmActivateBaseCommand}"
-                                Background="#FFB03030"
-                                Foreground="White" />
+                                Classes="danger-solid" />
                     </StackPanel>
                 </StackPanel>
             </Border>
         </Border>
 
         <!-- External link confirmation -->
-        <Border IsVisible="{Binding IsExternalLinkConfirmVisible}" Background="#CC000000">
-            <Border Background="#FF1E1E1E"
-                    CornerRadius="10"
-                    Padding="20"
-                    Margin="24"
-                    MaxWidth="440"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="{Binding L.ExternalLinkTitle}"
-                               FontSize="20"
-                               FontWeight="Bold"
-                               Foreground="White" />
-                    <TextBlock Text="{Binding L.ExternalLinkMessage}"
-                               Foreground="#D0D0D0"
-                               TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal"
-                                Spacing="8"
-                                HorizontalAlignment="Right">
+        <Border IsVisible="{Binding IsExternalLinkConfirmVisible}" Background="{DynamicResource ScrimBrush}">
+            <Border Classes="dialog">
+                <StackPanel Spacing="16">
+                    <TextBlock Text="{Binding L.ExternalLinkTitle}" Classes="dialog-title" />
+                    <TextBlock Text="{Binding L.ExternalLinkMessage}" Classes="secondary" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                         <Button Content="{Binding L.ExternalLinkCancelButton}"
-                                Command="{Binding CancelExternalLinkCommand}"
-                                Background="#33FFFFFF"
-                                Foreground="White" />
+                                Command="{Binding CancelExternalLinkCommand}" />
                         <Button Content="{Binding L.ExternalLinkOpenButton}"
                                 Command="{Binding ConfirmExternalLinkCommand}"
-                                Background="#FF2D6CDF"
-                                Foreground="White" />
+                                Classes="primary" />
                     </StackPanel>
                 </StackPanel>
             </Border>
         </Border>
 
-        <!-- Convenience auto-unlock warning/confirmation -->
-        <Border IsVisible="{Binding IsLocalAutoUnlockConfirmVisible}" Background="#E6141414">
-            <ScrollViewer>
-                <Border Background="#FF1E1E1E"
-                        CornerRadius="10"
-                        Padding="20"
-                        Margin="20"
-                        MaxWidth="480"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center">
-                    <StackPanel Spacing="12">
+        <!-- Convenience auto-unlock warning -->
+        <Border IsVisible="{Binding IsLocalAutoUnlockConfirmVisible}" Background="{DynamicResource ScrimBrush}">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <Border Classes="dialog">
+                    <StackPanel Spacing="16">
                         <TextBlock Text="{Binding L.LocalAutoUnlockConfirmTitle}"
-                                   FontSize="20"
-                                   FontWeight="Bold"
-                                   Foreground="White"
+                                   Classes="dialog-title"
                                    TextWrapping="Wrap" />
                         <TextBlock Text="{Binding L.LocalAutoUnlockConfirmWarning}"
-                                   Foreground="#D0D0D0"
-                                   FontSize="12"
+                                   Classes="secondary"
                                    TextWrapping="Wrap" />
                         <CheckBox Content="{Binding L.LocalAutoUnlockConfirmCheckbox}"
-                                  IsChecked="{Binding IsLocalAutoUnlockWarningAccepted, Mode=TwoWay}"
-                                  Foreground="White" />
-                        <StackPanel Orientation="Horizontal"
-                                    Spacing="8"
-                                    HorizontalAlignment="Right">
+                                  IsChecked="{Binding IsLocalAutoUnlockWarningAccepted, Mode=TwoWay}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                             <Button Content="{Binding L.CancelButton}"
-                                    Command="{Binding CancelLocalAutoUnlockEnableCommand}"
-                                    Background="#33FFFFFF"
-                                    Foreground="White" />
+                                    Command="{Binding CancelLocalAutoUnlockEnableCommand}" />
                             <Button Content="{Binding L.LocalAutoUnlockConfirmButton}"
                                     Command="{Binding ConfirmLocalAutoUnlockEnableCommand}"
                                     IsEnabled="{Binding IsLocalAutoUnlockWarningAccepted}"
-                                    Background="#FF9A4D1F"
-                                    Foreground="White" />
+                                    Classes="danger-solid" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
             </ScrollViewer>
         </Border>
 
-        <!-- .sntex export result: exchange key is shown once and must be acknowledged. -->
-        <Border IsVisible="{Binding IsSntexExportResultVisible}" Background="#F0141414">
-            <ScrollViewer>
-                <Border Background="#FF1E1E1E"
-                        CornerRadius="10"
-                        Padding="20"
-                        Margin="20"
-                        MaxWidth="480"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="{Binding L.SntexExportResultTitle}"
-                                   FontSize="22"
-                                   FontWeight="Bold"
-                                   Foreground="White" />
-                        <StackPanel Spacing="2">
-                            <TextBlock Text="{Binding L.SntexExportDestinationLabel}"
-                                       Foreground="#B0B0B0"
-                                       FontSize="12" />
-                            <TextBlock Text="{Binding SntexExportDestination}"
-                                       Foreground="#D0D0D0"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
+        <!-- sntex export result -->
+        <Border IsVisible="{Binding IsSntexExportResultVisible}" Background="{DynamicResource ScrimBrush}">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <Border Classes="dialog-wide">
+                    <StackPanel Spacing="16">
+                        <TextBlock Text="{Binding L.SntexExportResultTitle}" Classes="dialog-title" />
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{Binding L.SntexExportDestinationLabel}" Classes="caption" />
+                            <TextBlock Text="{Binding SntexExportDestination}" Classes="secondary" TextWrapping="Wrap" />
                         </StackPanel>
-                        <TextBlock Text="{Binding L.SntexExportExchangeKeyLabel}"
-                                   Foreground="White"
-                                   FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding L.SntexExportExchangeKeyLabel}" Classes="section-title" />
                         <TextBox Text="{Binding SntexExportExchangeKey}"
                                  IsReadOnly="True"
                                  TextWrapping="Wrap"
-                                 FontFamily="Consolas,monospace"
-                                 MinHeight="80"
+                                 FontFamily="JetBrains Mono, Consolas, monospace"
+                                 MinHeight="88"
                                  AcceptsReturn="True"
                                  input:TextInputOptions.IsSensitive="True" />
-                        <TextBlock Text="{Binding L.SntexExportResultDescription}"
-                                   Foreground="#D0D0D0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding L.SntexExportResultDescription}" Classes="caption" TextWrapping="Wrap" />
                         <CheckBox Content="{Binding L.SntexExportConfirmCheckbox}"
-                                  IsChecked="{Binding IsSntexExportKeyConfirmed, Mode=TwoWay}"
-                                  Foreground="White" />
+                                  IsChecked="{Binding IsSntexExportKeyConfirmed, Mode=TwoWay}" />
                         <Button Content="{Binding L.SntexExportResultCloseButton}"
                                 Command="{Binding ConfirmSntexExportResultCommand}"
                                 IsEnabled="{Binding IsSntexExportKeyConfirmed}"
-                                Background="#FF2D6CDF"
-                                Foreground="White"
+                                Classes="primary"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Center" />
                     </StackPanel>
@@ -1005,141 +1209,84 @@
             </ScrollViewer>
         </Border>
 
-        <!-- .sntex import: exchange-key entry -->
-        <Border IsVisible="{Binding IsSntexImportDialogVisible}" Background="#E6141414">
-            <ScrollViewer>
-                <Border Background="#FF1E1E1E"
-                        CornerRadius="10"
-                        Padding="20"
-                        Margin="20"
-                        MaxWidth="480"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="{Binding L.SntexImportDialogTitle}"
-                                   FontSize="20"
-                                   FontWeight="Bold"
-                                   Foreground="White"
-                                   TextWrapping="Wrap" />
-                        <StackPanel Spacing="2">
-                            <TextBlock Text="{Binding L.SntexImportSourceLabel}"
-                                       Foreground="#B0B0B0"
-                                       FontSize="12" />
-                            <TextBlock Text="{Binding SntexImportSourceName}"
-                                       Foreground="#D0D0D0"
-                                       FontSize="12"
-                                       TextWrapping="Wrap" />
+        <!-- sntex import key entry -->
+        <Border IsVisible="{Binding IsSntexImportDialogVisible}" Background="{DynamicResource ScrimBrush}">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <Border Classes="dialog-wide">
+                    <StackPanel Spacing="16">
+                        <TextBlock Text="{Binding L.SntexImportDialogTitle}" Classes="dialog-title" TextWrapping="Wrap" />
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{Binding L.SntexImportSourceLabel}" Classes="caption" />
+                            <TextBlock Text="{Binding SntexImportSourceName}" Classes="secondary" TextWrapping="Wrap" />
                         </StackPanel>
-                        <TextBlock Text="{Binding L.SntexImportKeyLabel}"
-                                   Foreground="White"
-                                   FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding L.SntexImportKeyLabel}" Classes="section-title" />
                         <TextBox Text="{Binding SntexImportExchangeKeyInput, Mode=TwoWay}"
                                  PlaceholderText="{Binding L.SntexImportKeyPlaceholder}"
                                  PasswordChar="*"
-                                 FontFamily="Consolas,monospace"
+                                 FontFamily="JetBrains Mono, Consolas, monospace"
                                  TextWrapping="Wrap"
                                  input:TextInputOptions.IsSensitive="True"
                                  input:TextInputOptions.ShowSuggestions="False"
                                  input:TextInputOptions.AutoCapitalization="False" />
-                        <TextBlock Text="{Binding L.SntexImportKeyHint}"
-                                   Foreground="#B0B0B0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding L.SntexImportKeyHint}" Classes="caption" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding SntexImportError}"
                                    IsVisible="{Binding HasSntexImportError}"
-                                   Foreground="#FFFFB74D"
+                                   Foreground="{DynamicResource WarningBrush}"
                                    FontSize="12"
                                    TextWrapping="Wrap" />
-                        <StackPanel Orientation="Horizontal"
-                                    Spacing="8"
-                                    HorizontalAlignment="Right">
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                             <Button Content="{Binding L.CancelButton}"
                                     Command="{Binding CancelSntexImportCommand}"
-                                    IsEnabled="{Binding CanImportSntex}"
-                                    Background="#33FFFFFF"
-                                    Foreground="White" />
+                                    IsEnabled="{Binding CanImportSntex}" />
                             <Button Content="{Binding L.SntexImportConfirmButton}"
                                     Command="{Binding ConfirmSntexImportCommand}"
                                     IsEnabled="{Binding CanImportSntex}"
-                                    Background="#FF2D6CDF"
-                                    Foreground="White" />
+                                    Classes="primary" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
             </ScrollViewer>
         </Border>
 
-        <!-- .sntex import: overwrite confirmation -->
-        <Border IsVisible="{Binding IsSntexImportOverwriteConfirmVisible}" Background="#E6141414">
-            <ScrollViewer>
-                <Border Background="#FF1E1E1E"
-                        CornerRadius="10"
-                        Padding="20"
-                        Margin="20"
-                        MaxWidth="480"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="{Binding L.SntexImportOverwriteTitle}"
-                                   FontSize="20"
-                                   FontWeight="Bold"
-                                   Foreground="White"
-                                   TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding SntexImportOverwriteMessage}"
-                                   Foreground="#D0D0D0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <StackPanel Orientation="Horizontal"
-                                    Spacing="8"
-                                    HorizontalAlignment="Right">
+        <!-- sntex import overwrite confirmation -->
+        <Border IsVisible="{Binding IsSntexImportOverwriteConfirmVisible}" Background="{DynamicResource ScrimBrush}">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <Border Classes="dialog">
+                    <StackPanel Spacing="16">
+                        <TextBlock Text="{Binding L.SntexImportOverwriteTitle}" Classes="dialog-title" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding SntexImportOverwriteMessage}" Classes="secondary" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                             <Button Content="{Binding L.CancelButton}"
-                                    Command="{Binding CancelSntexImportOverwriteCommand}"
-                                    Background="#33FFFFFF"
-                                    Foreground="White" />
+                                    Command="{Binding CancelSntexImportOverwriteCommand}" />
                             <Button Content="{Binding L.SntexImportOverwriteConfirmButton}"
                                     Command="{Binding ConfirmSntexImportOverwriteCommand}"
-                                    Background="#FFB03030"
-                                    Foreground="White" />
+                                    Classes="danger-solid" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
             </ScrollViewer>
         </Border>
 
-        <!-- Recovery key shown once after vault creation; must be acknowledged. -->
-        <Border IsVisible="{Binding IsRecoveryKeyDialogVisible}" Background="#F0141414">
-            <ScrollViewer>
-                <Border Background="#FF1E1E1E"
-                        CornerRadius="10"
-                        Padding="20"
-                        Margin="20"
-                        MaxWidth="480"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="{Binding L.RecoveryKeyDialogTitle}"
-                                   FontSize="22"
-                                   FontWeight="Bold"
-                                   Foreground="White" />
-                        <TextBlock Text="{Binding L.RecoveryKeyDialogDescription}"
-                                   Foreground="#C8C8C8"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
+        <!-- Recovery key shown once -->
+        <Border IsVisible="{Binding IsRecoveryKeyDialogVisible}" Background="{DynamicResource ScrimBrush}">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <Border Classes="dialog-wide">
+                    <StackPanel Spacing="16">
+                        <TextBlock Text="{Binding L.RecoveryKeyDialogTitle}" Classes="dialog-title" />
+                        <TextBlock Text="{Binding L.RecoveryKeyDialogDescription}" Classes="secondary" TextWrapping="Wrap" />
                         <TextBox Text="{Binding RecoveryKeyText}"
                                  IsReadOnly="True"
                                  TextWrapping="Wrap"
-                                 FontFamily="Consolas,monospace"
+                                 FontFamily="JetBrains Mono, Consolas, monospace"
                                  MinHeight="120"
                                  AcceptsReturn="True"
                                  input:TextInputOptions.IsSensitive="True" />
                         <CheckBox Content="{Binding L.RecoveryKeyConfirmCheckbox}"
-                                  IsChecked="{Binding IsRecoveryKeyConfirmed, Mode=TwoWay}"
-                                  Foreground="White" />
+                                  IsChecked="{Binding IsRecoveryKeyConfirmed, Mode=TwoWay}" />
                         <Button Content="{Binding L.RecoveryKeyConfirmButton}"
                                 Command="{Binding ConfirmRecoveryKeyCommand}"
                                 IsEnabled="{Binding IsRecoveryKeyConfirmed}"
-                                Background="#FF2D6CDF"
-                                Foreground="White"
+                                Classes="primary"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Center" />
                     </StackPanel>

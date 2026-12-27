@@ -63,6 +63,11 @@ public partial class BaseOperationsViewModel : ViewModelBase
     [ObservableProperty]
     private string _status = string.Empty;
 
+    public bool HasStatus => !string.IsNullOrWhiteSpace(Status);
+
+    partial void OnStatusChanged(string value)
+        => OnPropertyChanged(nameof(HasStatus));
+
     [ObservableProperty]
     private string _details = string.Empty;
 

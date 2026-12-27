@@ -5,14 +5,14 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:views="using:ShotNoTrack.Views"
-        mc:Ignorable="d" d:DesignWidth="480" d:DesignHeight="900"
+        mc:Ignorable="d" d:DesignWidth="1120" d:DesignHeight="740"
         x:Class="ShotNoTrack.Views.MainWindow"
         Icon="/Assets/AppIcon.ico"
         Title="Shot No Track"
-        Width="500"
-        Height="900"
-        MinWidth="420"
-        MinHeight="640"
+        Width="1120"
+        Height="740"
+        MinWidth="920"
+        MinHeight="620"
         WindowStartupLocation="CenterScreen">
         <views:MainView />
 </Window>
