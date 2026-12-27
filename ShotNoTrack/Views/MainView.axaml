@@ -181,11 +181,6 @@
                            TextWrapping="Wrap"
                            FontWeight="SemiBold" />
 
-                <TextBlock FontSize="11"
-                           Opacity="0.6"
-                           TextWrapping="Wrap"
-                           Margin="0,10,0,0"
-                           Text="{Binding L.PrototypeNotes}" />
             </StackPanel>
         </ScrollViewer>
 
