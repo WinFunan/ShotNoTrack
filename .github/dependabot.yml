@@ -35,6 +35,10 @@ updates:
       - dependency-name: "Microsoft.SourceLink.GitHub"
         update-types:
           - "version-update:semver-major"
+      # Avalonia 12.2.2 depends on SkiaSharp 3.119.4; revisit SkiaSharp 4.x when Avalonia adopts it.
+      - dependency-name: "SkiaSharp"
+        update-types:
+          - "version-update:semver-major"
     groups:
       nuget-minor-patch:
         patterns:
