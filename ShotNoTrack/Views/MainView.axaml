@@ -181,7 +181,7 @@
                                           Width="20" Height="20"
                                           Stretch="Uniform"
                                           VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding L.AboutTitle}"
+                                    <TextBlock Text="{Binding L.NavAbout}"
                                                Foreground="{DynamicResource TextSecondaryBrush}"
                                                FontSize="14"
                                                VerticalAlignment="Center"
@@ -342,21 +342,23 @@
                         CornerRadius="0,20,20,0"
                         ClipToBounds="True">
                     <Grid Margin="16,24,16,16" RowDefinitions="Auto,*,Auto" RowSpacing="16">
-                        <StackPanel Grid.Row="0" Spacing="14">
-                            <StackPanel Orientation="Horizontal" Spacing="12">
-                                <Border Classes="brand-mark">
+                        <StackPanel Grid.Row="0" Spacing="10">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Border Classes="brand-mark" Width="34" Height="34" CornerRadius="10">
                                     <TextBlock Text="S"
                                                Foreground="{DynamicResource AccentTextBrush}"
-                                               FontSize="18"
+                                               FontSize="16"
                                                FontWeight="SemiBold"
                                                HorizontalAlignment="Center"
                                                VerticalAlignment="Center" />
                                 </Border>
-                                <StackPanel VerticalAlignment="Center" Spacing="2">
-                                    <TextBlock Text="SHOT NO TRACK" FontSize="15" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding L.Subtitle}" Classes="caption" TextWrapping="Wrap" />
-                                </StackPanel>
+                                <TextBlock Text="Shot No Track"
+                                           FontSize="15"
+                                           FontWeight="SemiBold"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
                             </StackPanel>
+                            <TextBlock Text="{Binding L.Subtitle}" Classes="caption" TextWrapping="Wrap" />
                             <Border Height="1" Background="{DynamicResource DividerBrush}" />
                         </StackPanel>
 
@@ -435,7 +437,7 @@
                                           Width="20" Height="20"
                                           Stretch="Uniform"
                                           VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding L.AboutTitle}"
+                                    <TextBlock Text="{Binding L.NavAbout}"
                                                Foreground="{DynamicResource TextPrimaryBrush}"
                                                FontSize="14"
                                                VerticalAlignment="Center" />
@@ -646,7 +648,9 @@
                                     <TextBlock Text="{Binding L.OobeVaultLayoutPageTitle}" Classes="dialog-title" />
                                     <TextBlock Text="{Binding L.OobeVaultLayoutPageHint}" Classes="secondary" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                                <Grid ColumnDefinitions="*,*,*"
+                                      ColumnSpacing="12"
+                                      IsVisible="{Binding IsDesktopLayout}">
                                     <StackPanel Grid.Column="0" Spacing="8">
                                         <TextBlock Text="{Binding L.BaseCountLabel}" Classes="caption" TextWrapping="Wrap" />
                                         <TextBox Text="{Binding BaseCountText}" PlaceholderText="8" />
@@ -660,6 +664,20 @@
                                         <TextBox Text="{Binding SlotSizeKibText}" PlaceholderText="2048-10240" />
                                     </StackPanel>
                                 </Grid>
+                                <StackPanel Spacing="12" IsVisible="{Binding IsMobileLayout}">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="{Binding L.BaseCountLabel}" Classes="caption" TextWrapping="Wrap" />
+                                        <TextBox Text="{Binding BaseCountText}" PlaceholderText="8" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="{Binding L.SlotsPerBaseLabel}" Classes="caption" TextWrapping="Wrap" />
+                                        <TextBox Text="{Binding SlotsPerBaseText}" PlaceholderText="16" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="{Binding L.SlotSizeLabel}" Classes="caption" TextWrapping="Wrap" />
+                                        <TextBox Text="{Binding SlotSizeKibText}" PlaceholderText="2048-10240" />
+                                    </StackPanel>
+                                </StackPanel>
                             </StackPanel>
 
                             <!-- Step 3: Initialize Base 00 -->

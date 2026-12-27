@@ -545,6 +545,8 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string NavCamera => Pick("相机", "Camera");
 
+    public string NavAbout => Pick("关于", "About");
+
     public string NavNavigation => Pick("导航", "Navigation");
 
     public string NavExpand => Pick("展开导航", "Expand navigation");

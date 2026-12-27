@@ -227,7 +227,7 @@ public class CameraActivity : AppCompatActivity
             GravityFlags.Top);
         topParams.LeftMargin = Dp(16);
         topParams.RightMargin = Dp(16);
-        topParams.TopMargin = Dp(16);
+        topParams.TopMargin = Dp(32);
         root.AddView(topPanel, topParams);
 
         var bottomPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
