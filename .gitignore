@@ -3,6 +3,10 @@
 ##
 ## Get latest from https://github.com/github/gitignore/blob/master/VisualStudio.gitignore
 
+# Local AI-agent notes for this machine (never commit; see AGENTS.md)
+/agents.local.md
+/AGENTS.local.md
+
 # User-specific files
 *.rsuser
 *.suo
