@@ -221,16 +221,17 @@
                                 Padding="12,10"
                                 CornerRadius="12"
                                 IsVisible="{Binding HasStatus}">
-                            <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                                 <Ellipse Width="6" Height="6"
                                          Fill="{DynamicResource AccentBrush}"
                                          VerticalAlignment="Top"
                                          Margin="0,6,0,0" />
-                                <TextBlock Text="{Binding Status}"
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding Status}"
                                            Classes="secondary"
                                            TextWrapping="Wrap"
                                            VerticalAlignment="Center" />
-                            </StackPanel>
+                            </Grid>
                         </Border>
 
                         <Border Grid.Row="2" Classes="card" Padding="20">
