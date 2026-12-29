@@ -20,11 +20,26 @@ WinFunan Partial Licence.
 > stage. It is not a forensic-level "leave no trace" tool. Use it only in
 > compliance with the laws and regulations of your country or region.
 
+## Current preview
+
+- Package version: `0.1.0-preview.5`
+- Primary registry: [NuGet.org](https://www.nuget.org/packages/ShotNoTrack.Core)
+- Secondary registry: [GitHub Packages](https://github.com/WinFunan/ShotNoTrack/pkgs/nuget/ShotNoTrack.Core)
+- Source repository: [WinFunan/ShotNoTrack](https://github.com/WinFunan/ShotNoTrack)
+
+The preview includes the `.sntex` whole-vault exchange format, the Windows
+`.sntw` envelope profile with an inline CNG wrap slot, file timestamp
+obfuscation modes, slot clearing with free-slot guards, and the
+LGPL-3.0-or-later split license. Public APIs and the vault format may still
+change before `1.0.0`.
+
 ## Target framework
 
 - `net10.0` (.NET 10)
 
 ## Install
+
+### NuGet.org (recommended)
 
 ```bash
 dotnet add package ShotNoTrack.Core --prerelease
@@ -35,6 +50,26 @@ or pin the preview version explicitly:
 ```bash
 dotnet add package ShotNoTrack.Core --version 0.1.0-preview.5
 ```
+
+### GitHub Packages (optional secondary registry)
+
+GitHub Packages mirrors the NuGet.org package. GitHub Packages requires GitHub
+authentication even for public packages, so configure a classic personal
+access token with `read:packages` (or `GITHUB_TOKEN` in GitHub Actions) before
+restoring:
+
+```bash
+dotnet nuget add source "https://nuget.pkg.github.com/WinFunan/index.json" \
+  --name github-shotnotrack \
+  --username <github-username> \
+  --password <github-token-with-read-packages> \
+  --store-password-in-clear-text
+
+dotnet add package ShotNoTrack.Core --version 0.1.0-preview.5 --source github-shotnotrack
+```
+
+NuGet.org remains the primary public registry and also hosts the symbol
+package (`.snupkg`); GitHub Packages is provided as a secondary source.
 
 ## Quick start
 
@@ -131,6 +166,8 @@ and Windows desktop UI exposes `.sntex` import/export entry points.
 
 ## Documentation
 
+- [NuGet.org package](https://www.nuget.org/packages/ShotNoTrack.Core)
+- [GitHub Packages feed](https://github.com/WinFunan/ShotNoTrack/pkgs/nuget/ShotNoTrack.Core)
 - [Core API reference (GitHub Pages)](https://winfunan.github.io/ShotNoTrack/core-api/)
 - [Project README](https://github.com/WinFunan/ShotNoTrack/blob/main/README.en.md)
 - [Threat model and technical design](https://github.com/WinFunan/ShotNoTrack/blob/main/THREAT_MODEL.en.md)

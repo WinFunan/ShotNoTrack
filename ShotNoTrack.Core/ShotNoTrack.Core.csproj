@@ -23,7 +23,7 @@
     <PackageLicenseExpression>LGPL-3.0-or-later</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
-    <PackageReleaseNotes>Initial preview package for the LGPL-3.0-or-later ShotNoTrack.Core library. Public API and vault format may change before 1.0.0.</PackageReleaseNotes>
+    <PackageReleaseNotes>Preview package for the LGPL-3.0-or-later ShotNoTrack.Core library, including .sntex whole-vault exchange, the Windows .sntw envelope profile with inline CNG wrap slot, file timestamp obfuscation modes, and slot clearing with free-slot guards. Public API and vault format may change before 1.0.0; not independently security-audited.</PackageReleaseNotes>
 
     <!-- Reproducible, source-linked package and symbol package. -->
     <PublishRepositoryUrl>true</PublishRepositoryUrl>

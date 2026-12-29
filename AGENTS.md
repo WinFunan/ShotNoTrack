@@ -167,6 +167,10 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
   发布 tag 必须是 `core-v<package-version>`，例如 `core-v0.1.0-preview.5`。
 - NuGet 包只包含 `ShotNoTrack.Core/` 及 `licenses/` 下的许可/声明与 icon/README，
   不要把 UI/Android/Desktop 代码或 WFPL 资源打入包中。
+- `nuget` 环境审批后的发布 job 同时推送：nuget.org 为主仓库（`.nupkg` + `.snupkg`，
+  OIDC Trusted Publishing），GitHub Packages 为次级镜像（仅 `.nupkg`，使用带
+  `packages: write` 的 `GITHUB_TOKEN`）。GitHub Packages 即使公开包也需要 GitHub 认证
+  （classic PAT 的 `read:packages` 或 Actions 中 `GITHUB_TOKEN`）才能还原；不要把它写成匿名源。
 
 ## 安全与密码学不变量（修改前必读）
 
@@ -293,8 +297,8 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
   当前 InnoSetup 路径不自动 Authenticode 签名，也不生成 SLSA Artifact Attestation。
 - `.github/workflows/android-emulator.yml`：每周 API 29 模拟器 OOBE/隐私门禁冒烟 + 10x fuzz，
   只读权限，不上传资产。
-- `.github/workflows/nuget.yml`：`core-v<version>` tag 触发 Core 测试、pack 与 NuGet 发布；
-  需要 `nuget` 环境保护/审批配置。
+- `.github/workflows/nuget.yml`：`core-v<version>` tag 触发 Core 测试、pack 与发布；
+  `nuget` 环境保护/审批后同时发布到 nuget.org（主）与 GitHub Packages（次级镜像，仅 nupkg）。
 - `.github/workflows/codeql.yml` 与 `.github/workflows/PagesUpload.yml`：分别做代码扫描与
   `docs/` 的 GitHub Pages 发布（目前只发布 Core API 文档与 `index.html`；使用最小权限和固定 SHA 的
   Actions）。
