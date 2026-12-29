@@ -102,7 +102,7 @@ Windows 桌面端的构建、MSIX/InnoSetup 打包、签名/自签名安装与�
 - [SNTEX.md](SNTEX.md) — `.sntex` 整 Vault 交换格式、一次性密钥与抗差分设计
 - [Core API 文档（GitHub Pages）](https://winfunan.github.io/ShotNoTrack/core-api/) — `ShotNoTrack.Core` 公开 API 参考（由 `docs/` 发布）
 - [Windows 桌面端、MSIX 与 InnoSetup](WINDOWS.md) — Windows 桌面端能力、限制、构建/签名/安装与验证状态
-- [路线图与后续设计](THREAT_MODEL.md#6-后续路线与技术设计) — KeySlot、槽级隐写、悬浮窗拍摄等设计目标
+- [路线图与后续设计](THREAT_MODEL.md#6-后续路线与技术设计) — 简易模式、KeySlot、槽级隐写、悬浮窗拍摄等设计目标
 
 ### 许可
 
@@ -212,7 +212,7 @@ For building the Windows desktop app, MSIX/InnoSetup packaging, signing, the sel
 - [SNTEX.md](SNTEX.md) — `.sntex` whole-vault exchange format, one-time key and anti-differential design
 - [Core API reference (GitHub Pages)](https://winfunan.github.io/ShotNoTrack/core-api/) — `ShotNoTrack.Core` public API reference published from `docs/`
 - [Windows desktop, MSIX & InnoSetup](WINDOWS.md) — Windows desktop capabilities, limitations, build/sign/install and validation status
-- [Roadmap and future design](THREAT_MODEL.en.md#6-future-work-and-technical-design) — KeySlot, slot-level steganography, floating-window capture, etc.
+- [Roadmap and future design](THREAT_MODEL.en.md#6-future-work-and-technical-design) — simple mode, KeySlot, slot-level steganography, floating-window capture, etc.
 
 ### License
 

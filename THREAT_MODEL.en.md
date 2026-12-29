@@ -270,6 +270,7 @@ An unused Slot's entire record is random bytes; without the Base private key, us
 
 ### Next steps
 
+- [ ] Simple mode (OOBE-only selection; upper-layer wrapper around 4 Bases, capture buffer Base, total-space presets and hidden additional albums; see below)
 - [ ] KeySlot redesign and slot-level steganography (below)
 - [ ] Log-structured random placement inside the single container + encrypted index to reduce block-level localization
 - [ ] Full cover traffic (fake Slot writes / log-structured layout), backup/index exclusion
@@ -285,6 +286,19 @@ An unused Slot's entire record is random bytes; without the Base private key, us
 - [ ] After the Activity ends, a Service keeps holding the camera and vault; remove floating window/notification on stop/close
 - [ ] Verify Android 15/16 background start restrictions, FGS notifications, camera green dot/Privacy Dashboard, OEM background policies
 - [ ] Position as "quick capture without leaving the current app"; do not promise bypassing screen time or hiding camera-use traces
+
+#### Simple mode (upper-layer wrapper, OOBE-only selection)
+
+> Design goals only, not yet implemented. Simple mode is selectable only during OOBE when creating a Vault; existing Vaults are not converted and advanced mode is unchanged. The underlying Vault/Core does not store "buffer/main album/additional album" roles and its container format is not modified.
+
+- [ ] **OOBE-only mode selection**: when creating a new Vault, choose "Simple mode" or "Advanced mode"; simple mode always creates 4 Bases using the standard v4 layout with no role fields or plaintext role metadata in the container.
+- [ ] **Three total-space presets**: offer 3 presets by total Vault space (initial candidates: ~1 GiB = 4 × 32 Slots × 8 MiB; ~2 GiB = 4 × 64 Slots × 8 MiB; ~3.75 GiB = 4 × 96 Slots × 10 MiB). Because every Base shares the same `SlotsPerBase`/`SlotBodySize`, capacity is divided equally across Bases and never varies by role; final preset values will be confirmed before implementation against creation time, mobile storage and the `VaultConfig` total-size limit.
+- [ ] **Upper-layer role assignment**: one of the 4 Bases is the fixed "capture buffer"; one of the remaining 3 is randomly designated the "main album" (explained to the user only during initial creation; the Core is unaware of roles); the other 2 are optional "additional albums". Randomize the Base index behind each role; store role/enabled metadata only in the app layer without exposing it in plaintext and never write it into the Vault container.
+- [ ] **Buffer Base password custody**: generate a random buffer Base password at creation and wrap it with an Android Keystore or Windows CNG platform key; never write the password or logs in plaintext. Keep the existing user-presence gate and the Windows TPM-only / no-silent-software-KSP security boundary; keep only the unlocked session in memory and clear it on screen lock, exit or Danger Mode. If the platform key is lost, buffer contents cannot be recovered; the main album/additional albums remain protected by their own passwords and the recovery-key flow, which must be briefly explained during creation.
+- [ ] **Main camera writes to the buffer only**: simple-mode main camera hides Base/Slot selectors and always writes into an automatically chosen free Slot in the buffer Base. Preflight photo/sharded-video capacity before capture; show a transfer/delete reminder at threshold and block further capture when the buffer is full. Never automatically overwrite existing content; deletion requires confirmation and the existing secure clear/overwrite path.
+- [ ] **Cross-Base transfer**: add a generic, role-agnostic Slot copy/move capability for the upper layer covering single-Slot photos and sharded videos. Write and verify the destination album's free Slot first, then clear the buffer source Slot; a failure or crash may leave duplicates but must not clear the source first and lose data. Do not claim an atomic transaction or write plaintext temporary files.
+- [ ] **Additional albums require password discovery**: the two additional albums can be optionally enabled at creation, each with an independent password; once enabled they expose no name, existence or enabled status on the simple-mode home screen and require a correct password to be detected and unlocked. Wrong, empty and unconfigured states should produce indistinguishable failures without revealing the Base index or existence, with comparable probing cost. The underlying Vault still contains 4 Bases; do not describe UI-level hiding as cryptographic hiding, and keep advanced-mode recovery/unlock boundaries consistent with simple-mode copy.
+- [ ] **Validation and docs**: add Core cross-Base transfer tests, Keystore/CNG custody tests, Android/Windows UI smoke tests; synchronize bilingual user copy, threat model and OOBE explanations, documenting buffer transience, platform-key-loss consequences, residual role-metadata risks and the fact that existing Vaults cannot be converted.
 
 #### KeySlot and slot-level steganography (replacing the reserved-area approach)
 
