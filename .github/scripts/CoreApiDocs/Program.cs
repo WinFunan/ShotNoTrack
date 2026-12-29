@@ -108,7 +108,6 @@ internal static class Program
 
         File.WriteAllText(Path.Combine(assetsDir, "site.css"), SiteCss, new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(outputDir, ".nojekyll"), string.Empty, new UTF8Encoding(false));
-        File.WriteAllText(Path.Combine(outputDir, "index.html"), RenderLanding(types.Count, version), new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(apiDir, "index.html"), RenderApiIndex(types, version), new UTF8Encoding(false));
 
         foreach (var type in types)
@@ -116,8 +115,19 @@ internal static class Program
             File.WriteAllText(Path.Combine(apiDir, $"{type.Slug}.html"), RenderTypePage(type, types), new UTF8Encoding(false));
         }
 
+        var privacyZhPath = Path.Combine(repoRoot, "PRIVACY.md");
+        var privacyEnPath = Path.Combine(repoRoot, "PRIVACY.en.md");
+        if (!File.Exists(privacyZhPath) || !File.Exists(privacyEnPath))
+        {
+            Console.Error.WriteLine("Privacy policy sources (PRIVACY.md / PRIVACY.en.md) were not found.");
+            return 1;
+        }
+
+        File.WriteAllText(Path.Combine(outputDir, "privacy.html"), RenderPrivacyPage(File.ReadAllText(privacyZhPath), chinese: true), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(outputDir, "privacy.en.html"), RenderPrivacyPage(File.ReadAllText(privacyEnPath), chinese: false), new UTF8Encoding(false));
+
         var memberCount = types.Sum(t => t.Members.Count);
-        Console.WriteLine($"Generated Core API documentation ({version}): {types.Count} types, {memberCount} members -> {apiDir}");
+        Console.WriteLine($"Generated Core API documentation ({version}): {types.Count} types, {memberCount} members -> {apiDir}; privacy policy pages -> {outputDir}");
         return 0;
     }
 
@@ -1183,7 +1193,8 @@ internal static class Program
         sb.Append("<header class=\"site-header\">\n<div class=\"header-inner\">\n");
         sb.Append($"<a class=\"brand\" href=\"{rootPrefix}index.html\"><img src=\"{rootPrefix}assets/icon.png\" alt=\"\" width=\"30\" height=\"30\"><span>Shot No Track</span></a>\n");
         sb.Append("<nav class=\"top-nav\" aria-label=\"Primary\">");
-        sb.Append($"<a href=\"{rootPrefix}index.html\">Docs</a>");
+        sb.Append($"<a href=\"{rootPrefix}index.html?lang=en\">Home</a>");
+        sb.Append($"<a href=\"{rootPrefix}privacy.en.html\">Privacy</a>");
         sb.Append($"<a href=\"{rootPrefix}core-api/index.html\">Core API</a>");
         sb.Append($"<a href=\"{GithubUrl}\">GitHub</a>");
         sb.Append($"<a href=\"{GithubUrl}/blob/main/LICENSE\">License</a>");
@@ -1198,7 +1209,7 @@ internal static class Program
     {
         var sb = new StringBuilder();
         sb.Append("<aside class=\"sidebar\" aria-label=\"Core API navigation\">");
-        sb.Append("<a class=\"sidebar-home\" href=\"../index.html\">← Docs home</a>");
+        sb.Append("<a class=\"sidebar-home\" href=\"../index.html?lang=en\">← Home</a>");
         sb.Append("<a class=\"sidebar-title\" href=\"index.html\">ShotNoTrack.Core</a>");
         sb.Append("<div class=\"sidebar-label\">API Reference</div>");
         sb.Append("<ul class=\"type-nav\">");
@@ -1211,26 +1222,210 @@ internal static class Program
         return sb.ToString();
     }
 
-    private static string RenderLanding(int typeCount, string version)
+    private static string RenderPrivacyPage(string markdown, bool chinese)
     {
+        var language = chinese ? "zh-CN" : "en";
+        var title = chinese ? "隐私政策 — Shot No Track" : "Privacy Policy — Shot No Track";
+        var description = chinese
+            ? "Shot No Track 隐私政策：本地优先的隐私相机与加密存储。"
+            : "Shot No Track privacy policy for the local-first privacy camera and encrypted vault.";
         var sb = new StringBuilder();
-        sb.Append(RenderHeader("Shot No Track — Core API Docs", "Shot No Track Core library API documentation.", string.Empty));
-        sb.Append("<main id=\"main\" class=\"landing\">\n");
-        sb.Append("<section class=\"hero\">\n");
-        sb.Append("<div class=\"eyebrow\">Documentation</div>\n");
-        sb.Append("<h1>Shot No Track <span>Core API</span></h1>\n");
-        sb.Append("<p class=\"lead\">API reference for the local-first, plausible-deniability encrypted vault and media-storage engine that powers Shot No Track on Android and Windows desktop.</p>\n");
-        sb.Append("<div class=\"hero-actions\"><a class=\"button primary\" href=\"core-api/index.html\">Browse Core API →</a><a class=\"button\" href=\"" + GithubUrl + "\">GitHub Repository</a></div>\n");
-        sb.Append($"<div class=\"chip-row\"><span class=\"chip\">Package <code>ShotNoTrack.Core</code></span><span class=\"chip\">Version <code>{HtmlEncode(version)}</code></span><span class=\"chip\">Target <code>net10.0</code></span><span class=\"chip\">License <code>LGPL-3.0-or-later</code></span></div>\n");
-        sb.Append("</section>\n");
-        sb.Append("<section class=\"landing-grid\">\n");
-        sb.Append($"<article class=\"panel\"><h2>Currently published</h2><p>This site currently contains only the <code>ShotNoTrack.Core</code> API reference: {typeCount} public types covering the vault engine, media sanitization, sharding, secure buffers and the <code>.sntex</code> whole-vault exchange format.</p><p><a class=\"text-link\" href=\"core-api/index.html\">Open the Core API reference →</a></p></article>\n");
-        sb.Append("<article class=\"panel\"><h2>Project documentation</h2><p>Application architecture, Windows/MSIX notes, the threat model, the <code>.sntex</code> wire format, privacy policy and licensing are maintained in the repository.</p><p class=\"muted\">Core docs are generated from public API metadata and XML documentation comments in <code>ShotNoTrack.Core</code>. The app is an early prototype and has not undergone an independent security audit.</p></article>\n");
-        sb.Append("</section>\n");
-        sb.Append("</main>\n");
-        sb.Append(RenderFooter());
+        sb.Append("<!doctype html>\n<html lang=\"").Append(language).Append("\">\n<head>\n");
+        sb.Append("<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
+        sb.Append($"<title>{HtmlEncode(title)}</title>\n");
+        sb.Append($"<meta name=\"description\" content=\"{HtmlEncode(description)}\">\n");
+        sb.Append("<link rel=\"icon\" href=\"assets/icon.png\" type=\"image/png\">\n");
+        sb.Append("<link rel=\"stylesheet\" href=\"assets/site.css\">\n");
+        sb.Append("<link rel=\"stylesheet\" href=\"assets/product.css\">\n");
+        sb.Append("</head>\n<body>\n");
+        sb.Append(chinese ? "<a class=\"skip-link\" href=\"#main\">跳到正文</a>\n" : "<a class=\"skip-link\" href=\"#main\">Skip to content</a>\n");
+        sb.Append("<header class=\"site-header\">\n<div class=\"header-inner\">\n");
+        sb.Append($"<a class=\"brand\" href=\"index.html\"><img src=\"assets/icon.png\" alt=\"\" width=\"30\" height=\"30\"><span>Shot No Track</span></a>\n");
+        sb.Append("<nav class=\"top-nav\" aria-label=\"Primary\">");
+        sb.Append(chinese
+            ? "<a href=\"index.html\">首页</a><a href=\"index.html#features\">功能</a><a href=\"index.html#screenshots\">截图</a><a href=\"index.html#download\">下载</a><a href=\"privacy.html\" aria-current=\"page\">隐私政策</a><a href=\"core-api/index.html\">Core API</a><a href=\"" + GithubUrl + "\">GitHub</a><a class=\"lang-switch\" href=\"privacy.en.html\" lang=\"en\">English</a>"
+            : "<a href=\"index.html?lang=en\">Home</a><a href=\"index.html?lang=en#features-en\">Features</a><a href=\"index.html?lang=en#screenshots-en\">Screenshots</a><a href=\"index.html?lang=en#download-en\">Download</a><a href=\"privacy.en.html\" aria-current=\"page\">Privacy</a><a href=\"core-api/index.html\">Core API</a><a href=\"" + GithubUrl + "\">GitHub</a><a class=\"lang-switch\" href=\"privacy.html\" lang=\"zh-CN\">简体中文</a>");
+        sb.Append("</nav>\n</div>\n</header>\n");
+        sb.Append("<main id=\"main\" class=\"policy-page\">\n<article class=\"policy panel\">\n");
+        sb.Append(RenderPrivacyMarkdown(markdown));
+        sb.Append("</article>\n</main>\n");
+        sb.Append(chinese
+            ? "<footer class=\"site-footer\"><div class=\"footer-inner\"><span>Shot No Track · 早期预览，尚未经过独立安全审计。</span><span><a href=\"https://github.com/WinFunan/ShotNoTrack\">GitHub</a> · <a href=\"index.html\">返回首页</a></span></div></footer>\n"
+            : "<footer class=\"site-footer\"><div class=\"footer-inner\"><span>Shot No Track · Early preview, not independently security-audited.</span><span><a href=\"https://github.com/WinFunan/ShotNoTrack\">GitHub</a> · <a href=\"index.html?lang=en\">Back to home</a></span></div></footer>\n");
         sb.Append("</body>\n</html>\n");
         return sb.ToString();
+    }
+
+    private static string RenderPrivacyMarkdown(string markdown)
+    {
+        var lines = markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+        var sb = new StringBuilder();
+        var paragraph = new List<string>();
+        var listItems = new List<string>();
+
+        void FlushParagraph()
+        {
+            if (paragraph.Count == 0)
+            {
+                return;
+            }
+            sb.Append("<p>").Append(RenderInlineMarkdown(string.Join(" ", paragraph))).Append("</p>\n");
+            paragraph.Clear();
+        }
+
+        void FlushList()
+        {
+            if (listItems.Count == 0)
+            {
+                return;
+            }
+            sb.Append("<ul>\n");
+            foreach (var item in listItems)
+            {
+                sb.Append("<li>").Append(RenderInlineMarkdown(item)).Append("</li>\n");
+            }
+            sb.Append("</ul>\n");
+            listItems.Clear();
+        }
+
+        foreach (var rawLine in lines)
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0)
+            {
+                FlushParagraph();
+                FlushList();
+                continue;
+            }
+
+            if (line.StartsWith("### ", StringComparison.Ordinal))
+            {
+                FlushParagraph();
+                FlushList();
+                sb.Append("<h3>").Append(RenderInlineMarkdown(line[4..].Trim())).Append("</h3>\n");
+            }
+            else if (line.StartsWith("## ", StringComparison.Ordinal))
+            {
+                FlushParagraph();
+                FlushList();
+                sb.Append("<h2>").Append(RenderInlineMarkdown(line[3..].Trim())).Append("</h2>\n");
+            }
+            else if (line.StartsWith("# ", StringComparison.Ordinal))
+            {
+                FlushParagraph();
+                FlushList();
+                sb.Append("<h1 class=\"page-title\">").Append(RenderInlineMarkdown(line[2..].Trim())).Append("</h1>\n");
+            }
+            else if (line.StartsWith("- ", StringComparison.Ordinal))
+            {
+                FlushParagraph();
+                listItems.Add(line[2..].Trim());
+            }
+            else
+            {
+                FlushList();
+                paragraph.Add(line);
+            }
+        }
+
+        FlushParagraph();
+        FlushList();
+        return sb.ToString();
+    }
+
+    private static string RenderInlineMarkdown(string text)
+    {
+        var sb = new StringBuilder();
+        for (var i = 0; i < text.Length;)
+        {
+            if (text[i] == '`')
+            {
+                var end = text.IndexOf('`', i + 1);
+                if (end > i)
+                {
+                    sb.Append("<code>").Append(HtmlEncode(text[(i + 1)..end])).Append("</code>");
+                    i = end + 1;
+                    continue;
+                }
+            }
+
+            if (i + 1 < text.Length && text[i] == '*' && text[i + 1] == '*')
+            {
+                var end = text.IndexOf("**", i + 2, StringComparison.Ordinal);
+                if (end > i + 1)
+                {
+                    sb.Append("<strong>").Append(RenderInlineMarkdown(text[(i + 2)..end])).Append("</strong>");
+                    i = end + 2;
+                    continue;
+                }
+            }
+
+            if (text[i] == '[')
+            {
+                var closeBracket = text.IndexOf(']', i + 1);
+                if (closeBracket > i && closeBracket + 1 < text.Length && text[closeBracket + 1] == '(')
+                {
+                    var closeParen = text.IndexOf(')', closeBracket + 2);
+                    if (closeParen > closeBracket + 1)
+                    {
+                        var label = text[(i + 1)..closeBracket];
+                        var url = ResolvePrivacyLink(text[(closeBracket + 2)..closeParen]);
+                        sb.Append("<a href=\"").Append(HtmlEncode(url)).Append("\">").Append(RenderInlineMarkdown(label)).Append("</a>");
+                        i = closeParen + 1;
+                        continue;
+                    }
+                }
+            }
+
+            if (text[i] == '<')
+            {
+                var end = text.IndexOf('>', i + 1);
+                if (end > i)
+                {
+                    var inner = text[(i + 1)..end];
+                    if (inner.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                        inner.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                        inner.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        sb.Append("<a href=\"").Append(HtmlEncode(inner)).Append("\">").Append(HtmlEncode(inner)).Append("</a>");
+                        i = end + 1;
+                        continue;
+                    }
+                }
+            }
+
+            var next = i + 1;
+            while (next < text.Length && text[next] is not ('`' or '[' or '<' or '*'))
+            {
+                next++;
+            }
+
+            sb.Append(HtmlEncode(text[i..next]));
+            i = next;
+        }
+
+        return sb.ToString();
+    }
+
+    private static string ResolvePrivacyLink(string rawUrl)
+    {
+        var url = rawUrl.Trim();
+        if (url.Equals("PRIVACY.md", StringComparison.OrdinalIgnoreCase))
+        {
+            return "privacy.html";
+        }
+        if (url.Equals("PRIVACY.en.md", StringComparison.OrdinalIgnoreCase))
+        {
+            return "privacy.en.html";
+        }
+        if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+            url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) ||
+            url.StartsWith('#'))
+        {
+            return url;
+        }
+        return $"{GithubUrl}/blob/main/{url.TrimStart('/')}";
     }
 
     private static string RenderApiIndex(IReadOnlyList<TypeInfo> types, string version)
@@ -1240,7 +1435,7 @@ internal static class Program
         sb.Append("<div class=\"layout\">\n");
         sb.Append(RenderSidebar(types, null));
         sb.Append("<main id=\"main\" class=\"content\">\n");
-        sb.Append("<nav class=\"breadcrumb\" aria-label=\"Breadcrumb\"><a href=\"../index.html\">Docs</a><span>/</span><span>Core API</span></nav>\n");
+        sb.Append("<nav class=\"breadcrumb\" aria-label=\"Breadcrumb\"><a href=\"../index.html?lang=en\">Home</a><span>/</span><span>Core API</span></nav>\n");
         sb.Append("<h1 class=\"page-title\">ShotNoTrack.Core API</h1>\n");
         sb.Append($"<p class=\"lead\">Public API reference for <code>ShotNoTrack.Core</code> {HtmlEncode(version)} (<code>net10.0</code>, <code>LGPL-3.0-or-later</code>).</p>\n");
         sb.Append("<div class=\"notice\"><strong>Experimental preview.</strong> The public API and vault format may change before <code>1.0.0</code>. This library has not undergone an independent security audit; do not use it as the sole archive for sensitive material.</div>\n");
@@ -1278,7 +1473,7 @@ internal static class Program
         sb.Append("<div class=\"layout\">\n");
         sb.Append(RenderSidebar(types, type.Slug));
         sb.Append("<main id=\"main\" class=\"content\">\n");
-        sb.Append("<nav class=\"breadcrumb\" aria-label=\"Breadcrumb\"><a href=\"../index.html\">Docs</a><span>/</span><a href=\"index.html\">Core API</a><span>/</span><span>" + HtmlEncode(type.Name) + "</span></nav>\n");
+        sb.Append("<nav class=\"breadcrumb\" aria-label=\"Breadcrumb\"><a href=\"../index.html?lang=en\">Home</a><span>/</span><a href=\"index.html\">Core API</a><span>/</span><span>" + HtmlEncode(type.Name) + "</span></nav>\n");
         sb.Append("<div class=\"type-header\">");
         sb.Append($"<div class=\"type-kicker\"><span class=\"kind-badge\">{HtmlEncode(type.KindLabel)}</span><span><code>ShotNoTrack.Core</code></span></div>");
         sb.Append($"<h1 class=\"page-title\"><code>{HtmlEncode(type.Name)}</code></h1>");

@@ -1061,8 +1061,8 @@ public sealed class Localization : INotifyPropertyChanged
     public string ExternalLinkTitle => Pick("打开浏览器？", "Open browser?");
 
     public string ExternalLinkMessage => Pick(
-        "将在浏览器中打开 GitHub 上的 Shot No Track 隐私政策页面。",
-        "The Shot No Track privacy policy on GitHub will open in your browser.");
+        "将在浏览器中打开 Shot No Track 隐私政策页面。",
+        "The Shot No Track privacy policy will open in your browser.");
 
     public string ExternalLinkCancelButton => Pick("取消", "Cancel");
 

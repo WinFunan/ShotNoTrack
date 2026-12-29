@@ -100,6 +100,7 @@ Windows 桌面端的构建、MSIX/InnoSetup 打包、签名/自签名安装与�
 - [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md) — LGPL/GPLv3 第 7 条 Google Play 分发附加许可
 - [CLA.md](CLA.md) — 核心贡献者许可协议
 - [SNTEX.md](SNTEX.md) — `.sntex` 整 Vault 交换格式、一次性密钥与抗差分设计
+- [产品网站（GitHub Pages）](https://winfunan.github.io/ShotNoTrack/) — 产品介绍、双端截图、下载入口与 [隐私政策](https://winfunan.github.io/ShotNoTrack/privacy.html)
 - [Core API 文档（GitHub Pages）](https://winfunan.github.io/ShotNoTrack/core-api/) — `ShotNoTrack.Core` 公开 API 参考（由 `docs/` 发布）
 - [Windows 桌面端、MSIX 与 InnoSetup](WINDOWS.md) — Windows 桌面端能力、限制、构建/签名/安装与验证状态
 - [路线图与后续设计](THREAT_MODEL.md#6-后续路线与技术设计) — 简易模式、KeySlot、槽级隐写、悬浮窗拍摄等设计目标
@@ -210,6 +211,7 @@ For building the Windows desktop app, MSIX/InnoSetup packaging, signing, the sel
 - [GPL-ADDITIONAL-PERMISSIONS.md](GPL-ADDITIONAL-PERMISSIONS.md) — LGPL/GPLv3 section 7 additional permission for Google Play distribution
 - [CLA.md](CLA.md) — contributor license agreement for the LGPL core
 - [SNTEX.md](SNTEX.md) — `.sntex` whole-vault exchange format, one-time key and anti-differential design
+- [Product website (GitHub Pages)](https://winfunan.github.io/ShotNoTrack/) — product overview, dual-platform screenshots, downloads, and [privacy policy](https://winfunan.github.io/ShotNoTrack/privacy.en.html)
 - [Core API reference (GitHub Pages)](https://winfunan.github.io/ShotNoTrack/core-api/) — `ShotNoTrack.Core` public API reference published from `docs/`
 - [Windows desktop, MSIX & InnoSetup](WINDOWS.md) — Windows desktop capabilities, limitations, build/sign/install and validation status
 - [Roadmap and future design](THREAT_MODEL.en.md#6-future-work-and-technical-design) — simple mode, KeySlot, slot-level steganography, floating-window capture, etc.
