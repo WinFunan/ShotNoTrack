@@ -84,8 +84,8 @@ dotnet build ShotNoTrack.Android/ShotNoTrack.Android.csproj -c Debug -f net10.0-
 
 Debug APK 输出在 `ShotNoTrack.Android/bin/Debug/net10.0-android/`（CI 产物 `EmbedAssembliesIntoApk=true`，可直接 `adb install`；不要侧载 Fast Deployment 构建）。推送到 `main` 或手动触发 **Android CI** 后，可从 `ShotNoTrack-android-debug` artifact 下载。
 
-- **手动发布签名 APK**：仅在 Actions → Android CI → Run workflow 勾选“发布版本”时读取 Secrets（`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`），生成签名 APK、SHA-256、签名证书指纹和 **GitHub Draft Release**；Secrets 不会进入普通构建。
-- **构建来源证明（仅 APK）**：Debug/Release APK 附 **GitHub Artifact Attestation（SLSA build provenance）**，可运行 `gh attestation verify <apk> -R WinFunan/ShotNoTrack` 验证；Attestation 不替代 APK 签名校验。
+- **统一版本发布（Android + Windows）**：仅在 Actions → **Release** → Run workflow 手动触发并填写唯一的 `release_tag`（必须从 `main` 触发，例如 `v0.1.0-preview.3`）。工作流同时构建 Android 签名 APK（读取 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`）并生成 Attestation，以及 Windows InnoSetup 安装包；经 `release` 环境保护审批后，在一个草稿 Release 中**一次性附加** APK、Windows 安装包与 `SHA256SUMS`（不再按平台分配两个 tag 或发布两个 release，兼容不可变发布）。普通 CI 工作流从不读取签名 Secrets。
+- **构建来源证明（仅 APK）**：Debug/Release APK 附 **GitHub Artifact Attestation（SLSA build provenance）**，可运行 `gh attestation verify <apk> -R WinFunan/ShotNoTrack` 验证；Attestation 不替代 APK 签名校验。Windows InnoSetup 当前不生成 SLSA Attestation。
 - **定时模拟器冒烟**：`.github/workflows/android-emulator.yml` 每周一 03:00 UTC 在 API 29 模拟器验证 OOBE 合法警告/隐私门禁/布局折叠展开，并在宿主机运行 10 倍模糊测试；仅 `contents: read` 权限，不上传资产。
 - **供应链**：工作流按事件拆分最小权限；第三方 Action 按完整 commit SHA 固定；Dependabot 每周检查 Actions/NuGet；详情与漏洞报告见 [SECURITY.md](SECURITY.md)。
 
@@ -195,8 +195,8 @@ dotnet build ShotNoTrack.Android/ShotNoTrack.Android.csproj -c Debug -f net10.0-
 
 The Debug APK is written to `ShotNoTrack.Android/bin/Debug/net10.0-android/` (CI builds set `EmbedAssembliesIntoApk=true` and can be sideloaded with `adb install`; do not sideload Fast Deployment builds). Pushing to `main` or manually triggering **Android CI** publishes the APK in the `ShotNoTrack-android-debug` artifact.
 
-- **Manual signed release**: only when **Actions → Android CI → Run workflow** has "release" checked; secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) are read only for that run. The workflow creates a signed APK, SHA-256, signing-certificate fingerprint, and a **GitHub Draft Release**; normal builds never read signing secrets.
-- **Build provenance (APK only)**: Debug/Release APKs get **GitHub Artifact Attestation (SLSA build provenance)**; verify with `gh attestation verify <apk> -R WinFunan/ShotNoTrack`. Attestation does not replace APK signature verification.
+- **Unified Android + Windows release**: trigger **Actions → Release → Run workflow** manually with one unique `release_tag` from `main` (for example `v0.1.0-preview.3`). The workflow builds the signed Android APK (reading `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` only for that run) with an Attestation, and builds the Windows InnoSetup installer. After protected `release` environment approval, it creates one draft Release and attaches the APK, Windows installer and `SHA256SUMS` together in a single upload (no per-platform tags or separate releases, compatible with immutable releases). Normal CI workflows never read signing secrets.
+- **Build provenance (APK only)**: Debug/Release APKs get **GitHub Artifact Attestation (SLSA build provenance)**; verify with `gh attestation verify <apk> -R WinFunan/ShotNoTrack`. Attestation does not replace APK signature verification. The Windows InnoSetup installer currently has no SLSA Attestation.
 - **Scheduled emulator smoke**: `.github/workflows/android-emulator.yml` runs weekly on Monday at 03:00 UTC on an API 29 emulator to verify the OOBE legal warning/privacy gate/layout collapse-expand and runs 10x fuzzing on the host; read-only permissions and no uploaded assets.
 - **Supply chain**: workflows split permissions by event, pin third-party actions to full commit SHAs, and Dependabot checks Actions/NuGet weekly. See [SECURITY.md](SECURITY.md).
 

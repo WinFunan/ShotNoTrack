@@ -295,14 +295,21 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
 
 ## CI、发布与自动化
 
-- `.github/workflows/android.yml`：Core 测试（含 fuzz 环境）+ Android Debug/Release 构建、
-  网络权限剥离校验、APK Artifact Attestation 与手动签名 Draft Release。
-- `.github/workflows/windows.yml`：Core 测试、Desktop Release 构建、`--self-test-cng` 与
+- `.github/workflows/android.yml`：普通 CI；Core 测试 + Android Debug 构建、网络权限剥离校验、
+  debug APK artifact 与 Artifact Attestation；不再发布 Release 或读取签名 Secrets。
+- `.github/workflows/windows.yml`：普通 CI；Core 测试、Desktop Release 构建、`--self-test-cng` 与
   `--self-test-camera`、未签名 MSIX 打包/manifest allowlist 校验、附带 `SelfSignAndInstallMsix.bat`；
-  同时构建并静默安装验证未签名 InnoSetup 安装包（`ShotNoTrack-windows-inno-unsigned` artifact）；
-  签名 MSIX Release 与 `inno_release` InnoSetup Draft Release 均仅允许从 `refs/heads/main` 手动派发
-  并经受保护的 `release` GitHub Environment 审批，普通 `build` job 从不读取签名 Secrets。
-  当前 InnoSetup 路径不自动 Authenticode 签名，也不生成 SLSA Artifact Attestation。
+  同时构建并静默安装验证未签名 InnoSetup 安装包（`ShotNoTrack-windows-inno-unsigned` artifact）。
+  不发布 Release 或读取签名 Secrets。
+- `.github/workflows/release.yml`：唯一的产品发布入口。仅允许从 `refs/heads/main` 手动
+  `workflow_dispatch` 并提供唯一 `release_tag`（须为不存在的 `v...` tag）；`validate` 先拒绝重复
+  tag/release。`android` 构建并校验签名 APK（读取 Android 签名 Secrets），`android-attest` 生成
+  APK Artifact Attestation，`windows` 构建并验证 InnoSetup 安装包；最终 `release` job 经过受保护的
+  `release` GitHub Environment 审批后下载全部 artifact，并在一次 `gh release create <tag> <所有资产> --draft --target <SHA>`
+  中创建**唯一** Draft Release，资产包含 Android APK、Windows InnoSetup 安装包与 `SHA256SUMS`；
+  不要再为 Android/Windows 分配两个 tag、两个 release 或在发布后补传资产（仓库已开启不可变发布）。
+  当前统一发布中 Windows InnoSetup 未做 Authenticode 签名且不生成 SLSA Artifact Attestation
+  （Android APK 有 Attestation）；`WINDOWS_MSIX_*` 不参与统一发布。
 - `.github/workflows/android-emulator.yml`：每周 API 29 模拟器 OOBE/隐私门禁冒烟 + 10x fuzz，
   只读权限，不上传资产。
 - `.github/workflows/nuget.yml`：`core-v<version>` tag 触发 Core 测试、pack 与发布；

@@ -1,0 +1,471 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '统一 Release tag（例如 v0.1.0-preview.3；仅允许从 main 触发）'
+        type: string
+        required: true
+        default: ''
+
+# Least privilege by default. Only the final release job receives contents:write
+# after protected release environment approval. All platform assets are attached
+# to one draft release together so immutable releases never need a second upload.
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.release_tag }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.validate.outputs.tag }}
+    steps:
+      - name: Validate branch and release tag
+        id: validate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::Unified release dispatch is only allowed from refs/heads/main."
+            exit 1
+          fi
+          TAG=$(printf '%s' "${RELEASE_TAG_INPUT:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+          if [[ -z "$TAG" ]]; then
+            echo "::error::release_tag is required (for example v0.1.0-preview.3)."
+            exit 1
+          fi
+          if ! [[ "$TAG" =~ ^v[0-9][A-Za-z0-9._-]*$ ]]; then
+            echo "::error::Invalid release tag '$TAG'. Use a v-prefixed tag with letters, digits, '.', '_' and '-' only."
+            exit 1
+          fi
+          if git ls-remote --tags "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$TAG" | grep -q .; then
+            echo "::error::Git tag '$TAG' already exists; immutable releases require a new tag."
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::A GitHub Release for '$TAG' already exists; immutable releases require a new version."
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Unified release tag validated: $TAG"
+
+  android:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android workload
+        run: dotnet workload install android
+
+      - name: Restore
+        run: dotnet restore ShotNoTrack.slnx
+
+      - name: Run core tests
+        run: dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj -c Release --no-restore
+
+      - name: Install Android SDK dependencies
+        run: >
+          dotnet build ShotNoTrack.Android/ShotNoTrack.Android.csproj
+          -t:InstallAndroidDependencies
+          -f net10.0-android
+          -p:AndroidSdkDirectory="$ANDROID_HOME"
+          -p:JavaSdkDirectory="$JAVA_HOME"
+          -p:AcceptAndroidSDKLicenses=true
+
+      - name: Validate release signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing repository secret: $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Prepare signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/shotnotrack-release.keystore"
+          chmod 600 "$RUNNER_TEMP/shotnotrack-release.keystore"
+
+      - name: Build signed release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: >
+          dotnet publish ShotNoTrack.Android/ShotNoTrack.Android.csproj
+          -c Release
+          -f net10.0-android
+          -p:AndroidPackageFormat=apk
+          -p:AndroidKeyStore=true
+          -p:AndroidSigningKeyStore="$RUNNER_TEMP/shotnotrack-release.keystore"
+          -p:AndroidSigningStorePass="$ANDROID_KEYSTORE_PASSWORD"
+          -p:AndroidSigningKeyAlias="$ANDROID_KEY_ALIAS"
+          -p:AndroidSigningKeyPass="$ANDROID_KEY_PASSWORD"
+
+      - name: Verify signed release APK
+        run: |
+          set -euo pipefail
+          APK=$(find ShotNoTrack.Android/bin/Release/net10.0-android -maxdepth 1 -name '*-Signed.apk' | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "::error::No signed release APK was produced."
+            exit 1
+          fi
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner was not found in the Android SDK."
+            exit 1
+          fi
+          "$APKSIGNER" verify --print-certs "$APK" | tee "$RUNNER_TEMP/shotnotrack-apksigner.txt"
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)
+          if [ -z "$AAPT2" ]; then
+            echo "::error::aapt2 was not found in the Android SDK."
+            exit 1
+          fi
+          PERMISSIONS=$("$AAPT2" dump permissions "$APK")
+          echo "$PERMISSIONS"
+          if echo "$PERMISSIONS" | grep -Eq 'android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)'; then
+            echo "::error::Forbidden network permission found in signed release APK."
+            exit 1
+          fi
+
+      - name: Upload signed release APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ShotNoTrack-android-release-signed
+          path: ShotNoTrack.Android/bin/Release/net10.0-android/*-Signed.apk
+          if-no-files-found: error
+
+      - name: Upload release signing metadata
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ShotNoTrack-release-signing-metadata
+          path: ${{ runner.temp }}/shotnotrack-apksigner.txt
+          if-no-files-found: error
+
+      - name: Remove signing keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/shotnotrack-release.keystore"
+
+  android-attest:
+    needs: android
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download signed release APK artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ShotNoTrack-android-release-signed
+          path: attest-release
+
+      - name: Attest signed release APK provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: 'attest-release/*-Signed.apk'
+
+  windows:
+    needs: validate
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Ensure Inno Setup compiler
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $candidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          )
+          $found = (Get-Command ISCC.exe -ErrorAction SilentlyContinue)
+          if (-not $found) {
+            $found = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+          }
+          if (-not $found) {
+            Write-Host 'Inno Setup not found on runner; installing via Chocolatey...'
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw "Chocolatey failed to install Inno Setup with exit code $LASTEXITCODE." }
+            $found = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+          }
+          if (-not $found) { throw 'Inno Setup compiler ISCC.exe is unavailable.' }
+          Write-Host "ISCC available: $found"
+
+      - name: Build unsigned Inno Setup installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\.github\scripts\build_windows_inno.ps1 `
+            -Runtime win-x64 `
+            -OutputDirectory "$env:GITHUB_WORKSPACE\artifacts\windows"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup build failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Validate Inno Setup installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem 'artifacts/windows/packages/*-setup.exe' -File | Select-Object -First 1
+          if (-not $setup) { throw 'No Inno Setup installer was produced.' }
+          if (-not (Test-Path -LiteralPath "$($setup.FullName).sha256")) {
+            throw 'Inno Setup installer SHA-256 file is missing.'
+          }
+
+          $installDir = Join-Path $env:RUNNER_TEMP 'shotnotrack-inno-smoke'
+          $installLog = Join-Path $env:RUNNER_TEMP 'shotnotrack-inno-install.log'
+          if (Test-Path -LiteralPath $installDir) {
+            Remove-Item -LiteralPath $installDir -Recurse -Force
+          }
+          $install = Start-Process -FilePath $setup.FullName -ArgumentList @(
+            '/VERYSILENT',
+            '/SUPPRESSMSGBOXES',
+            '/NORESTART',
+            '/SP-',
+            "/DIR=`"$installDir`"",
+            "/LOG=`"$installLog`""
+          ) -PassThru -Wait
+          if ($install.ExitCode -ne 0) {
+            if (Test-Path -LiteralPath $installLog) { Get-Content -LiteralPath $installLog | Select-Object -Last 80 | ForEach-Object { Write-Host $_ } }
+            throw "Inno Setup silent install failed with exit code $($install.ExitCode)."
+          }
+
+          foreach ($required in @(
+            'ShotNoTrack.Desktop.exe',
+            'ShotNoTrack.Desktop.dll',
+            'ShotNoTrack.Core.dll',
+            'licenses/COPYING.LESSER',
+            'licenses/SOURCE-OFFER.txt',
+            'licenses/secile/UsbCamera.LICENSE.txt',
+            'licenses/secile/MotionJPEGWriter.LICENSE.txt'
+          )) {
+            if (-not (Test-Path -LiteralPath (Join-Path $installDir $required))) {
+              throw "Required payload/license missing from Inno Setup install: $required"
+            }
+          }
+
+          $exe = Join-Path $installDir 'ShotNoTrack.Desktop.exe'
+          $stdout = Join-Path $env:RUNNER_TEMP 'inno-camera-selftest-out.txt'
+          $stderr = Join-Path $env:RUNNER_TEMP 'inno-camera-selftest-err.txt'
+          $selfTest = Start-Process -FilePath $exe -ArgumentList '--self-test-camera' -PassThru -Wait `
+            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout | Select-Object -Last 5 | ForEach-Object { Write-Host $_ } }
+          if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr | Select-Object -Last 5 | ForEach-Object { Write-Host $_ } }
+          if ($selfTest.ExitCode -ne 0) {
+            throw "Installed Inno Setup build failed --self-test-camera with exit code $($selfTest.ExitCode)."
+          }
+
+          $uninstaller = Join-Path $installDir 'unins000.exe'
+          if (-not (Test-Path -LiteralPath $uninstaller)) {
+            throw 'Inno Setup uninstaller was not installed.'
+          }
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -PassThru -Wait
+          if ($uninstall.ExitCode -ne 0) {
+            throw "Inno Setup silent uninstall failed with exit code $($uninstall.ExitCode)."
+          }
+          Write-Host "Inno Setup validation passed: $($setup.Name)"
+
+      - name: Upload unsigned Inno Setup installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ShotNoTrack-windows-inno-unsigned
+          path: |
+            artifacts/windows/packages/*-setup.exe
+            artifacts/windows/packages/*-setup.exe.sha256
+          if-no-files-found: error
+
+  release:
+    needs: [validate, android, android-attest, windows]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Download signed Android APK artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ShotNoTrack-android-release-signed
+          path: release-apk
+
+      - name: Download release signing metadata
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ShotNoTrack-release-signing-metadata
+          path: release-meta
+
+      - name: Download Windows Inno Setup installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ShotNoTrack-windows-inno-unsigned
+          path: release-win
+
+      - name: Create combined draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          APK=$(find release-apk -maxdepth 1 -name '*-Signed.apk' | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "::error::No signed release APK artifact was downloaded."
+            exit 1
+          fi
+          SETUP=$(find release-win -maxdepth 1 -name '*-setup.exe' | head -n 1)
+          if [ -z "$SETUP" ]; then
+            echo "::error::No Windows Inno Setup installer artifact was downloaded."
+            exit 1
+          fi
+          APK_SHA256=$(sha256sum "$APK" | awk '{print $1}')
+          WIN_SHA256=$(sha256sum "$SETUP" | awk '{print $1}')
+          WIN_SHA_FILE="${SETUP}.sha256"
+          if [ ! -f "$WIN_SHA_FILE" ] || ! tr -d '\r\n' < "$WIN_SHA_FILE" | grep -qi "^${WIN_SHA256}"; then
+            echo "::error::Windows installer SHA-256 file is missing or does not match the downloaded installer."
+            exit 1
+          fi
+
+          CERT_SHA256=$(grep -m 1 'certificate SHA-256 digest:' release-meta/shotnotrack-apksigner.txt \
+            | sed 's/.*digest:[[:space:]]*//' | tr -d '\r' || true)
+          if [ -z "$CERT_SHA256" ]; then
+            echo "::warning::Could not parse signing certificate SHA-256 from apksigner output."
+            CERT_SHA256="unavailable"
+          fi
+
+          TAG="$RELEASE_TAG"
+          APK_ASSET_NAME="ShotNoTrack-${TAG}-signed.apk"
+          WIN_ASSET_NAME="ShotNoTrack-${TAG}-win-x64-setup.exe"
+          CHECKSUM_NAME="ShotNoTrack-${TAG}-SHA256SUMS.txt"
+          ASSET_DIR="$RUNNER_TEMP/release-assets"
+          mkdir -p "$ASSET_DIR"
+          cp "$APK" "$ASSET_DIR/$APK_ASSET_NAME"
+          cp "$SETUP" "$ASSET_DIR/$WIN_ASSET_NAME"
+          cat > "$ASSET_DIR/$CHECKSUM_NAME" <<EOF
+          ${APK_SHA256}  ${APK_ASSET_NAME}
+          ${WIN_SHA256}  ${WIN_ASSET_NAME}
+          EOF
+
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          NOTES="$RUNNER_TEMP/shotnotrack-release-notes.md"
+          cat > "$NOTES" <<EOF
+          # Shot No Track ${TAG}
+
+          > 这是由统一 Release workflow（Android + Windows）创建的**草稿 Release**。所有平台资产已在创建草稿时一起附加；请检查说明、附件与签名状态后再手动发布。启用不可变发布后，发布后无法再修改资产。
+          > This is a **draft release** created by the unified Release workflow (Android + Windows). All platform assets are attached together when the draft is created; review the notes, assets and signature status before publishing. With immutable releases enabled, assets cannot be changed after publication.
+
+          ## 中文
+
+          - 版本：\`${TAG}\`
+          - 提交：[\`${SHORT_SHA}\`](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})
+          - 构建工作流：[运行 #${GITHUB_RUN_NUMBER}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})
+          - Android 签名 APK：\`${APK_ASSET_NAME}\`
+          - Android APK SHA-256：\`${APK_SHA256}\`
+          - Android 签名证书 SHA-256：\`${CERT_SHA256}\`
+          - Android 构建来源证明：下载 APK 后运行 \`gh attestation verify <APK 路径> -R ${GITHUB_REPOSITORY}\` 校验 GitHub Artifact Attestation（SLSA build provenance）
+          - Windows 安装包：\`${WIN_ASSET_NAME}\`（InnoSetup，Windows x64）
+          - Windows 安装包 SHA-256：\`${WIN_SHA256}\`
+          - Windows 签名状态：未进行 Authenticode 代码签名；Windows 可能显示未知发布者或 SmartScreen 提示。公开分发前建议使用普通代码签名证书签名，不需要 MSIX 证书。
+          - Windows 安装方式：每用户安装到 \`%LOCALAPPDATA%\Programs\ShotNoTrack\`，无需管理员权限；卸载不会删除 \`%LOCALAPPDATA%\ShotNoTrack\` 中的 Vault、偏好或自定义位置的容器。
+          - Windows 桌面版能力：Vault 创建/解锁、Base 操作（读取/写入空 Slot/清空/导入/导出）、OOBE/设置、恢复密钥、便捷自动解锁、Windows Hello 门控的 Windows CNG/TPM 头密钥保护（仅 TPM，不静默降级软件 KSP）、DirectShow USB 摄像头拍照与无音频 MJPEG AVI 录制、桌面危险模式应急退出。传统 Win32 安装包不提供 AppContainer 沙箱；应用不请求或使用网络功能。
+          - 校验文件：\`${CHECKSUM_NAME}\`，包含两个安装包的 SHA-256。
+          - 许可与源码：安装包/APK 附带许可声明与 LGPL 对应源码提供说明；仓库：[WinFunan/ShotNoTrack](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY})。
+          - 来源证明说明：Android APK 生成了 GitHub Artifact Attestation；Windows InnoSetup 当前不生成 SLSA Artifact Attestation，请以本页 SHA-256、可选 Authenticode 签名和受保护的 main/release 环境记录为准。
+          - 文档：[产品网站](https://winfunan.github.io/ShotNoTrack/) · [README](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/README.md) · [Windows 说明](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/WINDOWS.md) · [隐私政策](https://winfunan.github.io/ShotNoTrack/privacy.html) · [许可说明](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/LICENSING.md)
+
+          > 当前版本是已进行多轮代码自我审查和模糊测试的 Shot No Track 原型构建，尚未经过独立安全审计；项目当前宏观目标是发展到拥有足够资源以获得独立安全审计的程度。您可以实验性存储一些中等敏感度的资料，但目前不建议将其作为唯一存档位置。安装前请核对 APK 与安装包的 SHA-256 及签名指纹。
+
+          ## English
+
+          - Version: \`${TAG}\`
+          - Commit: [\`${SHORT_SHA}\`](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})
+          - Workflow run: [#${GITHUB_RUN_NUMBER}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})
+          - Android signed APK: \`${APK_ASSET_NAME}\`
+          - Android APK SHA-256: \`${APK_SHA256}\`
+          - Android signing certificate SHA-256: \`${CERT_SHA256}\`
+          - Android build provenance: after downloading the APK run \`gh attestation verify <apk-path> -R ${GITHUB_REPOSITORY}\` to verify the GitHub Artifact Attestation (SLSA build provenance)
+          - Windows installer: \`${WIN_ASSET_NAME}\` (InnoSetup, Windows x64)
+          - Windows installer SHA-256: \`${WIN_SHA256}\`
+          - Windows signature status: not Authenticode-signed; Windows may show an unknown publisher or SmartScreen warning. For public distribution, sign the installer with a standard code-signing certificate; no MSIX certificate is required.
+          - Windows installation: per-user install to \`%LOCALAPPDATA%\Programs\ShotNoTrack\` without administrator rights; uninstall leaves Vaults, preferences and custom-location containers under \`%LOCALAPPDATA%\ShotNoTrack\` untouched.
+          - Windows desktop capabilities: vault creation/unlock, Base operations (read/write empty slot/clear/import/export), OOBE/Settings, recovery key, optional convenience auto-unlock, Windows Hello-gated Windows CNG/TPM header-key protection (TPM-only, no silent software-KSP fallback), DirectShow USB camera photo capture and silent MJPEG AVI recording, and desktop Danger Mode emergency exit. The traditional Win32 installer provides no AppContainer sandbox; the app does not request or use network features.
+          - Checksums: \`${CHECKSUM_NAME}\` contains the SHA-256 of both release assets.
+          - Licensing and source: the APK/installer include license notices and the LGPL corresponding-source offer; repository: [WinFunan/ShotNoTrack](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}).
+          - Provenance note: the Android APK has GitHub Artifact Attestation; the Windows InnoSetup installer currently has no SLSA Artifact Attestation, so rely on this release's SHA-256, optional Authenticode signature and protected main/release-environment records.
+          - Docs: [Product site](https://winfunan.github.io/ShotNoTrack/?lang=en) · [README](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/README.en.md) · [Windows notes](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/WINDOWS.md#english) · [Privacy policy](https://winfunan.github.io/ShotNoTrack/privacy.en.html) · [Licensing](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/LICENSING.md)
+
+          > This release is a Shot No Track prototype build that has undergone multiple rounds of code self-review and fuzzing but has not yet undergone an independent security audit. The project's current high-level goal is to reach a stage where it has sufficient resources to obtain an independent security audit. You may experimentally store some moderately sensitive material, but it is not recommended as your sole archive location at this stage. Verify the APK and installer SHA-256 values and signing fingerprints before installing.
+
+          ## 截图 / Screenshots
+
+          | Windows | Android |
+          | --- | --- |
+          | ![Windows onboarding](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/assets/screenshots/windows-onboarding.png) | ![Android onboarding](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/assets/screenshots/android-onboarding.png) |
+          | ![Windows vault](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/assets/screenshots/windows-vault.png) | ![Android vault](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/assets/screenshots/android-vault.png) |
+          | ![Windows settings](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/assets/screenshots/windows-settings.png) | ![Android drawer](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/assets/screenshots/android-drawer.png) |
+          |  | ![Android camera](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/assets/screenshots/android-camera.png) |
+          EOF
+
+          RELEASE_URL=$(gh release create "$TAG" \
+            "$ASSET_DIR/$APK_ASSET_NAME" \
+            "$ASSET_DIR/$WIN_ASSET_NAME" \
+            "$ASSET_DIR/$CHECKSUM_NAME" \
+            --draft \
+            --target "$GITHUB_SHA" \
+            --title "Shot No Track $TAG" \
+            --notes-file "$NOTES")
+          echo "Combined draft release created: $RELEASE_URL"
+          echo "- [\`$TAG\`]($RELEASE_URL) — combined draft release created (Android APK + Windows InnoSetup installer)" >> "$GITHUB_STEP_SUMMARY"
