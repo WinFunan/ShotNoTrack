@@ -20,9 +20,9 @@ namespace ShotNoTrack.Android;
     Label = "Shot No Track",
     Theme = "@style/MyTheme.NoActionBar",
     Exported = false,
-    ConfigurationChanges = Android.Content.PM.ConfigChanges.Orientation |
-                           Android.Content.PM.ConfigChanges.ScreenSize |
-                           Android.Content.PM.ConfigChanges.UiMode)]
+    ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation |
+                           global::Android.Content.PM.ConfigChanges.ScreenSize |
+                           global::Android.Content.PM.ConfigChanges.UiMode)]
 public sealed class AudioRecordActivity : AppCompatActivity
 {
     public const string ExtraBaseCount = "shotnotrack.audio.base_count";
