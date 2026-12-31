@@ -19,6 +19,7 @@ public class MainActivity : AvaloniaMainActivity
 {
     private const string LogTag = "ShotNoTrack";
     private AndroidCameraCaptureLauncher? _cameraLauncher;
+    private AndroidAudioCaptureLauncher? _audioLauncher;
     private AndroidBrowserLauncher? _browserLauncher;
     private AndroidToastNotifier? _toastNotifier;
     private AndroidBaseOperationsLauncher? _baseOperationsLauncher;
@@ -52,6 +53,8 @@ public class MainActivity : AvaloniaMainActivity
 
         _cameraLauncher = new AndroidCameraCaptureLauncher(this);
         PlatformServices.Camera = _cameraLauncher;
+        _audioLauncher = new AndroidAudioCaptureLauncher(this);
+        PlatformServices.AudioCapture = _audioLauncher;
         _browserLauncher = new AndroidBrowserLauncher(this);
         PlatformServices.Browser = _browserLauncher;
         _toastNotifier = new AndroidToastNotifier(this);
@@ -143,6 +146,11 @@ public class MainActivity : AvaloniaMainActivity
         if (ReferenceEquals(PlatformServices.Camera, _cameraLauncher))
         {
             PlatformServices.Camera = null;
+        }
+
+        if (ReferenceEquals(PlatformServices.AudioCapture, _audioLauncher))
+        {
+            PlatformServices.AudioCapture = null;
         }
 
         if (ReferenceEquals(PlatformServices.Browser, _browserLauncher))
@@ -328,6 +336,7 @@ public class MainActivity : AvaloniaMainActivity
     {
         base.OnActivityResult(requestCode, resultCode, data);
         _cameraLauncher?.HandleActivityResult(requestCode, resultCode, data);
+        _audioLauncher?.HandleActivityResult(requestCode, resultCode, data);
         _sntexFiles?.HandleActivityResult(requestCode, resultCode, data);
     }
 }

@@ -48,7 +48,7 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia** 的隐私相机与本地加
 | 加密容器 | v4 单容器、随机预填充、加密清单/WAL/BaseHeader、逻辑→物理 Slot 映射；Android 使用 `vault.snt`，Windows 桌面端使用 `.sntw` 容器（默认文件名 `vault.sntw`，可自定义） |
 | 密码学 | ML-KEM-768 + AES-256-GCM + Argon2id；支持恢复密钥、Android Keystore 按次/时间绑定、Windows CNG/TPM 头密钥保护（仅 TPM，Windows Hello 门控，含设置页无用户在场兼容选项与风险提示）、可选便捷自动解锁（自担风险） |
 | 防否认与元数据 | 随机默认布局（8–20 Base、16 Slot/Base、2–10 MiB/Slot）与越界警告；基础息屏封面流量与时间戳混淆（平台差异见文档） |
-| 相机与媒体 | 单张 JPEG + 无声视频（Android CameraX；Windows 使用 DirectShow USB 摄像头）；JPEG 元数据清洗；分片/非连续分片；视频确认/Slot 预算/溢出选择/接近上限提示 |
+| 相机与媒体 | 单张 JPEG + 无声视频（Android CameraX；Windows 使用 DirectShow USB 摄像头）；Android 纯录音（单声道 AAC `.m4a`，临时文件覆写删除与启动清扫，可导出）；JPEG 元数据清洗；分片/非连续分片；视频确认/Slot 预算/溢出选择/接近上限提示 |
 | 解锁与查看 | Base 独立密码与操作界面；单 Slot 文件导入（JPEG 自动清洗，其他按原样加密）、清空 Slot（索引槽连同分片一起随机覆写）、仅写入空 Slot；拍摄自动使用当前 Base 空闲 Slot；照片预览/全屏查看；受控导出并再次清洗 JPEG |
 | Vault 迁移 | `.sntex` 整 Vault 导入/导出（一次性交换密钥）；导出需解锁当前 Vault，导入创建新的 Vault 并保留 Base 密码 |
 | Danger Mode | 仅本次运行；清空敏感 UI/吊销缓存；支持息屏、强晃动或松开使能区触发应激退出并移出最近任务；Windows 桌面端提供应急退出与“操作 Base 时必须按住 F8”断联子选项 |

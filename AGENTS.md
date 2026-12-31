@@ -40,7 +40,7 @@
 | `ShotNoTrack.Core.Tests/` | xUnit 集成、故障注入、确定性模糊测试 | `LGPL-3.0-or-later` |
 | `docs/` | GitHub Pages 产品网站：产品首页 `index.html`、隐私政策 `privacy.html`/`privacy.en.html`、Core API 文档 `core-api/`、截图与样式 `assets/`、`.nojekyll` | WFPL，除非另有说明 |
 | `ShotNoTrack/` | 共享 Avalonia UI：`Views/`、`ViewModels/`、`Services/`、本地化与偏好 | `LicenseRef-WinFunan-Partial-1.1` |
-| `ShotNoTrack.Android/` | Android 宿主：CameraX、Keystore/BiometricPrompt、`FLAG_SECURE`、Danger Mode | WFPL |
+| `ShotNoTrack.Android/` | Android 宿主：CameraX、纯录音（MediaRecorder）、Keystore/BiometricPrompt、`FLAG_SECURE`、Danger Mode | WFPL |
 | `ShotNoTrack.Desktop/` | Windows 宿主：CNG/TPM + Windows Hello、DirectShow 相机、窗口捕获排除、危险模式、MSIX 资源 | WFPL |
 | `ShotNoTrack.Desktop/Packaging/` | MSIX/InnoSetup 打包资源与 `SelfSignAndInstallMsix.bat` | WFPL，第三方除外 |
 | `ShotNoTrack.Desktop/ThirdParty/secile/` | vendored MIT `UsbCamera` / `MotionJPEGWriter`；保留上游许可与本地补丁说明 | MIT |
@@ -63,8 +63,8 @@
 
 共享 UI 注意：
 
-- `PlatformServices` / `VaultHeaderServices.cs` / `CameraServices.cs` / `FileImportServices.cs` /
-  `SlotExportServices.cs` 等定义平台能力边界。Android/Windows 专属实现应留在对应宿主工程；
+- `PlatformServices` / `VaultHeaderServices.cs` / `CameraServices.cs` / `AudioCaptureServices.cs` /
+  `FileImportServices.cs` / `SlotExportServices.cs` 等定义平台能力边界。Android/Windows 专属实现应留在对应宿主工程；
   共享 UI 通过能力接口与标记适配，不要直接引用平台专用 API。
 - `MainViewModel.cs` 集中管理 OOBE、Vault、锁定、设置、CNG/Keystore、防截图挑战、偏好同步等状态。
 - 偏好与设置大多由 `AppPreferences.cs` 读写；敏感操作前需要确认的流程参考现有模态/挑战控件。
@@ -232,7 +232,9 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
    - 恢复密钥只显示一次，不写剪贴板、不写明文文件；日志与错误 UI 不泄露原始异常路径、密钥、密码、
      明文媒体或 Vault 内容。Release 构建只输出通用错误信息。
    - 明文临时文件最小化：桌面相机视频在内存中组装 MJPEG AVI（64 MiB 上限）；Android 视频临时
-     MP4 文件用后覆写/删除并启动时清扫；新增流程必须说明并清理临时数据。
+     MP4 与纯录音临时 `.m4a` 文件用后覆写/删除并启动时清扫（`AndroidVideoTempCleanup`）；新增流程
+     必须说明并清理临时数据。Android 纯录音仅申请 `RECORD_AUDIO`，离开/暂停录音页会取消并清理，
+     录音无应用内播放且 M4A 元数据尚未清洗；Windows 桌面版暂未提供录音。
    - 防截图保护默认开启，只能在设置页通过随机位置点击挑战修改，OOBE 不提供开关；
      Windows `SetWindowDisplayAffinity` 为 best-effort，Android 使用 `FLAG_SECURE`。
      挑战每累计失败 5 次冻结 10 秒；累计失败达到 100 次后，此后每满 5 次失败冻结 1 小时；

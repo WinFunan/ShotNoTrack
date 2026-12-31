@@ -4,13 +4,15 @@ using Android.Content;
 namespace ShotNoTrack.Android;
 
 /// <summary>
-/// Best-effort cleanup for plaintext MP4 files temporarily written by the
-/// CameraX Recorder. Active recordings are stopped and cleaned by CameraActivity
-/// after finalize; startup sweeps remove leftovers from crashes/force-stops.
+/// Best-effort cleanup for plaintext media files temporarily written by the
+/// CameraX Recorder or the audio recorder. Active recordings are stopped and
+/// cleaned by their activities; startup sweeps remove leftovers from crashes
+/// or force-stops.
 /// </summary>
 internal static class AndroidVideoTempCleanup
 {
     public const string TempFilePrefix = "snt-rec-";
+    public const string AudioTempFilePrefix = "snt-audio-";
 
     public static void SweepOrphanedFiles(Context? context)
     {
@@ -35,12 +37,19 @@ internal static class AndroidVideoTempCleanup
 
                 try
                 {
-                    foreach (var path in Directory.EnumerateFiles(
-                        directory,
-                        TempFilePrefix + "*.mp4",
-                        SearchOption.TopDirectoryOnly))
+                    foreach (var pattern in new[]
                     {
-                        OverwriteAndDeleteFile(path);
+                        TempFilePrefix + "*.mp4",
+                        AudioTempFilePrefix + "*.m4a",
+                    })
+                    {
+                        foreach (var path in Directory.EnumerateFiles(
+                            directory,
+                            pattern,
+                            SearchOption.TopDirectoryOnly))
+                        {
+                            OverwriteAndDeleteFile(path);
+                        }
                     }
                 }
                 catch

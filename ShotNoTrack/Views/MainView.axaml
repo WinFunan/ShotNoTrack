@@ -143,6 +143,29 @@
                                                IsVisible="{Binding IsNavigationRailExpanded}" />
                                 </StackPanel>
                             </Button>
+                            <Button Classes="nav-item"
+                                    Classes.expanded="{Binding IsNavigationRailExpanded}"
+                                    Command="{Binding CaptureAudioCommand}"
+                                    IsEnabled="{Binding IsAudioCaptureAvailable}"
+                                    IsVisible="{Binding IsAudioCaptureAvailable}"
+                                    ToolTip.Tip="{Binding L.NavAudio}">
+                                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource IconMicrophone}"
+                                          Stroke="{DynamicResource TextSecondaryBrush}"
+                                          StrokeThickness="1.7"
+                                          StrokeLineCap="Round"
+                                          StrokeJoin="Round"
+                                          Fill="Transparent"
+                                          Width="20" Height="20"
+                                          Stretch="Uniform"
+                                          VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding L.NavAudio}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               FontSize="14"
+                                               VerticalAlignment="Center"
+                                               IsVisible="{Binding IsNavigationRailExpanded}" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
 
                         <StackPanel Grid.Row="3" Spacing="6">
@@ -409,6 +432,10 @@
                                                 Command="{Binding CaptureVideoCommand}"
                                                 IsEnabled="{Binding IsCameraAvailable}"
                                                 Margin="0,0,8,8" />
+                                        <Button Content="{Binding L.SimpleCaptureAudioButton}"
+                                                Command="{Binding CaptureAudioCommand}"
+                                                IsVisible="{Binding IsAudioCaptureAvailable}"
+                                                Margin="0,0,8,8" />
                                     </WrapPanel>
                                     <WrapPanel>
                                         <Button Content="{Binding L.SimpleDeleteSelectedButton}"
@@ -544,6 +571,27 @@
                                           Stretch="Uniform"
                                           VerticalAlignment="Center" />
                                     <TextBlock Text="{Binding L.NavCamera}"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               FontSize="14"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="nav-item expanded"
+                                    Command="{Binding CaptureAudioCommand}"
+                                    IsEnabled="{Binding IsAudioCaptureAvailable}"
+                                    IsVisible="{Binding IsAudioCaptureAvailable}"
+                                    Click="OnNavigationItemClick">
+                                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource IconMicrophone}"
+                                          Stroke="{DynamicResource TextSecondaryBrush}"
+                                          StrokeThickness="1.7"
+                                          StrokeLineCap="Round"
+                                          StrokeJoin="Round"
+                                          Fill="Transparent"
+                                          Width="20" Height="20"
+                                          Stretch="Uniform"
+                                          VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding L.NavAudio}"
                                                Foreground="{DynamicResource TextPrimaryBrush}"
                                                FontSize="14"
                                                VerticalAlignment="Center" />

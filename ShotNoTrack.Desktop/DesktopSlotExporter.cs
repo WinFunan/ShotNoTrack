@@ -55,6 +55,22 @@ public sealed class DesktopSlotExporter : ISlotExporter
                     Patterns = new[] { "*.mp4" },
                     MimeTypes = new[] { "video/mp4" },
                 }),
+            SlotMediaType.Audio when IsRiffWave(data) => (
+                ".wav",
+                "wav",
+                new FilePickerFileType("WAV audio")
+                {
+                    Patterns = new[] { "*.wav" },
+                    MimeTypes = new[] { "audio/wav" },
+                }),
+            SlotMediaType.Audio => (
+                ".m4a",
+                "m4a",
+                new FilePickerFileType("M4A audio")
+                {
+                    Patterns = new[] { "*.m4a" },
+                    MimeTypes = new[] { "audio/mp4" },
+                }),
             SlotMediaType.Text => (
                 ".txt",
                 "txt",
@@ -147,4 +163,15 @@ public sealed class DesktopSlotExporter : ISlotExporter
            data[9] == (byte)'V' &&
            data[10] == (byte)'I' &&
            data[11] == (byte)' ';
+
+    private static bool IsRiffWave(byte[] data)
+        => data.Length >= 12 &&
+           data[0] == (byte)'R' &&
+           data[1] == (byte)'I' &&
+           data[2] == (byte)'F' &&
+           data[3] == (byte)'F' &&
+           data[8] == (byte)'W' &&
+           data[9] == (byte)'A' &&
+           data[10] == (byte)'V' &&
+           data[11] == (byte)'E';
 }

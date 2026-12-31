@@ -253,6 +253,51 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string CaptureVideoButton => Pick("拍摄视频", "Capture video");
 
+    public string CaptureAudioButton => Pick("录音", "Record audio");
+
+    public string AudioRecorderTitle => Pick("录音", "Audio recording");
+
+    public string AudioRecorderBudgetInfo(
+        bool hideTarget,
+        int baseIndex,
+        int slotIndex,
+        int maxSlots,
+        string maxDuration) => hideTarget
+        ? Pick(
+            $"最多占用 {maxSlots} 个位置，最长约 {maxDuration}。",
+            $"Up to {maxSlots} slot(s), about {maxDuration} max.")
+        : Pick(
+            $"目标：Base {baseIndex:00} · Slot {slotIndex:00}；最多占用 {maxSlots} 个位置，最长约 {maxDuration}。",
+            $"Target: base {baseIndex:00}, slot {slotIndex:00}; up to {maxSlots} slot(s), about {maxDuration} max.");
+
+    public string AudioRecorderIdleStatus => Pick(
+        "点击开始录音",
+        "Tap start to record");
+
+    public string AudioRecorderRecordingStatus => Pick(
+        "正在录音；离开当前页面会取消本次录音。",
+        "Recording; leaving this screen cancels this recording.");
+
+    public string AudioRecorderSavingStatus => Pick(
+        "正在保存…",
+        "Saving…");
+
+    public string AudioRecorderPermissionDenied => Pick(
+        "未获得麦克风权限，无法录音。",
+        "Microphone permission is required to record audio.");
+
+    public string AudioRecorderStartButton => Pick("开始录音", "Start recording");
+
+    public string AudioRecorderStopButton => Pick("停止并保存", "Stop and save");
+
+    public string AudioRecorderStartFailed => Pick(
+        "无法开始录音，请重试。",
+        "Could not start recording; please try again.");
+
+    public string AudioRecorderSaveFailed => Pick(
+        "无法保存录音，请重试。",
+        "Could not save the recording; please try again.");
+
     public string ActivateButton => Pick("激活 Base（清除原内容）", "Activate Base (clears existing content)");
 
     public string ActivateConfirmTitle => Pick("确认激活 Base？", "Activate Base?");
@@ -545,6 +590,8 @@ public sealed class Localization : INotifyPropertyChanged
     public string NavVault => "Vault";
 
     public string NavCamera => Pick("相机", "Camera");
+
+    public string NavAudio => Pick("录音", "Audio");
 
     public string NavAbout => Pick("关于", "About");
 
@@ -1450,6 +1497,14 @@ public sealed class Localization : INotifyPropertyChanged
         "当前平台不支持相机拍摄。",
         "Camera capture is not available on this platform.");
 
+    public string AudioCaptureUnavailable => Pick(
+        "当前平台不支持录音。",
+        "Audio recording is not available on this platform.");
+
+    public string AudioCaptureCancelled => Pick(
+        "录音已取消。",
+        "Audio recording was cancelled.");
+
     public string PhotoCaptureCancelled => Pick(
         "照片拍摄已取消。",
         "Photo capture was cancelled.");
@@ -1473,6 +1528,18 @@ public sealed class Localization : INotifyPropertyChanged
     public string VideoCaptured(int bytes, int baseIndex, int slotIndex) => Pick(
         $"视频已保存到 Base {baseIndex:00} 的 Slot {slotIndex:00}。",
         $"Video saved to base {baseIndex:00}, slot {slotIndex:00}.");
+
+    public string AudioCaptured(int bytes, int baseIndex, int slotIndex) => Pick(
+        $"录音已保存到 Base {baseIndex:00} 的 Slot {slotIndex:00}。",
+        $"Audio saved to base {baseIndex:00}, slot {slotIndex:00}.");
+
+    public string AudioSharded(int baseIndex, int indexSlot, int totalSlots) => Pick(
+        $"录音已保存到 Base {baseIndex:00} 的 Slot {indexSlot:00}（共 {totalSlots} 个 Slot）。",
+        $"Audio saved to base {baseIndex:00}, slot {indexSlot:00} ({totalSlots} Slots total).");
+
+    public string AudioExceedsConfirmedSlots(int requiredSlots, int maxSlots) => Pick(
+        $"录音需要 {requiredSlots} 个 Slot，超过可用上限 {maxSlots}；未保存任何内容。",
+        $"This recording needs {requiredSlots} Slots, more than the available maximum of {maxSlots}; nothing was saved.");
 
     public string MediaExceedsConfirmedSlots(int requiredSlots, int confirmedMaxSlots) => Pick(
         $"视频需要 {requiredSlots} 个 Slot，超过你选择的最大数量 {confirmedMaxSlots}；未保存任何内容。",
@@ -1710,6 +1777,10 @@ public sealed class Localization : INotifyPropertyChanged
         "录制视频存入缓冲",
         "Record video to buffer");
 
+    public string SimpleCaptureAudioButton => Pick(
+        "录音存入缓冲",
+        "Record audio to buffer");
+
     public string SimpleTransferMainButton => Pick(
         "转存选中到主相册",
         "Move selected to main album");
@@ -1845,6 +1916,10 @@ public sealed class Localization : INotifyPropertyChanged
     public string SimpleBufferCapturedVideo(int length, int usedSlots, int freeSlots) => Pick(
         $"已存入缓冲（{FormatByteSize(length)}，占用 {usedSlots} 个位置）；剩余 {freeSlots} 个位置。",
         $"Saved to buffer ({FormatByteSize(length)}, {usedSlots} slot(s)); {freeSlots} slot(s) free.");
+
+    public string SimpleBufferCapturedAudio(int length, int usedSlots, int freeSlots) => Pick(
+        $"录音已存入缓冲（{FormatByteSize(length)}，占用 {usedSlots} 个位置）；剩余 {freeSlots} 个位置。",
+        $"Audio saved to buffer ({FormatByteSize(length)}, {usedSlots} slot(s)); {freeSlots} slot(s) free.");
 
     public string SimpleTransferSucceeded => Pick(
         "已转存并从缓冲移除。",

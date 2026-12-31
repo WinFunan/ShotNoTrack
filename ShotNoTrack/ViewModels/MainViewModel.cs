@@ -255,6 +255,8 @@ public partial class MainViewModel : ViewModelBase
 
     public bool IsCameraAvailable => PlatformServices.Camera is { IsSupported: true };
 
+    public bool IsAudioCaptureAvailable => PlatformServices.AudioCapture is { IsSupported: true };
+
     public bool IsVideoOverflowPickerAvailable =>
         IsCameraAvailable && !PlatformServices.IsDesktopPlatform;
 
@@ -1516,6 +1518,7 @@ public partial class MainViewModel : ViewModelBase
     {
         RefreshKeystoreProperties();
         OnPropertyChanged(nameof(IsCameraAvailable));
+        OnPropertyChanged(nameof(IsAudioCaptureAvailable));
         OnPropertyChanged(nameof(IsVideoOverflowPickerAvailable));
         OnPropertyChanged(nameof(IsAccessibilityBlockAvailable));
         OnPropertyChanged(nameof(IsTapjackingProtectionAvailable));
@@ -3082,6 +3085,203 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private Task CaptureVideoAsync() => CaptureMediaAsync(CameraCaptureMode.Video);
 
+    [RelayCommand]
+    private async Task CaptureAudioAsync()
+    {
+        var vault = _vault;
+        if (IsBusy || vault is null)
+        {
+            Status = L.CreateOrOpenVaultFirst;
+            return;
+        }
+
+        if (PlatformServices.AudioCapture is not { IsSupported: true } audioCapture)
+        {
+            Status = L.AudioCaptureUnavailable;
+            return;
+        }
+
+        var config = vault.Config;
+        AudioCaptureOptions options;
+        if (IsSimpleModeActive)
+        {
+            if (!IsSimpleModeReady || _simpleModeState is null || _simpleBufferSession is null)
+            {
+                Status = L.SimpleBufferUnavailableHint;
+                return;
+            }
+
+            var freeSlots = _simpleBufferSession.GetFreeSlots();
+            if (freeSlots.Count == 0)
+            {
+                Status = L.SimpleBufferFullStatus;
+                return;
+            }
+
+            var run = FindLongestContiguousFreeRun(freeSlots, config.SlotsPerBase);
+            if (run.Length == 0)
+            {
+                Status = L.SimpleBufferFullStatus;
+                return;
+            }
+
+            options = new AudioCaptureOptions(
+                config.BaseCount,
+                config.SlotsPerBase,
+                config.SlotBodySize,
+                _simpleModeState.BufferBaseIndex,
+                run[0],
+                run.Length,
+                HideTargetSelectors: true);
+        }
+        else
+        {
+            var initialBaseIndex = Math.Clamp(SelectedBaseIndex, 0, config.BaseCount - 1);
+            var initialSlotIndex = int.TryParse(SlotIndexText, out var parsedSlotIndex) &&
+                parsedSlotIndex >= 0 &&
+                parsedSlotIndex < config.SlotsPerBase
+                ? parsedSlotIndex
+                : 0;
+            var maxSlots = config.SlotsPerBase - initialSlotIndex;
+            if (maxSlots < 1)
+            {
+                Status = L.InvalidCaptureTarget;
+                return;
+            }
+
+            options = new AudioCaptureOptions(
+                config.BaseCount,
+                config.SlotsPerBase,
+                config.SlotBodySize,
+                initialBaseIndex,
+                initialSlotIndex,
+                maxSlots);
+        }
+
+        IsBusy = true;
+        var captureFlowStarted = false;
+        byte[]? audioBytes = null;
+        try
+        {
+            captureFlowStarted = true;
+            var result = await audioCapture.CaptureAsync(options);
+            audioBytes = result?.Data;
+            if (result is null || audioBytes is null || audioBytes.Length == 0)
+            {
+                Status = L.AudioCaptureCancelled;
+                return;
+            }
+
+            if (IsSimpleModeActive)
+            {
+                await SaveSimpleModeAudioAsync(vault, result, audioBytes);
+                return;
+            }
+
+            if (result.BaseIndex < 0 ||
+                result.BaseIndex >= config.BaseCount ||
+                result.SlotIndex < 0 ||
+                result.SlotIndex >= config.SlotsPerBase ||
+                result.MaxSlots < 1 ||
+                result.MaxSlots > config.SlotsPerBase)
+            {
+                Status = L.InvalidCaptureTarget;
+                return;
+            }
+
+            var requiredSlots = MediaSlotSizing.GetRequiredSlots(
+                audioBytes.Length,
+                config.SlotBodySize);
+            var availableSlots = config.SlotsPerBase - result.SlotIndex;
+            if (result.MaxSlots > availableSlots)
+            {
+                Status = L.InvalidCaptureTarget;
+                return;
+            }
+
+            if (requiredSlots > result.MaxSlots)
+            {
+                Status = L.AudioExceedsConfirmedSlots(requiredSlots, result.MaxSlots);
+                return;
+            }
+
+            if (requiredSlots > availableSlots)
+            {
+                Status = L.MediaNeedsMoreSlots(requiredSlots, availableSlots, result.SlotIndex);
+                return;
+            }
+
+            await _gate.WaitAsync();
+            try
+            {
+                var fitsSingleSlot = audioBytes.Length <= config.SlotBodySize;
+                ShardedMediaWriteResult? shardedResult = null;
+                if (fitsSingleSlot)
+                {
+                    await Task.Run(
+                        () => vault.SaveSlot(
+                            result.BaseIndex,
+                            result.SlotIndex,
+                            audioBytes,
+                            SlotMediaType.Audio));
+                }
+                else
+                {
+                    shardedResult = await Task.Run(
+                        () => vault.SaveShardedMedia(
+                            result.BaseIndex,
+                            result.SlotIndex,
+                            SlotMediaType.Audio,
+                            audioBytes));
+                }
+
+                SelectedBaseIndex = result.BaseIndex;
+                SlotIndexText = result.SlotIndex.ToString();
+                if (shardedResult is not null)
+                {
+                    Status = L.AudioSharded(
+                        result.BaseIndex,
+                        shardedResult.IndexSlot,
+                        shardedResult.ShardSlots.Count + 1);
+                }
+                else
+                {
+                    Status = L.AudioCaptured(audioBytes.Length, result.BaseIndex, result.SlotIndex);
+                }
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        catch (InsufficientSlotsException ex)
+        {
+            Status = L.MediaNeedsMoreSlots(
+                ex.RequiredSlots,
+                ex.AvailableSlots,
+                ex.StartSlotIndex);
+        }
+        catch
+        {
+            Status = L.CaptureFailed;
+        }
+        finally
+        {
+            if (audioBytes is not null)
+            {
+                CryptographicOperations.ZeroMemory(audioBytes);
+            }
+
+            if (captureFlowStarted && IsDangerModeEnabled)
+            {
+                ClearSensitiveUi();
+            }
+
+            IsBusy = false;
+            RevokeDangerGraceSession();
+        }
+    }
+
     private async Task CaptureMediaAsync(CameraCaptureMode requestedMode)
     {
         var vault = _vault;
@@ -3521,6 +3721,132 @@ public partial class MainViewModel : ViewModelBase
         catch (InsufficientSlotsException ex)
         {
             Status = L.MediaNeedsMoreSlots(ex.RequiredSlots, ex.AvailableSlots, ex.StartSlotIndex);
+        }
+        catch
+        {
+            Status = L.CaptureFailed;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task SaveSimpleModeAudioAsync(
+        Vault vault,
+        AudioCaptureResult result,
+        byte[] audioBytes)
+    {
+        var state = _simpleModeState;
+        var bufferSession = _simpleBufferSession;
+        if (!IsSimpleModeReady || state is null || bufferSession is null)
+        {
+            Status = L.SimpleBufferUnavailableHint;
+            return;
+        }
+
+        if (result.BaseIndex != state.BufferBaseIndex)
+        {
+            Status = L.InvalidCaptureTarget;
+            return;
+        }
+
+        var config = vault.Config;
+        var slotIndex = result.SlotIndex;
+        if (slotIndex < 0 ||
+            slotIndex >= config.SlotsPerBase ||
+            result.MaxSlots < 1 ||
+            result.MaxSlots > config.SlotsPerBase)
+        {
+            Status = L.InvalidCaptureTarget;
+            return;
+        }
+
+        var fitsSingleSlot = audioBytes.Length <= config.SlotBodySize;
+        var requiredSlots = MediaSlotSizing.GetRequiredSlots(audioBytes.Length, config.SlotBodySize);
+        if (!fitsSingleSlot && requiredSlots < 1)
+        {
+            Status = L.InvalidCaptureTarget;
+            return;
+        }
+
+        if (requiredSlots > result.MaxSlots)
+        {
+            Status = L.AudioExceedsConfirmedSlots(requiredSlots, result.MaxSlots);
+            return;
+        }
+
+        int[]? selectedShards = null;
+        if (!fitsSingleSlot)
+        {
+            var shardCount = requiredSlots - 1;
+            selectedShards = new int[shardCount];
+            for (var i = 0; i < shardCount; i++)
+            {
+                selectedShards[i] = slotIndex + 1 + i;
+            }
+        }
+
+        await _gate.WaitAsync();
+        try
+        {
+            if (!ReferenceEquals(_simpleBufferSession, bufferSession) || !IsSimpleModeReady)
+            {
+                Status = L.SimpleBufferUnavailableHint;
+                return;
+            }
+
+            var freeSet = bufferSession.GetFreeSlots().ToHashSet();
+            if (!freeSet.Contains(slotIndex) ||
+                (selectedShards is not null && selectedShards.Any(slot => !freeSet.Contains(slot))))
+            {
+                Status = L.InvalidCaptureTarget;
+                return;
+            }
+
+            ShardedMediaWriteResult? shardedResult = null;
+            if (fitsSingleSlot)
+            {
+                await Task.Run(
+                    () => vault.SaveSlot(
+                        state.BufferBaseIndex,
+                        slotIndex,
+                        audioBytes,
+                        SlotMediaType.Audio));
+            }
+            else
+            {
+                var shards = selectedShards!;
+                shardedResult = await Task.Run(
+                    () => vault.SaveShardedMedia(
+                        state.BufferBaseIndex,
+                        slotIndex,
+                        SlotMediaType.Audio,
+                        audioBytes,
+                        shards));
+            }
+
+            RefreshSimpleBufferState();
+            var freeAfter = SimpleBufferFreeCount;
+            var usedSlots = 1 + (shardedResult?.ShardSlots.Count ?? 0);
+            var capturedStatus = L.SimpleBufferCapturedAudio(audioBytes.Length, usedSlots, freeAfter);
+            if (freeAfter == 0)
+            {
+                capturedStatus = capturedStatus + " " + L.SimpleBufferReminderFull;
+            }
+            else if (HasSimpleBufferReminder)
+            {
+                capturedStatus = capturedStatus + " " + L.SimpleBufferReminderNear;
+            }
+
+            Status = capturedStatus;
+        }
+        catch (InsufficientSlotsException ex)
+        {
+            Status = L.MediaNeedsMoreSlots(
+                ex.RequiredSlots,
+                ex.AvailableSlots,
+                ex.StartSlotIndex);
         }
         catch
         {

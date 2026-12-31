@@ -32,6 +32,8 @@ public sealed class AndroidSlotExporter : ISlotExporter
         {
             SlotMediaType.Photo => (".jpg", "image/jpeg", ExportKind.Image),
             SlotMediaType.Video => (".mp4", "video/mp4", ExportKind.Video),
+            SlotMediaType.Audio when IsRiffWave(data) => (".wav", "audio/wav", ExportKind.Download),
+            SlotMediaType.Audio => (".m4a", "audio/mp4", ExportKind.Download),
             SlotMediaType.Text => (".txt", "text/plain", ExportKind.Download),
             _ => (".bin", "application/octet-stream", ExportKind.Download),
         };
@@ -134,6 +136,17 @@ public sealed class AndroidSlotExporter : ISlotExporter
             throw;
         }
     }
+
+    private static bool IsRiffWave(byte[] data)
+        => data.Length >= 12 &&
+           data[0] == (byte)'R' &&
+           data[1] == (byte)'I' &&
+           data[2] == (byte)'F' &&
+           data[3] == (byte)'F' &&
+           data[8] == (byte)'W' &&
+           data[9] == (byte)'A' &&
+           data[10] == (byte)'V' &&
+           data[11] == (byte)'E';
 
     private enum ExportKind
     {
