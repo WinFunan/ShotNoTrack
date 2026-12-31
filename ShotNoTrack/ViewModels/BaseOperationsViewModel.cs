@@ -34,6 +34,8 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
     public bool IsCaptureSupported => PlatformServices.BaseOperationsCamera is { IsSupported: true };
 
+    public bool ShowAutoCaptureHint => IsCaptureSupported && _context?.SimpleModeDisplayName is null;
+
     public bool IsDangerEmergencyExitVisible =>
         DangerModeState.IsEnabled &&
         PlatformServices.IsDesktopPlatform &&
@@ -51,10 +53,12 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
     public string Header => _context is null
         ? L.BaseOperationsNoSessionTitle
-        : L.BaseOperationsHeader(
+        : _context.SimpleModeDisplayName ?? L.BaseOperationsHeader(
             _context.BaseIndex,
             _context.Vault.Config.SlotsPerBase,
             _context.Vault.Config.SlotBodySize / 1024);
+
+    public string Subtitle => _context?.SimpleModeSubtitle ?? L.BaseOperationsSubtitle;
 
     public string SlotIndexLabel => _context is null
         ? L.SlotIndexPlaceholder
@@ -160,6 +164,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
         if (!_disposed)
         {
             OnPropertyChanged(nameof(IsCaptureSupported));
+        OnPropertyChanged(nameof(ShowAutoCaptureHint));
         }
     }
 
@@ -261,9 +266,11 @@ public partial class BaseOperationsViewModel : ViewModelBase
             }
 
             ApplySlots(found);
-            Status = found.Count == 0
-                ? L.BaseUnlockedNoSlots(context.BaseIndex)
-                : L.BaseUnlocked(context.BaseIndex, found.Count);
+            Status = context.SimpleModeDisplayName is not null
+                ? L.SimpleAlbumUnlocked(found.Count)
+                : found.Count == 0
+                    ? L.BaseUnlockedNoSlots(context.BaseIndex)
+                    : L.BaseUnlocked(context.BaseIndex, found.Count);
         }
         catch (ObjectDisposedException)
         {
@@ -1234,7 +1241,13 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
                 ApplySlots(found);
                 ClearLoadedSlot();
-                if (fitsSingleSlot)
+                if (context.SimpleModeDisplayName is not null)
+                {
+                    Status = isVideo
+                        ? L.SimpleAlbumVideoCaptured(bytes.Length)
+                        : L.SimpleAlbumPhotoCaptured(bytes.Length);
+                }
+                else if (fitsSingleSlot)
                 {
                     Status = isVideo
                         ? L.VideoCaptured(bytes.Length, context.BaseIndex, result.SlotIndex)
@@ -1432,6 +1445,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
         }
 
         OnPropertyChanged(nameof(Header));
+        OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(SlotIndexLabel));
         OnPropertyChanged(nameof(HoldBarText));
         OnPropertyChanged(nameof(FreeSlotsSummary));
@@ -1442,9 +1456,11 @@ public partial class BaseOperationsViewModel : ViewModelBase
         }
         else if (!IsBusy)
         {
-            Status = Slots.Count == 0
-                ? L.BaseUnlockedNoSlots(_context.BaseIndex)
-                : L.BaseUnlocked(_context.BaseIndex, Slots.Count);
+            Status = _context.SimpleModeDisplayName is not null
+                ? L.SimpleAlbumUnlocked(Slots.Count)
+                : Slots.Count == 0
+                    ? L.BaseUnlockedNoSlots(_context.BaseIndex)
+                    : L.BaseUnlocked(_context.BaseIndex, Slots.Count);
         }
     }
 

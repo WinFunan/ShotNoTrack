@@ -27,6 +27,7 @@ public sealed class DesktopRuntime : IDisposable
     private DesktopBrowserLauncher? _browserLauncher;
     private DesktopDangerStressTrigger? _dangerStressTrigger;
     private WindowsCngHeaderKeyProtector? _headerKeyProtector;
+    private WindowsCngHeaderKeyProtector? _simpleModeKeyProtector;
     private WindowsCameraCaptureLauncher? _cameraLauncher;
     private DesktopVaultLocationPicker? _vaultLocationPicker;
     private DesktopScreenshotProtectionController? _screenshotProtection;
@@ -73,6 +74,11 @@ public sealed class DesktopRuntime : IDisposable
         _browserLauncher = new DesktopBrowserLauncher();
         _dangerStressTrigger = new DesktopDangerStressTrigger(TriggerDangerExit);
         _headerKeyProtector = new WindowsCngHeaderKeyProtector(ResolveActiveWindowHandle);
+        _simpleModeKeyProtector = new WindowsCngHeaderKeyProtector(
+            "ShotNoTrack_SimpleBuffer_v1",
+            ResolveActiveWindowHandle,
+            requireUserPresence: true,
+            allowSoftwareFallback: false);
         _cameraLauncher = new WindowsCameraCaptureLauncher(() => ActiveWindow);
         _vaultLocationPicker = new DesktopVaultLocationPicker(() => ActiveWindow ?? _mainWindow);
         _screenshotProtection = new DesktopScreenshotProtectionController();
@@ -84,6 +90,7 @@ public sealed class DesktopRuntime : IDisposable
         PlatformServices.ScreenshotProtection = _screenshotProtection;
         PlatformServices.ToastNotifier = null;
         PlatformServices.HeaderKeyProtector = _headerKeyProtector;
+        PlatformServices.SimpleModeKeyProtector = _simpleModeKeyProtector;
         PlatformServices.Browser = _browserLauncher;
         PlatformServices.BaseOperations = _baseOperationsLauncher;
         PlatformServices.SlotExporter = _slotExporter;
@@ -246,6 +253,11 @@ public sealed class DesktopRuntime : IDisposable
         if (ReferenceEquals(PlatformServices.HeaderKeyProtector, _headerKeyProtector))
         {
             PlatformServices.HeaderKeyProtector = null;
+        }
+
+        if (ReferenceEquals(PlatformServices.SimpleModeKeyProtector, _simpleModeKeyProtector))
+        {
+            PlatformServices.SimpleModeKeyProtector = null;
         }
 
         if (ReferenceEquals(PlatformServices.Camera, _cameraLauncher))

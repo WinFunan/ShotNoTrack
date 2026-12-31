@@ -41,6 +41,7 @@ public sealed class AndroidCameraCaptureLauncher : ICameraCaptureLauncher
                 CameraActivity.ExtraInitialVideoMode,
                 options.InitialMode == CameraCaptureMode.Video);
             intent.PutExtra(CameraActivity.ExtraLockBase, options.LockBase);
+            intent.PutExtra(CameraActivity.ExtraHideTargetSelectors, options.HideTargetSelectors);
             if (options.AllowedSlotIndices is not null)
             {
                 intent.PutExtra(

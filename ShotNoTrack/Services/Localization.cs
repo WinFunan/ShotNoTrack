@@ -1580,6 +1580,265 @@ public sealed class Localization : INotifyPropertyChanged
         "无法打开浏览器，请重试。",
         "Could not open the browser; please try again.");
 
+    // Simple mode (OOBE wrapper) and capture buffer.
+    public string OobeModeHeading => Pick("使用方式", "Setup style");
+
+    public string OobeModeHint => Pick(
+        "仅在创建 Vault 时选择一次；已有 Vault 不会被转换。",
+        "Chosen once when creating a vault; existing vaults are not converted.");
+
+    public string SimpleModeOption => Pick("简易模式", "Simple mode");
+
+    public string AdvancedModeOption => Pick("高级模式", "Advanced mode");
+
+    public string OobeSimpleModeHint => Pick(
+        "会创建 4 个等容量相册：拍摄缓冲、主相册和 2 个可选附加相册。拍摄先进入缓冲，缓冲由系统安全保护托管；空间不足时请及时转存或删除。",
+        "Creates 4 equal-sized albums: a capture buffer, a main album, and 2 optional additional albums. Captures go to the buffer first; it is protected by system security. Transfer or delete items when space runs low.");
+
+    public string SimplePresetHeading => Pick("总空间预设", "Total-space preset");
+
+    public string SimplePresetHint => Pick(
+        "四个相册等容量分配；创建时会按所选空间预分配并随机填充。",
+        "All four albums share the same capacity; the vault is preallocated and randomly filled on creation.");
+
+    public string SimplePresetLightLabel => Pick(
+        "约 1 GiB · 4 × 32 个位置 × 8 MiB",
+        "About 1 GiB · 4 × 32 slots × 8 MiB");
+
+    public string SimplePresetStandardLabel => Pick(
+        "约 2 GiB · 4 × 64 个位置 × 8 MiB",
+        "About 2 GiB · 4 × 64 slots × 8 MiB");
+
+    public string SimplePresetLargeLabel => Pick(
+        "约 3.75 GiB · 4 × 96 个位置 × 10 MiB",
+        "About 3.75 GiB · 4 × 96 slots × 10 MiB");
+
+    public string SimpleModeUnavailable => Pick(
+        "此设备的安全存储当前不可用，无法创建简易模式。",
+        "Secure storage is unavailable on this device, so simple mode cannot be created.");
+
+    public string OobeSimpleMainPasswordTitle => Pick(
+        "设置主相册密码",
+        "Set main album password");
+
+    public string OobeSimpleMainPasswordHint => Pick(
+        "请为主相册设置密码；可按需启用附加相册并分别设置独立密码。",
+        "Set a password for the main album; optionally enable additional albums with their own passwords.");
+
+    public string SimpleMainAlbumPasswordLabel => Pick("主相册密码", "Main album password");
+
+    public string SimpleEnableAdditionalAlbum1Label => Pick(
+        "启用附加相册 1（需密码才能识别）",
+        "Enable additional album 1 (password required to detect)");
+
+    public string SimpleEnableAdditionalAlbum2Label => Pick(
+        "启用附加相册 2（需密码才能识别）",
+        "Enable additional album 2 (password required to detect)");
+
+    public string SimpleAdditionalAlbumPasswordPlaceholder => Pick(
+        "附加相册密码",
+        "Additional album password");
+
+    public string SimpleAdditionalAlbumHint => Pick(
+        "未启用的附加相册保持隐藏；附加相册不会显示在主页，输入正确密码后才能识别并打开。",
+        "Disabled additional albums stay hidden; additional albums are not listed on home and are only detected and opened after entering their password.");
+
+    public string SimpleMainAlbumPasswordRequired => Pick(
+        "请输入主相册密码。",
+        "Enter the main album password.");
+
+    public string SimpleAdditionalPasswordRequired(int number) => Pick(
+        $"请输入附加相册 {number} 的密码。",
+        $"Enter the password for additional album {number}.");
+
+    public string SimpleAdditionalPasswordMustDiffer => Pick(
+        "附加相册密码必须与主相册及其他附加相册不同。",
+        "Additional album passwords must differ from the main album and each other.");
+
+    public string SimpleCreateConfirmSummary => Pick(
+        "将创建 4 个等容量相册：拍摄缓冲、主相册和 2 个可选附加相册。",
+        "Creates 4 equal-sized albums: a capture buffer, a main album, and 2 optional additional albums.");
+
+    public string SimpleBufferPlatformNotice => Pick(
+        "拍摄缓冲由系统安全保护托管；如果系统安全密钥丢失，缓冲中的内容将无法恢复。主相册和附加相册仍由各自密码保护。",
+        "The capture buffer is protected by system security; if the system security key is lost, buffer contents cannot be recovered. The main and additional albums remain protected by their own passwords.");
+
+    public string SimpleAdditionalHiddenNotice => Pick(
+        "附加相册不会显示在主页；输入其密码后才能识别并打开。",
+        "Additional albums are not shown on home; enter their password to detect and open them.");
+
+    public string SimpleModeTitle => Pick("简易模式", "Simple mode");
+
+    public string SimpleModeSubtitle => Pick(
+        "拍摄内容先进入缓冲，再转存到相册。",
+        "Captures go to the buffer first, then move to albums.");
+
+    public string SimpleBufferTitle => Pick("拍摄缓冲", "Capture buffer");
+
+    public string SimpleBufferUsage(int used, int free, int total) => Pick(
+        $"已用 {used} · 剩余 {free} / {total} 个位置",
+        $"{used} used · {free} of {total} slots free");
+
+    public string SimpleBufferReminderNear => Pick(
+        "缓冲空间不多了，请尽快转存或删除。",
+        "Buffer space is running low; transfer or delete items soon.");
+
+    public string SimpleBufferReminderFull => Pick(
+        "缓冲已满，请先转存或删除后再拍摄。",
+        "The buffer is full; transfer or delete items before capturing.");
+
+    public string SimpleBufferEmpty => Pick(
+        "缓冲中没有待处理内容。",
+        "Nothing waiting in the buffer.");
+
+    public string SimpleBufferItem(SlotMediaType type, int length)
+    {
+        var size = length < 1024
+            ? $"{length} B"
+            : length < 1024 * 1024
+                ? $"{length / 1024.0:0.#} KiB"
+                : FormatByteSize(length);
+        return $"{SlotTypeName(type)} · {size}";
+    }
+
+    public string SimpleCapturePhotoButton => Pick(
+        "拍照存入缓冲",
+        "Capture photo to buffer");
+
+    public string SimpleCaptureVideoButton => Pick(
+        "录制视频存入缓冲",
+        "Record video to buffer");
+
+    public string SimpleTransferMainButton => Pick(
+        "转存选中到主相册",
+        "Move selected to main album");
+
+    public string SimpleTransferAdditionalButton => Pick(
+        "转存选中到附加相册",
+        "Move selected to additional album");
+
+    public string SimpleDeleteSelectedButton => Pick(
+        "删除选中项",
+        "Delete selected");
+
+    public string SimpleOpenMainAlbumButton => Pick(
+        "打开主相册",
+        "Open main album");
+
+    public string SimpleUnlockAdditionalAlbumButton => Pick(
+        "识别并打开附加相册",
+        "Detect and open additional album");
+
+    public string SimpleAlbumPasswordLabel => Pick("相册密码", "Album password");
+
+    public string SimpleAlbumPasswordPlaceholder => Pick(
+        "输入相册密码",
+        "Enter album password");
+
+    public string SimpleNeedSelectBufferItem => Pick(
+        "请先选择缓冲中的待处理项。",
+        "Select a buffered item first.");
+
+    public string SimpleNeedAlbumPassword => Pick(
+        "请输入相册密码。",
+        "Enter the album password.");
+
+    public string SimpleAlbumUnlockFailed => Pick(
+        "无法解锁相册，请检查密码。",
+        "Could not unlock the album; check the password.");
+
+    public string SimpleBufferUnavailableTitle => Pick(
+        "无法解锁拍摄缓冲",
+        "Could not unlock capture buffer");
+
+    public string SimpleBufferUnavailableHint => Pick(
+        "无法打开拍摄缓冲。可以重试，或切换到高级模式手动选择相册。",
+        "Could not open the capture buffer. Retry, or switch to advanced mode to choose an album manually.");
+
+    public string SimpleRetryBufferUnlockButton => Pick("重试", "Retry");
+
+    public string SimpleSwitchAdvancedButton => Pick(
+        "切换到高级模式",
+        "Use advanced mode");
+
+    public string SimpleSwitchAdvancedStatus => Pick(
+        "已切换到高级模式；可手动选择并解锁。",
+        "Switched to advanced mode; choose and unlock manually.");
+
+    public string SimpleBufferCreated => Pick(
+        "简易模式 Vault 已创建；拍摄内容会先进入缓冲。",
+        "Simple-mode vault created; captures go to the buffer first.");
+
+    public string SimpleBufferSetupFailed => Pick(
+        "无法准备拍摄缓冲，请重试。",
+        "Could not prepare the capture buffer; please try again.");
+
+    public string SimpleDestinationFull => Pick(
+        "目标相册空闲空间不足，请选择其他相册或先清理空间。",
+        "The destination album does not have enough free space; choose another album or free some space first.");
+
+    public string SimpleBufferCapturedPhoto(int length, int freeSlots) => Pick(
+        $"已存入缓冲（{FormatByteSize(length)}）；剩余 {freeSlots} 个位置。",
+        $"Saved to buffer ({FormatByteSize(length)}); {freeSlots} slot(s) free.");
+
+    public string SimpleBufferCapturedVideo(int length, int usedSlots, int freeSlots) => Pick(
+        $"已存入缓冲（{FormatByteSize(length)}，占用 {usedSlots} 个位置）；剩余 {freeSlots} 个位置。",
+        $"Saved to buffer ({FormatByteSize(length)}, {usedSlots} slot(s)); {freeSlots} slot(s) free.");
+
+    public string SimpleTransferSucceeded => Pick(
+        "已转存并从缓冲移除。",
+        "Moved and removed from the buffer.");
+
+    public string SimpleTransferFailed => Pick(
+        "转存失败，请稍后重试。",
+        "Move failed; please try again.");
+
+    public string SimpleBufferItemDeleted => Pick(
+        "已从缓冲删除选中项。",
+        "Deleted the selected buffered item.");
+
+    public string SimpleDeleteConfirmTitle => Pick(
+        "删除缓冲项？",
+        "Delete buffered item?");
+
+    public string SimpleDeleteConfirmMessage => Pick(
+        "将从缓冲中移除选中项；内容无法恢复。",
+        "The selected item will be removed from the buffer and cannot be recovered.");
+
+    public string SimpleDeleteConfirmButton => Pick("删除", "Delete");
+
+    public string SimpleMainAlbumTitle => Pick("主相册", "Main album");
+
+    public string SimpleAdditionalAlbumTitle => Pick("附加相册", "Additional album");
+
+    public string SimpleAlbumSubtitle => Pick(
+        "相册内容保持加密；可在此管理照片和文件。",
+        "Album contents stay encrypted; manage photos and files here.");
+
+    public string SimpleBufferFullStatus => Pick(
+        "拍摄缓冲已满，请先转存或删除内容。",
+        "The capture buffer is full; transfer or delete items first.");
+
+    public string SimpleModeInitializingStatus => Pick(
+        "正在准备简易模式...",
+        "Preparing simple mode...");
+
+    public string CameraVideoConfirmMessageSimple(int availableSlots) => Pick(
+        $"将录入拍摄缓冲，最多可用 {availableSlots} 个位置。",
+        $"Recording into the capture buffer with up to {availableSlots} slot(s).");
+
+    public string SimpleAlbumUnlocked(int mediaCount) => Pick(
+        $"相册已解锁，发现 {mediaCount} 项内容。",
+        $"Album unlocked with {mediaCount} item(s).");
+
+    public string SimpleAlbumPhotoCaptured(int length) => Pick(
+        $"已存入相册（{FormatByteSize(length)}）。",
+        $"Saved to album ({FormatByteSize(length)}).");
+
+    public string SimpleAlbumVideoCaptured(int length) => Pick(
+        $"已存入相册（{FormatByteSize(length)}）。",
+        $"Saved to album ({FormatByteSize(length)}).");
+
     private static AppLanguage DetectSystemLanguage()
     {
         foreach (var culture in new[] { CultureInfo.CurrentUICulture, CultureInfo.CurrentCulture })

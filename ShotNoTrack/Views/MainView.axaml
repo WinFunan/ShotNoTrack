@@ -206,7 +206,7 @@
                           RowDefinitions="Auto,Auto,Auto,Auto"
                           RowSpacing="16">
 
-                        <StackPanel Grid.Row="0" Spacing="4">
+                        <StackPanel Grid.Row="0" Spacing="4" IsVisible="{Binding IsStandardVaultPageVisible}">
                             <TextBlock Text="SHOT NO TRACK" Classes="overline" />
                             <TextBlock Text="{Binding L.NavVault}" Classes="title" />
                             <TextBlock Text="{Binding L.VaultPageSubtitle}" Classes="secondary" TextWrapping="Wrap" />
@@ -220,7 +220,7 @@
                                 Classes="card-compact"
                                 Padding="12,10"
                                 CornerRadius="12"
-                                IsVisible="{Binding HasStatus}">
+                                IsVisible="{Binding ShowStandardStatusBanner}">
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                                 <Ellipse Width="6" Height="6"
                                          Fill="{DynamicResource AccentBrush}"
@@ -234,7 +234,7 @@
                             </Grid>
                         </Border>
 
-                        <Border Grid.Row="2" Classes="card" Padding="20">
+                        <Border Grid.Row="2" Classes="card" Padding="20" IsVisible="{Binding IsStandardVaultPageVisible}">
                             <StackPanel Spacing="14">
                                 <StackPanel Spacing="6">
                                     <TextBlock Text="{Binding L.VaultBaseSelectorLabel}" Classes="caption" />
@@ -294,7 +294,7 @@
                             </StackPanel>
                         </Border>
 
-                        <Grid Grid.Row="3" ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                        <Grid Grid.Row="3" ColumnDefinitions="*,*,*" ColumnSpacing="12" IsVisible="{Binding IsStandardVaultPageVisible}">
                             <Border Grid.Column="0" Classes="stat-card" Padding="12">
                                 <StackPanel Spacing="4">
                                     <TextBlock Text="{Binding L.VaultStatsBases}" Classes="caption" TextWrapping="Wrap" />
@@ -324,6 +324,150 @@
                                 </StackPanel>
                             </Border>
                         </Grid>
+
+                        <!-- Simple mode home -->
+                        <StackPanel Grid.Row="0"
+                                    Grid.RowSpan="4"
+                                    Spacing="16"
+                                    IsVisible="{Binding IsSimpleModeActive}">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="SHOT NO TRACK" Classes="overline" />
+                                <TextBlock Text="{Binding L.SimpleModeTitle}" Classes="title" />
+                                <TextBlock Text="{Binding L.SimpleModeSubtitle}" Classes="secondary" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding VaultPath}"
+                                           Classes="caption"
+                                           TextWrapping="Wrap"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <Border Classes="card-compact"
+                                    Padding="12,10"
+                                    CornerRadius="12"
+                                    IsVisible="{Binding HasStatus}">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                    <Ellipse Width="6" Height="6"
+                                             Fill="{DynamicResource AccentBrush}"
+                                             VerticalAlignment="Top"
+                                             Margin="0,6,0,0" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding Status}"
+                                               Classes="secondary"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="card-compact" IsVisible="{Binding IsSimpleBufferLoading}">
+                                <TextBlock Text="{Binding L.SimpleModeInitializingStatus}" Classes="secondary" TextWrapping="Wrap" />
+                            </Border>
+
+                            <Border Classes="card" IsVisible="{Binding IsSimpleBufferUnavailable}">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Text="{Binding L.SimpleBufferUnavailableTitle}"
+                                               Classes="dialog-title"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding L.SimpleBufferUnavailableHint}"
+                                               Classes="secondary"
+                                               TextWrapping="Wrap" />
+                                    <WrapPanel>
+                                        <Button Content="{Binding L.SimpleRetryBufferUnlockButton}"
+                                                Command="{Binding RetrySimpleBufferUnlockCommand}"
+                                                Classes="primary"
+                                                Margin="0,0,8,0" />
+                                        <Button Content="{Binding L.SimpleSwitchAdvancedButton}"
+                                                Command="{Binding SwitchSimpleModeToAdvancedCommand}" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="card" Padding="20" IsVisible="{Binding IsSimpleModeReady}">
+                                <StackPanel Spacing="14">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="{Binding L.SimpleBufferTitle}" Classes="section-title" />
+                                        <TextBlock Text="{Binding SimpleBufferUsageText}" Classes="secondary" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Border Classes="notice-warning" IsVisible="{Binding HasSimpleBufferReminder}">
+                                        <TextBlock Text="{Binding SimpleBufferReminderText}"
+                                                   FontSize="13"
+                                                   TextWrapping="Wrap" />
+                                    </Border>
+                                    <ListBox ItemsSource="{Binding SimpleBufferSlots}"
+                                             SelectedIndex="{Binding SelectedSimpleBufferSlotListIndex, Mode=TwoWay}"
+                                             Height="120"
+                                             IsVisible="{Binding HasSimpleBufferItems}" />
+                                    <TextBlock Text="{Binding L.SimpleBufferEmpty}"
+                                               Classes="caption"
+                                               IsVisible="{Binding IsSimpleBufferEmpty}"
+                                               TextWrapping="Wrap" />
+                                    <WrapPanel>
+                                        <Button Content="{Binding L.SimpleCapturePhotoButton}"
+                                                Command="{Binding CapturePhotoCommand}"
+                                                IsEnabled="{Binding IsCameraAvailable}"
+                                                Classes="primary"
+                                                Margin="0,0,8,8" />
+                                        <Button Content="{Binding L.SimpleCaptureVideoButton}"
+                                                Command="{Binding CaptureVideoCommand}"
+                                                IsEnabled="{Binding IsCameraAvailable}"
+                                                Margin="0,0,8,8" />
+                                    </WrapPanel>
+                                    <WrapPanel>
+                                        <Button Content="{Binding L.SimpleDeleteSelectedButton}"
+                                                Command="{Binding RequestDeleteSimpleBufferItemCommand}"
+                                                Classes="danger"
+                                                Margin="0,0,8,8" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="card" Padding="20" IsVisible="{Binding IsSimpleModeReady}">
+                                <StackPanel Spacing="12">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="{Binding L.SimpleAlbumPasswordLabel}" Classes="section-title" />
+                                        <TextBox x:Name="SimpleSystemPasswordBox"
+                                                 IsVisible="{Binding UseSystemPasswordBox}"
+                                                 PlaceholderText="{Binding L.SimpleAlbumPasswordPlaceholder}"
+                                                 PasswordChar="*"
+                                                 input:TextInputOptions.ContentType="Password"
+                                                 input:TextInputOptions.IsSensitive="True"
+                                                 input:TextInputOptions.ShowSuggestions="False"
+                                                 input:TextInputOptions.AutoCapitalization="False" />
+                                        <Border Classes="password-box"
+                                                IsVisible="{Binding SecureKeyboardEnabled}"
+                                                PointerPressed="OnSecurePasswordFieldPressed">
+                                            <Grid>
+                                                <TextBlock Text="{Binding L.SecurePasswordPlaceholder}"
+                                                           IsVisible="{Binding HasNoPassword}"
+                                                           Foreground="{DynamicResource TextTertiaryBrush}"
+                                                           TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding MaskedPassword}"
+                                                           IsVisible="{Binding HasPassword}"
+                                                           TextWrapping="NoWrap"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                        </Border>
+                                        <TextBlock Text="{Binding L.SimpleAdditionalHiddenNotice}"
+                                                   Classes="caption"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <WrapPanel>
+                                        <Button Content="{Binding L.SimpleOpenMainAlbumButton}"
+                                                Command="{Binding OpenSimpleMainAlbumCommand}"
+                                                Margin="0,0,8,8" />
+                                        <Button Content="{Binding L.SimpleUnlockAdditionalAlbumButton}"
+                                                Command="{Binding OpenSimpleAdditionalAlbumCommand}"
+                                                Margin="0,0,8,8" />
+                                    </WrapPanel>
+                                    <WrapPanel>
+                                        <Button Content="{Binding L.SimpleTransferMainButton}"
+                                                Command="{Binding TransferSimpleBufferToMainCommand}"
+                                                Margin="0,0,8,8" />
+                                        <Button Content="{Binding L.SimpleTransferAdditionalButton}"
+                                                Command="{Binding TransferSimpleBufferToAdditionalCommand}"
+                                                Margin="0,0,8,8" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
                     </Grid>
                 </ScrollViewer>
             </Grid>
@@ -647,51 +791,91 @@
                             <StackPanel Spacing="16" IsVisible="{Binding IsOobeVaultLayoutPage}">
                                 <StackPanel Spacing="6">
                                     <TextBlock Text="{Binding L.OobeVaultLayoutPageTitle}" Classes="dialog-title" />
-                                    <TextBlock Text="{Binding L.OobeVaultLayoutPageHint}" Classes="secondary" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding L.OobeVaultLayoutPageHint}"
+                                               Classes="secondary"
+                                               TextWrapping="Wrap"
+                                               IsVisible="{Binding IsAdvancedModeSelected}" />
                                 </StackPanel>
-                                <Grid ColumnDefinitions="*,*,*"
-                                      ColumnSpacing="12"
-                                      IsVisible="{Binding IsDesktopLayout}">
-                                    <StackPanel Grid.Column="0" Spacing="8">
-                                        <TextBlock Text="{Binding L.BaseCountLabel}" Classes="caption" TextWrapping="Wrap" />
-                                        <TextBox Text="{Binding BaseCountText}" PlaceholderText="8" />
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{Binding L.OobeModeHeading}" Classes="section-title" />
+                                    <TextBlock Text="{Binding L.OobeModeHint}" Classes="caption" TextWrapping="Wrap" />
+                                    <StackPanel Orientation="Horizontal" Spacing="12">
+                                        <RadioButton GroupName="OobeMode"
+                                                     Content="{Binding L.AdvancedModeOption}"
+                                                     IsChecked="{Binding IsAdvancedModeSelected, Mode=TwoWay}" />
+                                        <RadioButton GroupName="OobeMode"
+                                                     Content="{Binding L.SimpleModeOption}"
+                                                     IsChecked="{Binding IsSimpleModeSelected, Mode=TwoWay}"
+                                                     IsEnabled="{Binding IsSimpleModeAvailable}" />
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Spacing="8">
-                                        <TextBlock Text="{Binding L.SlotsPerBaseLabel}" Classes="caption" TextWrapping="Wrap" />
-                                        <TextBox Text="{Binding SlotsPerBaseText}" PlaceholderText="16" />
+                                    <TextBlock Text="{Binding L.OobeSimpleModeHint}"
+                                               Classes="caption"
+                                               TextWrapping="Wrap"
+                                               IsVisible="{Binding IsSimpleModeSelected}" />
+                                    <TextBlock Text="{Binding L.SimpleModeUnavailable}"
+                                               Classes="caption"
+                                               Foreground="{DynamicResource WarningBrush}"
+                                               TextWrapping="Wrap"
+                                               IsVisible="{Binding IsSimpleModeUnavailable}" />
+                                </StackPanel>
+                                <StackPanel Spacing="16" IsVisible="{Binding IsAdvancedModeSelected}">
+                                    <Grid ColumnDefinitions="*,*,*"
+                                          ColumnSpacing="12"
+                                          IsVisible="{Binding IsDesktopLayout}">
+                                        <StackPanel Grid.Column="0" Spacing="8">
+                                            <TextBlock Text="{Binding L.BaseCountLabel}" Classes="caption" TextWrapping="Wrap" />
+                                            <TextBox Text="{Binding BaseCountText}" PlaceholderText="8" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="8">
+                                            <TextBlock Text="{Binding L.SlotsPerBaseLabel}" Classes="caption" TextWrapping="Wrap" />
+                                            <TextBox Text="{Binding SlotsPerBaseText}" PlaceholderText="16" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="8">
+                                            <TextBlock Text="{Binding L.SlotSizeLabel}" Classes="caption" TextWrapping="Wrap" />
+                                            <TextBox Text="{Binding SlotSizeKibText}" PlaceholderText="2048-10240" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <StackPanel Spacing="12" IsVisible="{Binding IsMobileLayout}">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="{Binding L.BaseCountLabel}" Classes="caption" TextWrapping="Wrap" />
+                                            <TextBox Text="{Binding BaseCountText}" PlaceholderText="8" />
+                                        </StackPanel>
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="{Binding L.SlotsPerBaseLabel}" Classes="caption" TextWrapping="Wrap" />
+                                            <TextBox Text="{Binding SlotsPerBaseText}" PlaceholderText="16" />
+                                        </StackPanel>
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="{Binding L.SlotSizeLabel}" Classes="caption" TextWrapping="Wrap" />
+                                            <TextBox Text="{Binding SlotSizeKibText}" PlaceholderText="2048-10240" />
+                                        </StackPanel>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="2" Spacing="8">
-                                        <TextBlock Text="{Binding L.SlotSizeLabel}" Classes="caption" TextWrapping="Wrap" />
-                                        <TextBox Text="{Binding SlotSizeKibText}" PlaceholderText="2048-10240" />
-                                    </StackPanel>
-                                </Grid>
-                                <StackPanel Spacing="12" IsVisible="{Binding IsMobileLayout}">
-                                    <StackPanel Spacing="8">
-                                        <TextBlock Text="{Binding L.BaseCountLabel}" Classes="caption" TextWrapping="Wrap" />
-                                        <TextBox Text="{Binding BaseCountText}" PlaceholderText="8" />
-                                    </StackPanel>
-                                    <StackPanel Spacing="8">
-                                        <TextBlock Text="{Binding L.SlotsPerBaseLabel}" Classes="caption" TextWrapping="Wrap" />
-                                        <TextBox Text="{Binding SlotsPerBaseText}" PlaceholderText="16" />
-                                    </StackPanel>
-                                    <StackPanel Spacing="8">
-                                        <TextBlock Text="{Binding L.SlotSizeLabel}" Classes="caption" TextWrapping="Wrap" />
-                                        <TextBox Text="{Binding SlotSizeKibText}" PlaceholderText="2048-10240" />
-                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel Spacing="10" IsVisible="{Binding IsSimpleModeSelected}">
+                                    <TextBlock Text="{Binding L.SimplePresetHeading}" Classes="section-title" />
+                                    <TextBlock Text="{Binding L.SimplePresetHint}" Classes="caption" TextWrapping="Wrap" />
+                                    <RadioButton GroupName="SimplePreset"
+                                                 Content="{Binding L.SimplePresetLightLabel}"
+                                                 IsChecked="{Binding IsSimplePresetLight, Mode=TwoWay}" />
+                                    <RadioButton GroupName="SimplePreset"
+                                                 Content="{Binding L.SimplePresetStandardLabel}"
+                                                 IsChecked="{Binding IsSimplePresetStandard, Mode=TwoWay}" />
+                                    <RadioButton GroupName="SimplePreset"
+                                                 Content="{Binding L.SimplePresetLargeLabel}"
+                                                 IsChecked="{Binding IsSimplePresetLarge, Mode=TwoWay}" />
                                 </StackPanel>
                             </StackPanel>
 
-                            <!-- Step 3: Initialize Base 00 -->
+                            <!-- Step 3: Initialize Base 00 / main album -->
                             <StackPanel Spacing="16" IsVisible="{Binding IsOobeBasePasswordPage}">
                                 <StackPanel Spacing="6">
-                                    <TextBlock Text="{Binding L.OobeBasePasswordPageTitle}" Classes="dialog-title" />
-                                    <TextBlock Text="{Binding L.OobeBasePasswordPageHint}" Classes="secondary" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding OobePasswordPageTitle}" Classes="dialog-title" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding OobePasswordPageHint}" Classes="secondary" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <StackPanel Spacing="10">
-                                    <TextBlock Text="{Binding L.BasePasswordPlaceholder}" Classes="caption" />
+                                    <TextBlock Text="{Binding OobePasswordFieldLabel}" Classes="caption" />
                                     <TextBox x:Name="OobeSystemPasswordBox"
                                              IsVisible="{Binding UseSystemPasswordBox}"
-                                             PlaceholderText="{Binding L.BasePasswordPlaceholder}"
+                                             PlaceholderText="{Binding OobePasswordFieldLabel}"
                                              PasswordChar="*"
                                              input:TextInputOptions.ContentType="Password"
                                              input:TextInputOptions.IsSensitive="True"
@@ -718,6 +902,32 @@
                                                  Width="160"
                                                  HorizontalAlignment="Left" />
                                     <TextBlock Text="{Binding PasswordStrengthText}" Classes="caption" />
+                                </StackPanel>
+                                <StackPanel Spacing="10" IsVisible="{Binding IsSimpleModeSelected}">
+                                    <Border Height="1" Background="{DynamicResource DividerBrush}" />
+                                    <CheckBox Content="{Binding L.SimpleEnableAdditionalAlbum1Label}"
+                                              IsChecked="{Binding EnableSimpleAdditionalAlbum1, Mode=TwoWay}" />
+                                    <TextBox x:Name="OobeSimpleAdditionalPasswordBox1"
+                                             IsVisible="{Binding EnableSimpleAdditionalAlbum1}"
+                                             PlaceholderText="{Binding L.SimpleAdditionalAlbumPasswordPlaceholder}"
+                                             PasswordChar="*"
+                                             input:TextInputOptions.ContentType="Password"
+                                             input:TextInputOptions.IsSensitive="True"
+                                             input:TextInputOptions.ShowSuggestions="False"
+                                             input:TextInputOptions.AutoCapitalization="False" />
+                                    <CheckBox Content="{Binding L.SimpleEnableAdditionalAlbum2Label}"
+                                              IsChecked="{Binding EnableSimpleAdditionalAlbum2, Mode=TwoWay}" />
+                                    <TextBox x:Name="OobeSimpleAdditionalPasswordBox2"
+                                             IsVisible="{Binding EnableSimpleAdditionalAlbum2}"
+                                             PlaceholderText="{Binding L.SimpleAdditionalAlbumPasswordPlaceholder}"
+                                             PasswordChar="*"
+                                             input:TextInputOptions.ContentType="Password"
+                                             input:TextInputOptions.IsSensitive="True"
+                                             input:TextInputOptions.ShowSuggestions="False"
+                                             input:TextInputOptions.AutoCapitalization="False" />
+                                    <TextBlock Text="{Binding L.SimpleAdditionalAlbumHint}"
+                                               Classes="caption"
+                                               TextWrapping="Wrap" />
                                 </StackPanel>
                             </StackPanel>
 
@@ -1113,9 +1323,20 @@
                                FontWeight="SemiBold"
                                TextWrapping="Wrap" />
                     <TextBlock Text="{Binding L.CreateConfirmBaseCountReminder}"
+                               IsVisible="{Binding IsAdvancedCreateConfirm}"
                                Foreground="{DynamicResource SuccessBrush}"
                                FontSize="12"
                                TextWrapping="Wrap" />
+                    <StackPanel Spacing="6" IsVisible="{Binding IsSimpleCreateConfirm}">
+                        <TextBlock Text="{Binding L.SimpleBufferPlatformNotice}"
+                                   Classes="warning"
+                                   FontWeight="SemiBold"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding L.SimpleAdditionalHiddenNotice}"
+                                   Classes="caption"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
                     <TextBlock Text="{Binding L.CreateConfirmNonRandomWarning}"
                                IsVisible="{Binding IsCreateRangeWarningVisible}"
                                Classes="warning"
@@ -1129,6 +1350,23 @@
                         <Button Content="{Binding L.CreateConfirmButton}"
                                 Command="{Binding ConfirmCreateVaultCommand}"
                                 Classes="primary" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- Simple mode delete confirmation -->
+        <Border IsVisible="{Binding IsSimpleDeleteConfirmVisible}" Background="{DynamicResource ScrimBrush}">
+            <Border Classes="dialog">
+                <StackPanel Spacing="16">
+                    <TextBlock Text="{Binding L.SimpleDeleteConfirmTitle}" Classes="dialog-title" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding L.SimpleDeleteConfirmMessage}" Classes="secondary" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Content="{Binding L.CancelButton}"
+                                Command="{Binding CancelDeleteSimpleBufferItemCommand}" />
+                        <Button Content="{Binding L.SimpleDeleteConfirmButton}"
+                                Command="{Binding ConfirmDeleteSimpleBufferItemCommand}"
+                                Classes="danger-solid" />
                     </StackPanel>
                 </StackPanel>
             </Border>

@@ -11,10 +11,16 @@ public sealed class BaseOperationsContext : IDisposable
 {
     private bool _disposed;
 
-    public BaseOperationsContext(Vault vault, VaultSession session)
+    public BaseOperationsContext(
+        Vault vault,
+        VaultSession session,
+        string? simpleModeDisplayName = null,
+        string? simpleModeSubtitle = null)
     {
         Vault = vault;
         Session = session;
+        SimpleModeDisplayName = simpleModeDisplayName;
+        SimpleModeSubtitle = simpleModeSubtitle;
     }
 
     public Vault Vault { get; }
@@ -22,6 +28,10 @@ public sealed class BaseOperationsContext : IDisposable
     public VaultSession Session { get; }
 
     public int BaseIndex => Session.BaseIndex;
+
+    public string? SimpleModeDisplayName { get; }
+
+    public string? SimpleModeSubtitle { get; }
 
     public void Dispose()
     {

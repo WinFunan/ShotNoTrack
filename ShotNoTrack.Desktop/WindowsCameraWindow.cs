@@ -352,14 +352,17 @@ public sealed class WindowsCameraWindow : Window
         _modeButton.Click += (_, _) => ToggleMode();
         panel.Children.Add(_modeButton);
 
-        panel.Children.Add(SectionLabel(L.DesktopCameraTargetSection));
-        _baseCombo.HorizontalAlignment = HorizontalAlignment.Stretch;
-        _baseCombo.SelectionChanged += OnTargetSelectionChanged;
-        panel.Children.Add(Field(L.DesktopCameraTargetBaseLabel, _baseCombo));
+        if (!_options.HideTargetSelectors)
+        {
+            panel.Children.Add(SectionLabel(L.DesktopCameraTargetSection));
+            _baseCombo.HorizontalAlignment = HorizontalAlignment.Stretch;
+            _baseCombo.SelectionChanged += OnTargetSelectionChanged;
+            panel.Children.Add(Field(L.DesktopCameraTargetBaseLabel, _baseCombo));
 
-        _slotCombo.HorizontalAlignment = HorizontalAlignment.Stretch;
-        _slotCombo.SelectionChanged += OnTargetSelectionChanged;
-        panel.Children.Add(Field(L.DesktopCameraStartSlotLabel, _slotCombo));
+            _slotCombo.HorizontalAlignment = HorizontalAlignment.Stretch;
+            _slotCombo.SelectionChanged += OnTargetSelectionChanged;
+            panel.Children.Add(Field(L.DesktopCameraStartSlotLabel, _slotCombo));
+        }
 
         _maxSlotsPanel.Children.Add(Caption(L.DesktopCameraMaxSlotsLabel));
         _maxSlotsBox.HorizontalAlignment = HorizontalAlignment.Left;

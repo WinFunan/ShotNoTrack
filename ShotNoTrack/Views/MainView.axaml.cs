@@ -20,6 +20,7 @@ public partial class MainView : UserControl
 
     private MainViewModel? _viewModel;
     private bool _syncingSystemPassword;
+    private bool _syncingSimpleAdditionalPassword;
     private bool _syncingRecoveryCode;
 
     private bool _swipeCandidate;
@@ -40,6 +41,9 @@ public partial class MainView : UserControl
         InitializeComponent();
         SystemPasswordBox.TextChanged += OnSystemPasswordTextChanged;
         OobeSystemPasswordBox.TextChanged += OnSystemPasswordTextChanged;
+        SimpleSystemPasswordBox.TextChanged += OnSystemPasswordTextChanged;
+        OobeSimpleAdditionalPasswordBox1.TextChanged += OnSimpleAdditionalPasswordTextChanged;
+        OobeSimpleAdditionalPasswordBox2.TextChanged += OnSimpleAdditionalPasswordTextChanged;
         RecoveryCodeBox.TextChanged += OnRecoveryCodeTextChanged;
         ScreenshotProtectionChallengeCanvas.ProgressChanged += OnScreenshotProtectionChallengeProgress;
         ScreenshotProtectionChallengeCanvas.ChallengeFailed += OnScreenshotProtectionChallengeFailed;
@@ -81,6 +85,7 @@ public partial class MainView : UserControl
         if (_viewModel is not null)
         {
             _viewModel.PasswordFieldCleared -= OnPasswordFieldCleared;
+            _viewModel.SimpleAdditionalPasswordCleared -= OnSimpleAdditionalPasswordCleared;
             _viewModel.RecoveryCodeFieldCleared -= OnRecoveryCodeFieldCleared;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         }
@@ -91,6 +96,7 @@ public partial class MainView : UserControl
         if (_viewModel is not null)
         {
             _viewModel.PasswordFieldCleared += OnPasswordFieldCleared;
+            _viewModel.SimpleAdditionalPasswordCleared += OnSimpleAdditionalPasswordCleared;
             _viewModel.RecoveryCodeFieldCleared += OnRecoveryCodeFieldCleared;
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         }
@@ -122,6 +128,45 @@ public partial class MainView : UserControl
         viewModel.ReplacePassword(text.AsSpan());
     }
 
+    private void OnSimpleAdditionalPasswordTextChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (_syncingSimpleAdditionalPassword || DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        var text = sender is TextBox box ? box.Text ?? string.Empty : string.Empty;
+        if (ReferenceEquals(sender, OobeSimpleAdditionalPasswordBox1))
+        {
+            viewModel.ReplaceSimpleAdditionalPassword(1, text.AsSpan());
+        }
+        else if (ReferenceEquals(sender, OobeSimpleAdditionalPasswordBox2))
+        {
+            viewModel.ReplaceSimpleAdditionalPassword(2, text.AsSpan());
+        }
+    }
+
+    private void OnSimpleAdditionalPasswordCleared()
+    {
+        _syncingSimpleAdditionalPassword = true;
+        try
+        {
+            if (!string.IsNullOrEmpty(OobeSimpleAdditionalPasswordBox1.Text))
+            {
+                OobeSimpleAdditionalPasswordBox1.Text = string.Empty;
+            }
+
+            if (!string.IsNullOrEmpty(OobeSimpleAdditionalPasswordBox2.Text))
+            {
+                OobeSimpleAdditionalPasswordBox2.Text = string.Empty;
+            }
+        }
+        finally
+        {
+            _syncingSimpleAdditionalPassword = false;
+        }
+    }
+
     private void OnRecoveryCodeTextChanged(object? sender, TextChangedEventArgs e)
     {
         if (_syncingRecoveryCode || DataContext is not MainViewModel viewModel)
@@ -145,6 +190,11 @@ public partial class MainView : UserControl
             if (!string.IsNullOrEmpty(OobeSystemPasswordBox.Text))
             {
                 OobeSystemPasswordBox.Text = string.Empty;
+            }
+
+            if (!string.IsNullOrEmpty(SimpleSystemPasswordBox.Text))
+            {
+                SimpleSystemPasswordBox.Text = string.Empty;
             }
         }
         finally

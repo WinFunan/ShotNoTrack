@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VaultTransfer — ShotNoTrack.Core API</title>
+<meta name="description" content="ShotNoTrack.Core.VaultTransfer — Static class API reference.">
+<link rel="icon" href="../assets/icon.png" type="image/png">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="header-inner">
+<a class="brand" href="../index.html"><img src="../assets/icon.png" alt="" width="30" height="30"><span>Shot No Track</span></a>
+<nav class="top-nav" aria-label="Primary"><a href="../index.html?lang=en">Home</a><a href="../privacy.en.html">Privacy</a><a href="../core-api/index.html">Core API</a><a href="https://github.com/WinFunan/ShotNoTrack">GitHub</a><a href="https://github.com/WinFunan/ShotNoTrack/blob/main/LICENSE">License</a></nav>
+</div>
+</header>
+<div class="layout">
+<aside class="sidebar" aria-label="Core API navigation"><a class="sidebar-home" href="../index.html?lang=en">← Home</a><a class="sidebar-title" href="index.html">ShotNoTrack.Core</a><div class="sidebar-label">API Reference</div><ul class="type-nav"><li><a href="InsufficientSlotsException.html"><span>InsufficientSlotsException</span><span class="kind-mini">Exception</span></a></li><li><a href="InvalidPasswordException.html"><span>InvalidPasswordException</span><span class="kind-mini">Exception</span></a></li><li><a href="JournalTransactionType.html"><span>JournalTransactionType</span><span class="kind-mini">Enum</span></a></li><li><a href="JpegSanitizer.html"><span>JpegSanitizer</span><span class="kind-mini">Static class</span></a></li><li><a href="MediaSlotSizing.html"><span>MediaSlotSizing</span><span class="kind-mini">Static class</span></a></li><li><a href="PinnedByteBuffer.html"><span>PinnedByteBuffer</span><span class="kind-mini">Sealed class</span></a></li><li><a href="PinnedCharBuffer.html"><span>PinnedCharBuffer</span><span class="kind-mini">Sealed class</span></a></li><li><a href="ShardedMediaReadResult.html"><span>ShardedMediaReadResult</span><span class="kind-mini">Record</span></a></li><li><a href="ShardedMediaWriteResult.html"><span>ShardedMediaWriteResult</span><span class="kind-mini">Record</span></a></li><li><a href="SlotClearPlan.html"><span>SlotClearPlan</span><span class="kind-mini">Record</span></a></li><li><a href="SlotClearResult.html"><span>SlotClearResult</span><span class="kind-mini">Record</span></a></li><li><a href="SlotInfo.html"><span>SlotInfo</span><span class="kind-mini">Record</span></a></li><li><a href="SlotMediaType.html"><span>SlotMediaType</span><span class="kind-mini">Enum</span></a></li><li><a href="SlotReadResult.html"><span>SlotReadResult</span><span class="kind-mini">Record</span></a></li><li><a href="SlotTransferResult.html"><span>SlotTransferResult</span><span class="kind-mini">Record</span></a></li><li><a href="SntexExchange.html"><span>SntexExchange</span><span class="kind-mini">Static class</span></a></li><li><a href="SntexExportResult.html"><span>SntexExportResult</span><span class="kind-mini">Record</span></a></li><li><a href="SntexImportResult.html"><span>SntexImportResult</span><span class="kind-mini">Record</span></a></li><li><a href="SntexKey.html"><span>SntexKey</span><span class="kind-mini">Static class</span></a></li><li><a href="Vault.html"><span>Vault</span><span class="kind-mini">Sealed class</span></a></li><li><a href="VaultConfig.html"><span>VaultConfig</span><span class="kind-mini">Record</span></a></li><li><a href="VaultEnvelopeLayout.html"><span>VaultEnvelopeLayout</span><span class="kind-mini">Record struct</span></a></li><li><a href="VaultEnvelopeProfile.html"><span>VaultEnvelopeProfile</span><span class="kind-mini">Enum</span></a></li><li><a href="VaultFileTimestampObfuscation.html"><span>VaultFileTimestampObfuscation</span><span class="kind-mini">Enum</span></a></li><li><a href="VaultFlags.html"><span>VaultFlags</span><span class="kind-mini">Enum</span></a></li><li><a href="VaultHeaderSession.html"><span>VaultHeaderSession</span><span class="kind-mini">Static class</span></a></li><li><a href="VaultLayout.html"><span>VaultLayout</span><span class="kind-mini">Static class</span></a></li><li><a href="VaultPaths.html"><span>VaultPaths</span><span class="kind-mini">Static class</span></a></li><li><a href="VaultRecoveryKey.html"><span>VaultRecoveryKey</span><span class="kind-mini">Static class</span></a></li><li><a href="VaultSession.html"><span>VaultSession</span><span class="kind-mini">Sealed class</span></a></li><li><a class="active" aria-current="page" href="VaultTransfer.html"><span>VaultTransfer</span><span class="kind-mini">Static class</span></a></li></ul></aside><main id="main" class="content">
+<nav class="breadcrumb" aria-label="Breadcrumb"><a href="../index.html?lang=en">Home</a><span>/</span><a href="index.html">Core API</a><span>/</span><span>VaultTransfer</span></nav>
+<div class="type-header"><div class="type-kicker"><span class="kind-badge">Static class</span><span><code>ShotNoTrack.Core</code></span></div><h1 class="page-title"><code>VaultTransfer</code></h1><pre class="type-signature"><code>public static class VaultTransfer</code></pre></div>
+<div class="doc type-summary"><p>
+            Generic, role-agnostic cross-Base slot transfer helpers. The upper layer
+            may use these to implement user-facing capture buffers or album moves
+            without teaching the vault format about roles. Writes are per-slot WAL
+            operations, not a multi-slot atomic transaction: a crash or failure after
+            the destination write but before clearing the source can leave a duplicate
+            in both Bases, but never clears the source first. Plaintext is zeroed
+            before returning.
+            </p></div>
+<section class="member-section" id="methods"><h2>Methods</h2><article class="member" id="method-CopySlot"><div class="member-head"><span class="member-kind">Method</span><span class="member-name">CopySlot</span></div><pre class="member-signature"><code>public static SlotTransferResult CopySlot(VaultSession source, int sourceSlotIndex, VaultSession destination)</code></pre><div class="doc"><p>
+            Copies one standalone slot, or one Index slot together with all its
+            shard slots, from <code>source</code> to free slots in
+            <code>destination</code>. The source remains unchanged.
+            </p></div><div class="member-block"><h3>Parameters</h3><div class="table-wrap"><table class="params-table"><thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead><tbody><tr><td><code>source</code></td><td><code>VaultSession</code></td><td></td></tr><tr><td><code>sourceSlotIndex</code></td><td><code>int</code></td><td></td></tr><tr><td><code>destination</code></td><td><code>VaultSession</code></td><td></td></tr></tbody></table></div></div></article><article class="member" id="method-MoveSlot"><div class="member-head"><span class="member-kind">Method</span><span class="member-name">MoveSlot</span></div><pre class="member-signature"><code>public static SlotTransferResult MoveSlot(VaultSession source, int sourceSlotIndex, VaultSession destination)</code></pre><div class="doc"><p>
+            Copies one slot/media group to free destination slots, verifies the
+            destination metadata, and only then clears the source slot/media group.
+            A failure or process interruption before the clear leaves the source
+            intact (possibly with a duplicate in the destination).
+            </p></div><div class="member-block"><h3>Parameters</h3><div class="table-wrap"><table class="params-table"><thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead><tbody><tr><td><code>source</code></td><td><code>VaultSession</code></td><td></td></tr><tr><td><code>sourceSlotIndex</code></td><td><code>int</code></td><td></td></tr><tr><td><code>destination</code></td><td><code>VaultSession</code></td><td></td></tr></tbody></table></div></div></article><article class="member" id="method-GetRequiredDestinationSlots"><div class="member-head"><span class="member-kind">Method</span><span class="member-name">GetRequiredDestinationSlots</span></div><pre class="member-signature"><code>public static int GetRequiredDestinationSlots(VaultSession source, int sourceSlotIndex)</code></pre><div class="doc"><p>
+            Returns how many destination slots a transfer of the given source slot
+            requires (including the index slot for sharded media). Returns 0 for an
+            empty slot. Throws for a direct Shard slot.
+            </p></div><div class="member-block"><h3>Parameters</h3><div class="table-wrap"><table class="params-table"><thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead><tbody><tr><td><code>source</code></td><td><code>VaultSession</code></td><td></td></tr><tr><td><code>sourceSlotIndex</code></td><td><code>int</code></td><td></td></tr></tbody></table></div></div></article></section></main>
+</div>
+<footer class="site-footer"><div class="footer-inner"><span>Shot No Track Core API · <code>LGPL-3.0-or-later</code> · Experimental preview, not independently security-audited.</span><span><a href="https://github.com/WinFunan/ShotNoTrack">Source on GitHub</a></span></div></footer>
+</body>
+</html>

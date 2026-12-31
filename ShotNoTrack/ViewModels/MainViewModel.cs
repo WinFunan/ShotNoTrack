@@ -30,9 +30,27 @@ public partial class MainViewModel : ViewModelBase
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly PinnedCharBuffer _password = new(MaxPasswordChars);
+    private readonly PinnedCharBuffer _simpleAdditionalPassword1 = new(MaxPasswordChars);
+    private readonly PinnedCharBuffer _simpleAdditionalPassword2 = new(MaxPasswordChars);
     private readonly PinnedCharBuffer _recoveryCodeInput = new(MaxRecoveryCodeChars);
+    private readonly ObservableCollection<string> _simpleBufferSlots = new();
+    private readonly List<int> _simpleBufferSlotIndices = new();
     private Vault? _vault;
+    private VaultSession? _simpleBufferSession;
+    private SimpleModeState? _simpleModeState;
     private PinnedByteBuffer? _headerKey;
+    private int _vaultGeneration;
+    private int _selectedSimplePresetIndex;
+    private bool _isSimpleModeSelected;
+    private bool _pendingSimpleModeCreate;
+    private bool _isSimpleModeActive;
+    private bool _isSimpleModeReady;
+    private bool _isSimpleModeInitializing;
+    private bool _enableSimpleAdditionalAlbum1;
+    private bool _enableSimpleAdditionalAlbum2;
+    private int _selectedSimpleBufferSlotListIndex = -1;
+    private int _pendingSimpleDeleteSlotIndex = -1;
+    private bool _isSimpleDeleteConfirmVisible;
     private bool _disposed;
     private bool _startupCaptureAttempted;
     private bool _keyboardShift;
@@ -79,7 +97,12 @@ public partial class MainViewModel : ViewModelBase
         !string.Equals(Status, L.RecoveryUnlockPrompt, StringComparison.Ordinal);
 
     partial void OnStatusChanged(string value)
-        => OnPropertyChanged(nameof(HasStatus));
+    {
+        OnPropertyChanged(nameof(HasStatus));
+        OnPropertyChanged(nameof(ShowStandardStatusBanner));
+    }
+
+    public bool ShowStandardStatusBanner => IsStandardVaultPageVisible && HasStatus;
 
     /// <summary>
     /// Raised when the view model clears the password so the view can clear
@@ -332,6 +355,298 @@ public partial class MainViewModel : ViewModelBase
         {
             VaultHeaderSession.Clear();
         }
+    }
+
+    private int _simpleBufferFreeCount;
+    private int _simpleBufferUsedCount;
+
+    public bool IsSimpleModeAvailable => PlatformServices.SimpleModeKeyProtector is { IsAvailable: true };
+
+    public bool IsSimpleModeUnavailable => !IsSimpleModeAvailable;
+
+    public bool IsSimpleModeSelected
+    {
+        get => _isSimpleModeSelected;
+        set => SetSimpleModeSelected(value);
+    }
+
+    public bool IsAdvancedModeSelected
+    {
+        get => !_isSimpleModeSelected;
+        set
+        {
+            if (value)
+            {
+                SetSimpleModeSelected(false);
+            }
+        }
+    }
+
+    public bool IsSimplePresetLight
+    {
+        get => _selectedSimplePresetIndex == 0;
+        set { if (value) SelectSimplePreset(0); }
+    }
+
+    public bool IsSimplePresetStandard
+    {
+        get => _selectedSimplePresetIndex == 1;
+        set { if (value) SelectSimplePreset(1); }
+    }
+
+    public bool IsSimplePresetLarge
+    {
+        get => _selectedSimplePresetIndex == 2;
+        set { if (value) SelectSimplePreset(2); }
+    }
+
+    public string OobePasswordPageTitle => IsSimpleModeSelected
+        ? L.OobeSimpleMainPasswordTitle
+        : L.OobeBasePasswordPageTitle;
+
+    public string OobePasswordPageHint => IsSimpleModeSelected
+        ? L.OobeSimpleMainPasswordHint
+        : L.OobeBasePasswordPageHint;
+
+    public string OobePasswordFieldLabel => IsSimpleModeSelected
+        ? L.SimpleMainAlbumPasswordLabel
+        : L.BasePasswordPlaceholder;
+
+    public bool EnableSimpleAdditionalAlbum1
+    {
+        get => _enableSimpleAdditionalAlbum1;
+        set
+        {
+            if (_enableSimpleAdditionalAlbum1 == value)
+            {
+                return;
+            }
+
+            _enableSimpleAdditionalAlbum1 = value;
+            OnPropertyChanged();
+            if (!value)
+            {
+                _simpleAdditionalPassword1.Clear();
+                SimpleAdditionalPasswordCleared?.Invoke();
+            }
+        }
+    }
+
+    public bool EnableSimpleAdditionalAlbum2
+    {
+        get => _enableSimpleAdditionalAlbum2;
+        set
+        {
+            if (_enableSimpleAdditionalAlbum2 == value)
+            {
+                return;
+            }
+
+            _enableSimpleAdditionalAlbum2 = value;
+            OnPropertyChanged();
+            if (!value)
+            {
+                _simpleAdditionalPassword2.Clear();
+                SimpleAdditionalPasswordCleared?.Invoke();
+            }
+        }
+    }
+
+    public event Action? SimpleAdditionalPasswordCleared;
+
+    public bool IsSimpleCreateConfirm => _pendingSimpleModeCreate;
+
+    public bool IsAdvancedCreateConfirm => !_pendingSimpleModeCreate;
+
+    public bool IsSimpleModeActive
+    {
+        get => _isSimpleModeActive;
+        private set
+        {
+            if (_isSimpleModeActive == value)
+            {
+                return;
+            }
+
+            _isSimpleModeActive = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsStandardVaultPageVisible));
+        OnPropertyChanged(nameof(ShowStandardStatusBanner));
+            OnPropertyChanged(nameof(ShowStandardStatusBanner));
+            OnPropertyChanged(nameof(IsSimpleBufferUnavailable));
+            OnPropertyChanged(nameof(IsSimpleBufferLoading));
+        }
+    }
+
+    public bool IsStandardVaultPageVisible => !IsSimpleModeActive;
+
+    public bool IsSimpleModeReady
+    {
+        get => _isSimpleModeReady;
+        private set
+        {
+            if (_isSimpleModeReady == value)
+            {
+                return;
+            }
+
+            _isSimpleModeReady = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsSimpleBufferUnavailable));
+            OnPropertyChanged(nameof(IsSimpleBufferLoading));
+            OnPropertyChanged(nameof(HasSimpleBufferReminder));
+            OnPropertyChanged(nameof(IsSimpleBufferFull));
+        }
+    }
+
+    public bool IsSimpleModeInitializing
+    {
+        get => _isSimpleModeInitializing;
+        private set
+        {
+            if (_isSimpleModeInitializing == value)
+            {
+                return;
+            }
+
+            _isSimpleModeInitializing = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsSimpleBufferUnavailable));
+            OnPropertyChanged(nameof(IsSimpleBufferLoading));
+        }
+    }
+
+    public bool IsSimpleBufferLoading => IsSimpleModeActive && IsSimpleModeInitializing;
+
+    public bool IsSimpleBufferUnavailable => IsSimpleModeActive && !IsSimpleModeReady && !IsSimpleModeInitializing;
+
+    public ObservableCollection<string> SimpleBufferSlots => _simpleBufferSlots;
+
+    public int SelectedSimpleBufferSlotListIndex
+    {
+        get => _selectedSimpleBufferSlotListIndex;
+        set
+        {
+            if (_selectedSimpleBufferSlotListIndex == value)
+            {
+                return;
+            }
+
+            _selectedSimpleBufferSlotListIndex = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool IsSimpleDeleteConfirmVisible
+    {
+        get => _isSimpleDeleteConfirmVisible;
+        private set
+        {
+            if (_isSimpleDeleteConfirmVisible == value)
+            {
+                return;
+            }
+
+            _isSimpleDeleteConfirmVisible = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public int SimpleBufferTotalSlots => _vault?.Config.SlotsPerBase ?? 0;
+
+    public int SimpleBufferFreeCount => _simpleBufferFreeCount;
+
+    public int SimpleBufferUsedCount => _simpleBufferUsedCount;
+
+    public string SimpleBufferUsageText => L.SimpleBufferUsage(
+        SimpleBufferUsedCount,
+        SimpleBufferFreeCount,
+        SimpleBufferTotalSlots);
+
+    public bool IsSimpleBufferEmpty => _simpleBufferSlotIndices.Count == 0;
+
+    public bool HasSimpleBufferItems => !IsSimpleBufferEmpty;
+
+    public bool IsSimpleBufferFull =>
+        IsSimpleModeActive && IsSimpleModeReady && SimpleBufferFreeCount == 0;
+
+    public bool HasSimpleBufferReminder
+    {
+        get
+        {
+            if (!IsSimpleModeActive || !IsSimpleModeReady || SimpleBufferTotalSlots <= 0)
+            {
+                return false;
+            }
+
+            if (SimpleBufferFreeCount == 0)
+            {
+                return true;
+            }
+
+            return SimpleBufferFreeCount <= Math.Max(1, SimpleBufferTotalSlots / 4);
+        }
+    }
+
+    public string SimpleBufferReminderText =>
+        SimpleBufferFreeCount == 0 ? L.SimpleBufferReminderFull : L.SimpleBufferReminderNear;
+
+    public void ReplaceSimpleAdditionalPassword(int index, ReadOnlySpan<char> text)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var buffer = index == 1 ? _simpleAdditionalPassword1 : _simpleAdditionalPassword2;
+        if (text.Length > buffer.Capacity)
+        {
+            text = text[..buffer.Capacity];
+        }
+
+        buffer.Set(text);
+    }
+
+    private void SetSimpleModeSelected(bool value)
+    {
+        if (value == _isSimpleModeSelected)
+        {
+            return;
+        }
+
+        if (value && !IsSimpleModeAvailable)
+        {
+            Status = L.SimpleModeUnavailable;
+            OnPropertyChanged(nameof(IsSimpleModeSelected));
+            OnPropertyChanged(nameof(IsAdvancedModeSelected));
+            return;
+        }
+
+        _isSimpleModeSelected = value;
+        OnPropertyChanged(nameof(IsSimpleModeSelected));
+        OnPropertyChanged(nameof(IsAdvancedModeSelected));
+        OnPropertyChanged(nameof(OobePasswordPageTitle));
+        OnPropertyChanged(nameof(OobePasswordPageHint));
+        OnPropertyChanged(nameof(OobePasswordFieldLabel));
+        if (!value)
+        {
+            EnableSimpleAdditionalAlbum1 = false;
+            EnableSimpleAdditionalAlbum2 = false;
+        }
+    }
+
+    private void SelectSimplePreset(int index)
+    {
+        if (index < 0 || index >= SimpleModeConstants.Presets.Count ||
+            _selectedSimplePresetIndex == index)
+        {
+            return;
+        }
+
+        _selectedSimplePresetIndex = index;
+        OnPropertyChanged(nameof(IsSimplePresetLight));
+        OnPropertyChanged(nameof(IsSimplePresetStandard));
+        OnPropertyChanged(nameof(IsSimplePresetLarge));
     }
 
     [ObservableProperty]
@@ -778,8 +1093,23 @@ public partial class MainViewModel : ViewModelBase
 
     private void ApplyUnlockedVault(Vault vault, bool storeSession, bool allowStartupCapture = true)
     {
+        DisposeSimpleModeSession();
+        _isSimpleModeInitializing = false;
+        _isSimpleModeReady = false;
+        _isSimpleModeActive = false;
+        OnPropertyChanged(nameof(IsSimpleModeActive));
+        OnPropertyChanged(nameof(IsSimpleModeReady));
+        OnPropertyChanged(nameof(IsSimpleModeInitializing));
+        OnPropertyChanged(nameof(IsStandardVaultPageVisible));
+        OnPropertyChanged(nameof(ShowStandardStatusBanner));
+        OnPropertyChanged(nameof(IsSimpleBufferUnavailable));
+        OnPropertyChanged(nameof(IsSimpleBufferLoading));
+        OnPropertyChanged(nameof(HasSimpleBufferReminder));
+        OnPropertyChanged(nameof(IsSimpleBufferFull));
+
         _vault?.Dispose();
         _vault = vault;
+        _vaultGeneration++;
 
         _headerKey?.Dispose();
         _headerKey = new PinnedByteBuffer(VaultLayout.HeaderKeySize);
@@ -800,11 +1130,211 @@ public partial class MainViewModel : ViewModelBase
             vault.Config.SlotsPerBase,
             vault.Config.SlotBodySize / 1024);
         RefreshKeystoreProperties();
+        BeginSimpleModeInitialization(vault);
 
-        if (allowStartupCapture)
+        if (allowStartupCapture && (!IsSimpleModeActive || IsSimpleModeReady))
         {
             ScheduleStartupCameraIfNeeded();
         }
+    }
+
+    private void DisposeSimpleModeSession()
+    {
+        _simpleBufferSession?.Dispose();
+        _simpleBufferSession = null;
+        _simpleModeState = null;
+        _simpleBufferSlots.Clear();
+        _simpleBufferSlotIndices.Clear();
+        _selectedSimpleBufferSlotListIndex = -1;
+        _simpleBufferFreeCount = 0;
+        _simpleBufferUsedCount = 0;
+        _pendingSimpleDeleteSlotIndex = -1;
+        IsSimpleDeleteConfirmVisible = false;
+        OnPropertyChanged(nameof(SelectedSimpleBufferSlotListIndex));
+        NotifySimpleBufferProperties();
+    }
+
+    private void ClearSimpleAdditionalPasswords()
+    {
+        _simpleAdditionalPassword1.Clear();
+        _simpleAdditionalPassword2.Clear();
+        SimpleAdditionalPasswordCleared?.Invoke();
+    }
+
+    private void ClearSimpleModeStorageAndKey()
+    {
+        SimpleModeStore.Clear();
+        try
+        {
+            PlatformServices.SimpleModeKeyProtector?.DeleteKeystoreKey();
+        }
+        catch
+        {
+            // Best-effort platform key cleanup.
+        }
+    }
+
+    private void BeginSimpleModeInitialization(Vault vault)
+    {
+        if (!SimpleModeStore.IsSimpleModeForVault(VaultPath))
+        {
+            IsSimpleModeActive = false;
+            IsSimpleModeReady = false;
+            IsSimpleModeInitializing = false;
+            return;
+        }
+
+        IsSimpleModeActive = true;
+        IsSimpleModeInitializing = true;
+        IsSimpleModeReady = false;
+        var generation = _vaultGeneration;
+        Dispatcher.UIThread.Post(() => _ = InitializeSimpleModeAsync(vault, generation));
+    }
+
+    private async Task InitializeSimpleModeAsync(Vault vault, int generation)
+    {
+        if (_disposed || generation != _vaultGeneration || !ReferenceEquals(_vault, vault))
+        {
+            return;
+        }
+
+        if (!SimpleModeStore.TryReadWrappedBufferPassword(out var wrapped))
+        {
+            IsSimpleModeInitializing = false;
+            return;
+        }
+
+        byte[]? bufferPassword = null;
+        try
+        {
+            var protector = PlatformServices.SimpleModeKeyProtector;
+            if (protector is not { IsAvailable: true })
+            {
+                IsSimpleModeInitializing = false;
+                return;
+            }
+
+            bufferPassword = await protector.UnwrapHeaderKeyAsync(wrapped);
+            if (_disposed || generation != _vaultGeneration || !ReferenceEquals(_vault, vault))
+            {
+                return;
+            }
+
+            if (bufferPassword is null || bufferPassword.Length != 32 ||
+                !SimpleModeStore.TryDecryptState(bufferPassword, VaultPath, out var state) ||
+                state is null ||
+                state.BufferBaseIndex < 0 ||
+                state.BufferBaseIndex >= vault.Config.BaseCount)
+            {
+                IsSimpleModeInitializing = false;
+                return;
+            }
+
+            var session = await Task.Run(() => vault.UnlockBase(state.BufferBaseIndex, bufferPassword));
+            if (_disposed || generation != _vaultGeneration || !ReferenceEquals(_vault, vault))
+            {
+                session.Dispose();
+                return;
+            }
+
+            _simpleModeState = state;
+            _simpleBufferSession = session;
+            IsSimpleModeInitializing = false;
+            IsSimpleModeReady = true;
+            RefreshSimpleBufferState();
+            if (string.Equals(Status, L.ExistingVaultOpened(
+                    vault.Config.BaseCount,
+                    vault.Config.SlotsPerBase,
+                    vault.Config.SlotBodySize / 1024),
+                StringComparison.Ordinal))
+            {
+                Status = string.Empty;
+            }
+
+            if (!_startupCaptureAttempted && AppPreferences.StartupScreen == StartupScreenKind.Camera)
+            {
+                ScheduleStartupCameraIfNeeded();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            IsSimpleModeInitializing = false;
+        }
+        catch
+        {
+            IsSimpleModeInitializing = false;
+        }
+        finally
+        {
+            if (bufferPassword is not null)
+            {
+                CryptographicOperations.ZeroMemory(bufferPassword);
+            }
+        }
+    }
+
+    private void RefreshSimpleBufferState()
+    {
+        _simpleBufferSlots.Clear();
+        _simpleBufferSlotIndices.Clear();
+        _selectedSimpleBufferSlotListIndex = -1;
+        _simpleBufferFreeCount = 0;
+        _simpleBufferUsedCount = 0;
+
+        if (IsSimpleModeReady && _simpleBufferSession is not null && _vault is not null)
+        {
+            try
+            {
+                var freeSlots = _simpleBufferSession.GetFreeSlots();
+                _simpleBufferFreeCount = freeSlots.Count;
+                _simpleBufferUsedCount = Math.Max(0, _vault.Config.SlotsPerBase - freeSlots.Count);
+                var slots = _simpleBufferSession.ScanSlots()
+                    .Where(slot => slot.Type != SlotMediaType.Shard)
+                    .OrderBy(slot => slot.Index)
+                    .ToList();
+                foreach (var slot in slots)
+                {
+                    _simpleBufferSlotIndices.Add(slot.Index);
+                    _simpleBufferSlots.Add(L.SimpleBufferItem(slot.Type, slot.Length));
+                }
+            }
+            catch
+            {
+                _simpleBufferSlots.Clear();
+                _simpleBufferSlotIndices.Clear();
+            }
+        }
+
+        _selectedSimpleBufferSlotListIndex = -1;
+        OnPropertyChanged(nameof(SelectedSimpleBufferSlotListIndex));
+        NotifySimpleBufferProperties();
+    }
+
+    private void NotifySimpleBufferProperties()
+    {
+        OnPropertyChanged(nameof(SimpleBufferTotalSlots));
+        OnPropertyChanged(nameof(SimpleBufferFreeCount));
+        OnPropertyChanged(nameof(SimpleBufferUsedCount));
+        OnPropertyChanged(nameof(SimpleBufferUsageText));
+        OnPropertyChanged(nameof(IsSimpleBufferEmpty));
+        OnPropertyChanged(nameof(HasSimpleBufferItems));
+        OnPropertyChanged(nameof(IsSimpleBufferFull));
+        OnPropertyChanged(nameof(HasSimpleBufferReminder));
+        OnPropertyChanged(nameof(SimpleBufferReminderText));
+    }
+
+    private bool TryGetSelectedSimpleBufferSlot(out int slotIndex)
+    {
+        slotIndex = -1;
+        if (_selectedSimpleBufferSlotListIndex < 0 ||
+            _selectedSimpleBufferSlotListIndex >= _simpleBufferSlotIndices.Count)
+        {
+            Status = L.SimpleNeedSelectBufferItem;
+            return false;
+        }
+
+        slotIndex = _simpleBufferSlotIndices[_selectedSimpleBufferSlotListIndex];
+        return true;
     }
 
     private bool OpenVaultWithHeaderKey(ReadOnlySpan<byte> headerKey, bool storeSession)
@@ -905,6 +1435,8 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsDesktopLayout));
         OnPropertyChanged(nameof(IsMobileLayout));
         OnPropertyChanged(nameof(IsVaultLocationControlAvailable));
+        OnPropertyChanged(nameof(IsSimpleModeAvailable));
+        OnPropertyChanged(nameof(IsSimpleModeUnavailable));
         OnPropertyChanged(nameof(IsSntexExchangeAvailable));
         OnPropertyChanged(nameof(CanExportSntex));
         OnPropertyChanged(nameof(CanImportSntex));
@@ -1321,6 +1853,11 @@ public partial class MainViewModel : ViewModelBase
     private async Task TryStartupCaptureAsync()
     {
         if (_startupCaptureAttempted)
+        {
+            return;
+        }
+
+        if (IsSimpleModeActive && !IsSimpleModeReady)
         {
             return;
         }
@@ -1856,24 +2393,68 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        if (IsPasswordBlank())
+        VaultConfig config;
+        if (IsSimpleModeSelected)
         {
-            Status = L.PasswordForBase00First;
-            return;
-        }
+            if (!IsSimpleModeAvailable)
+            {
+                Status = L.SimpleModeUnavailable;
+                return;
+            }
 
-        if (!TryReadConfigFromText(out var config))
+            if (IsPasswordBlank())
+            {
+                Status = L.SimpleMainAlbumPasswordRequired;
+                return;
+            }
+
+            if (!ValidateSimpleAdditionalPasswords())
+            {
+                return;
+            }
+
+            try
+            {
+                config = SimpleModeConstants.CreateConfig(_selectedSimplePresetIndex);
+            }
+            catch
+            {
+                Status = L.InvalidVaultLayout;
+                return;
+            }
+
+            _pendingSimpleModeCreate = true;
+            OnPropertyChanged(nameof(IsSimpleCreateConfirm));
+            OnPropertyChanged(nameof(IsAdvancedCreateConfirm));
+            CreateConfirmSummary = L.SimpleCreateConfirmSummary;
+            CreateConfirmSize = L.CreateConfirmSize(L.FormatByteSize(config.TotalSize), config.TotalSize);
+            IsCreateRangeWarningVisible = false;
+        }
+        else
         {
-            return;
+            if (IsPasswordBlank())
+            {
+                Status = L.PasswordForBase00First;
+                return;
+            }
+
+            if (!TryReadConfigFromText(out config))
+            {
+                return;
+            }
+
+            _pendingSimpleModeCreate = false;
+            OnPropertyChanged(nameof(IsSimpleCreateConfirm));
+            OnPropertyChanged(nameof(IsAdvancedCreateConfirm));
+            CreateConfirmSummary = L.CreateConfirmSummary(
+                config.BaseCount,
+                config.SlotsPerBase,
+                config.SlotBodySize / 1024);
+            CreateConfirmSize = L.CreateConfirmSize(L.FormatByteSize(config.TotalSize), config.TotalSize);
+            IsCreateRangeWarningVisible = !IsVaultLayoutWithinRandomDefaults(config);
         }
 
         _pendingCreateConfig = config;
-        CreateConfirmSummary = L.CreateConfirmSummary(
-            config.BaseCount,
-            config.SlotsPerBase,
-            config.SlotBodySize / 1024);
-        CreateConfirmSize = L.CreateConfirmSize(L.FormatByteSize(config.TotalSize), config.TotalSize);
-        IsCreateRangeWarningVisible = !IsVaultLayoutWithinRandomDefaults(config);
         IsCreateConfirmVisible = true;
     }
 
@@ -1885,10 +2466,66 @@ public partial class MainViewModel : ViewModelBase
             config.SlotBodySize <= MaxStartupSlotSizeKib * 1024;
     }
 
+    private bool ValidateSimpleAdditionalPasswords()
+    {
+        var main = _password.AsReadOnlySpan();
+        if (EnableSimpleAdditionalAlbum1)
+        {
+            var first = _simpleAdditionalPassword1.AsReadOnlySpan();
+            if (first.IsEmpty)
+            {
+                Status = L.SimpleAdditionalPasswordRequired(1);
+                return false;
+            }
+
+            if (first.SequenceEqual(main))
+            {
+                Status = L.SimpleAdditionalPasswordMustDiffer;
+                return false;
+            }
+
+            if (EnableSimpleAdditionalAlbum2)
+            {
+                var second = _simpleAdditionalPassword2.AsReadOnlySpan();
+                if (second.IsEmpty)
+                {
+                    Status = L.SimpleAdditionalPasswordRequired(2);
+                    return false;
+                }
+
+                if (second.SequenceEqual(main) || second.SequenceEqual(first))
+                {
+                    Status = L.SimpleAdditionalPasswordMustDiffer;
+                    return false;
+                }
+            }
+        }
+        else if (EnableSimpleAdditionalAlbum2)
+        {
+            var second = _simpleAdditionalPassword2.AsReadOnlySpan();
+            if (second.IsEmpty)
+            {
+                Status = L.SimpleAdditionalPasswordRequired(2);
+                return false;
+            }
+
+            if (second.SequenceEqual(main))
+            {
+                Status = L.SimpleAdditionalPasswordMustDiffer;
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     [RelayCommand]
     private void CancelCreateVault()
     {
         _pendingCreateConfig = null;
+        _pendingSimpleModeCreate = false;
+        OnPropertyChanged(nameof(IsSimpleCreateConfirm));
+            OnPropertyChanged(nameof(IsAdvancedCreateConfirm));
         IsCreateRangeWarningVisible = false;
         IsCreateConfirmVisible = false;
     }
@@ -1908,7 +2545,11 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
+        var simpleMode = _pendingSimpleModeCreate;
         _pendingCreateConfig = null;
+        _pendingSimpleModeCreate = false;
+        OnPropertyChanged(nameof(IsSimpleCreateConfirm));
+            OnPropertyChanged(nameof(IsAdvancedCreateConfirm));
         IsCreateConfirmVisible = false;
         IsCreateRangeWarningVisible = false;
         IsBusy = true;
@@ -1917,6 +2558,15 @@ public partial class MainViewModel : ViewModelBase
             await _gate.WaitAsync();
             try
             {
+                if (simpleMode)
+                {
+                    await CreateSimpleModeVaultCoreAsync(config);
+                    return;
+                }
+
+                DisposeSimpleModeSession();
+                IsSimpleModeActive = false;
+                ClearSimpleModeStorageAndKey();
                 _vault?.Dispose();
                 _vault = null;
                 SyncBoundHeaderKeyProtectorVaultPath();
@@ -1931,6 +2581,7 @@ public partial class MainViewModel : ViewModelBase
                         PlatformVaultEnvelopeProfile,
                         PlatformFileTimestampObfuscation));
                 _vault = vault;
+                _vaultGeneration++;
                 _pendingOobeKeystoreEnable =
                     _oobeWasShown && IsOobeKeystoreRequested && IsKeystoreHeaderAvailable;
                 _oobeWasShown = false;
@@ -1986,8 +2637,168 @@ public partial class MainViewModel : ViewModelBase
         finally
         {
             ClearPassword();
+            ClearSimpleAdditionalPasswords();
             IsBusy = false;
             RevokeDangerGraceSession();
+        }
+    }
+
+    private async Task<bool> CreateSimpleModeVaultCoreAsync(VaultConfig config)
+    {
+        var protector = PlatformServices.SimpleModeKeyProtector;
+        if (protector is not { IsAvailable: true })
+        {
+            Status = L.SimpleModeUnavailable;
+            return false;
+        }
+
+        var pathBefore = VaultPath;
+        var existedBefore = File.Exists(pathBefore);
+        byte[]? bufferPassword = null;
+        byte[]? wrapped = null;
+        Vault? createdVault = null;
+        VaultSession? bufferSession = null;
+        try
+        {
+            using var mainSnapshot = _password.Clone();
+            using var add1Snapshot = EnableSimpleAdditionalAlbum1 ? _simpleAdditionalPassword1.Clone() : null;
+            using var add2Snapshot = EnableSimpleAdditionalAlbum2 ? _simpleAdditionalPassword2.Clone() : null;
+            bufferPassword = RandomNumberGenerator.GetBytes(32);
+            protector.DeleteKeystoreKey();
+            wrapped = await protector.WrapHeaderKeyAsync(bufferPassword);
+            if (wrapped.Length == 0)
+            {
+                throw new CryptographicException("Empty platform wrap for simple buffer password.");
+            }
+
+            var state = SimpleModeState.CreateRandom(_selectedSimplePresetIndex, VaultPath);
+            var enableAdditional1 = EnableSimpleAdditionalAlbum1;
+            var enableAdditional2 = EnableSimpleAdditionalAlbum2;
+            createdVault = await Task.Run(() =>
+            {
+                var vault = Vault.Create(
+                    VaultPath,
+                    mainSnapshot.AsReadOnlySpan(),
+                    state.MainAlbumBaseIndex,
+                    config,
+                    PlatformVaultEnvelopeProfile,
+                    PlatformFileTimestampObfuscation);
+                try
+                {
+                    vault.ActivateBase(state.BufferBaseIndex, bufferPassword);
+                    if (enableAdditional1)
+                    {
+                        vault.ActivateBase(state.AdditionalBaseIndex1, add1Snapshot!.AsReadOnlySpan());
+                    }
+
+                    if (enableAdditional2)
+                    {
+                        vault.ActivateBase(state.AdditionalBaseIndex2, add2Snapshot!.AsReadOnlySpan());
+                    }
+
+                    return vault;
+                }
+                catch
+                {
+                    vault.Dispose();
+                    throw;
+                }
+            });
+            bufferSession = await Task.Run(
+                () => createdVault.UnlockBase(state.BufferBaseIndex, bufferPassword));
+            SimpleModeStore.Save(state, bufferPassword, wrapped);
+
+            DisposeSimpleModeSession();
+            _vault?.Dispose();
+            _vault = createdVault;
+            createdVault = null;
+            _simpleBufferSession = bufferSession;
+            bufferSession = null;
+            _simpleModeState = state;
+            _vaultGeneration++;
+            IsSimpleModeInitializing = false;
+            IsSimpleModeActive = true;
+            IsSimpleModeReady = true;
+            _pendingOobeKeystoreEnable =
+                _oobeWasShown && IsOobeKeystoreRequested && IsKeystoreHeaderAvailable;
+            _oobeWasShown = false;
+
+            PlatformServices.HeaderKeyProtector?.DeleteKeystoreKey();
+            LocalAutoUnlockStore.DeleteKey();
+            AppPreferences.KeystoreHeaderEnabled = false;
+            AppPreferences.LocalAutoUnlockEnabled = false;
+            IsKeystoreHeaderEnabled = false;
+            IsLocalAutoUnlockEnabled = false;
+            IsLocalAutoUnlockConfirmVisible = false;
+            IsLocalAutoUnlockWarningAccepted = false;
+            RefreshKeystoreProperties();
+            RefreshLocalAutoUnlockProperties();
+
+            _headerKey?.Dispose();
+            _headerKey = new PinnedByteBuffer(VaultLayout.HeaderKeySize);
+            _vault.CopyHeaderKey(_headerKey.AsSpan());
+            if (IsDangerModeEnabled)
+            {
+                VaultHeaderSession.Clear();
+            }
+            else
+            {
+                VaultHeaderSession.Store(VaultPath, _headerKey.AsReadOnlySpan());
+            }
+
+            SyncBoundHeaderKeyProtectorVaultPath();
+            ApplyVaultConfig(_vault.Config);
+            IsVaultLayoutExpanded = false;
+            IsOobeVisible = false;
+            IsVaultLocked = false;
+            RecoveryKeyText = _vault.TakeRecoveryCode();
+            IsRecoveryKeyConfirmed = false;
+            IsRecoveryKeyDialogVisible = true;
+            RefreshSimpleBufferState();
+            Status = L.SimpleBufferCreated;
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            Status = L.SimpleBufferSetupFailed;
+            return false;
+        }
+        catch
+        {
+            Status = L.SimpleBufferSetupFailed;
+            return false;
+        }
+        finally
+        {
+            bufferSession?.Dispose();
+            if (createdVault is not null)
+            {
+                createdVault.Dispose();
+                if (!existedBefore)
+                {
+                    try
+                    {
+                        if (File.Exists(pathBefore))
+                        {
+                            File.Delete(pathBefore);
+                        }
+                    }
+                    catch
+                    {
+                        // Best-effort cleanup of an incomplete simple-mode vault.
+                    }
+                }
+            }
+
+            if (bufferPassword is not null)
+            {
+                CryptographicOperations.ZeroMemory(bufferPassword);
+            }
+
+            if (wrapped is not null)
+            {
+                CryptographicOperations.ZeroMemory(wrapped);
+            }
         }
     }
 
@@ -2173,19 +2984,56 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        var initialBaseIndex = Math.Clamp(SelectedBaseIndex, 0, vault.Config.BaseCount - 1);
-        var initialSlotIndex = int.TryParse(SlotIndexText, out var parsedSlotIndex) &&
-            parsedSlotIndex >= 0 &&
-            parsedSlotIndex < vault.Config.SlotsPerBase
-            ? parsedSlotIndex
-            : 0;
-        var options = new CameraCaptureOptions(
-            vault.Config.BaseCount,
-            vault.Config.SlotsPerBase,
-            vault.Config.SlotBodySize,
-            initialBaseIndex,
-            initialSlotIndex,
-            requestedMode);
+        CameraCaptureOptions options;
+        if (IsSimpleModeActive)
+        {
+            if (!IsSimpleModeReady || _simpleModeState is null || _simpleBufferSession is null)
+            {
+                Status = L.SimpleBufferUnavailableHint;
+                return;
+            }
+
+            var freeSlots = _simpleBufferSession.GetFreeSlots();
+            if (freeSlots.Count == 0)
+            {
+                Status = L.SimpleBufferFullStatus;
+                return;
+            }
+
+            var run = FindLongestContiguousFreeRun(freeSlots, vault.Config.SlotsPerBase);
+            if (run.Length == 0)
+            {
+                Status = L.SimpleBufferFullStatus;
+                return;
+            }
+
+            options = new CameraCaptureOptions(
+                vault.Config.BaseCount,
+                vault.Config.SlotsPerBase,
+                vault.Config.SlotBodySize,
+                _simpleModeState.BufferBaseIndex,
+                run[0],
+                requestedMode,
+                LockBase: true,
+                AllowedSlotIndices: run,
+                HideTargetSelectors: true);
+        }
+        else
+        {
+            var initialBaseIndex = Math.Clamp(SelectedBaseIndex, 0, vault.Config.BaseCount - 1);
+            var initialSlotIndex = int.TryParse(SlotIndexText, out var parsedSlotIndex) &&
+                parsedSlotIndex >= 0 &&
+                parsedSlotIndex < vault.Config.SlotsPerBase
+                ? parsedSlotIndex
+                : 0;
+            options = new CameraCaptureOptions(
+                vault.Config.BaseCount,
+                vault.Config.SlotsPerBase,
+                vault.Config.SlotBodySize,
+                initialBaseIndex,
+                initialSlotIndex,
+                requestedMode);
+        }
 
         IsBusy = true;
         var captureFlowStarted = false;
@@ -2198,6 +3046,12 @@ public partial class MainViewModel : ViewModelBase
             if (result is null || mediaBytes is null || mediaBytes.Length == 0)
             {
                 Status = L.MediaCaptureCancelled;
+                return;
+            }
+
+            if (IsSimpleModeActive)
+            {
+                await SaveSimpleModeCaptureAsync(vault, result, mediaBytes);
                 return;
             }
 
@@ -2375,6 +3229,579 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
+    private static int[] FindLongestContiguousFreeRun(IReadOnlyList<int> freeSlots, int slotsPerBase)
+    {
+        if (freeSlots.Count == 0)
+        {
+            return Array.Empty<int>();
+        }
+
+        var freeSet = new HashSet<int>(freeSlots);
+        var ordered = freeSlots.OrderBy(index => index).ToArray();
+        var bestStart = 0;
+        var bestLength = 0;
+        foreach (var start in ordered)
+        {
+            if (start <= 0 || !freeSet.Contains(start - 1))
+            {
+                var length = 0;
+                while (start + length < slotsPerBase && freeSet.Contains(start + length))
+                {
+                    length++;
+                }
+
+                if (length > bestLength || (length == bestLength && start < bestStart))
+                {
+                    bestLength = length;
+                    bestStart = start;
+                }
+            }
+        }
+
+        return bestLength == 0
+            ? Array.Empty<int>()
+            : Enumerable.Range(bestStart, bestLength).ToArray();
+    }
+
+    private async Task SaveSimpleModeCaptureAsync(
+        Vault vault,
+        CameraCaptureResult result,
+        byte[] mediaBytes)
+    {
+        var state = _simpleModeState;
+        var bufferSession = _simpleBufferSession;
+        if (!IsSimpleModeReady || state is null || bufferSession is null)
+        {
+            Status = L.SimpleBufferUnavailableHint;
+            return;
+        }
+
+        if (result.BaseIndex != state.BufferBaseIndex)
+        {
+            Status = L.InvalidCaptureTarget;
+            return;
+        }
+
+        var config = vault.Config;
+        var mediaType = result.Mode == CameraCaptureMode.Video
+            ? SlotMediaType.Video
+            : SlotMediaType.Photo;
+        var isVideo = mediaType == SlotMediaType.Video;
+        var slotIndex = result.SlotIndex;
+        if (slotIndex < 0 || slotIndex >= config.SlotsPerBase)
+        {
+            Status = L.InvalidCaptureTarget;
+            return;
+        }
+
+        var fitsSingleSlot = mediaBytes.Length <= config.SlotBodySize;
+        var requiredSlots = MediaSlotSizing.GetRequiredSlots(mediaBytes.Length, config.SlotBodySize);
+        if (!fitsSingleSlot && requiredSlots < 1)
+        {
+            Status = L.InvalidCaptureTarget;
+            return;
+        }
+
+        if (isVideo)
+        {
+            if (result.MaxSlots < 1 || result.MaxSlots > config.SlotsPerBase)
+            {
+                Status = L.InvalidCaptureTarget;
+                return;
+            }
+
+            if (requiredSlots > result.MaxSlots)
+            {
+                Status = L.MediaExceedsConfirmedSlots(requiredSlots, result.MaxSlots);
+                return;
+            }
+        }
+
+        int[]? selectedShards = null;
+        if (!fitsSingleSlot)
+        {
+            var shardCount = requiredSlots - 1;
+            if (isVideo && result.ShardSlotCandidates is not null)
+            {
+                if (result.MaxSlots != 1 + result.ShardSlotCandidates.Length ||
+                    !AreValidShardCandidates(result.ShardSlotCandidates, slotIndex, config.SlotsPerBase))
+                {
+                    Status = L.InvalidCaptureTarget;
+                    return;
+                }
+
+                selectedShards = new int[shardCount];
+                Array.Copy(result.ShardSlotCandidates, selectedShards, shardCount);
+            }
+            else
+            {
+                selectedShards = new int[shardCount];
+                for (var i = 0; i < shardCount; i++)
+                {
+                    selectedShards[i] = slotIndex + 1 + i;
+                }
+            }
+        }
+
+        await _gate.WaitAsync();
+        try
+        {
+            if (!ReferenceEquals(_simpleBufferSession, bufferSession) || !IsSimpleModeReady)
+            {
+                Status = L.SimpleBufferUnavailableHint;
+                return;
+            }
+
+            var freeSet = bufferSession.GetFreeSlots().ToHashSet();
+            if (!freeSet.Contains(slotIndex) ||
+                (!fitsSingleSlot && selectedShards is not null && selectedShards.Any(slot => !freeSet.Contains(slot))) ||
+                (!fitsSingleSlot && selectedShards is null))
+            {
+                Status = L.InvalidCaptureTarget;
+                return;
+            }
+
+            ShardedMediaWriteResult? shardedResult = null;
+            if (fitsSingleSlot)
+            {
+                await Task.Run(() => vault.SaveSlot(
+                    state.BufferBaseIndex,
+                    slotIndex,
+                    mediaBytes,
+                    mediaType));
+            }
+            else
+            {
+                var shards = selectedShards!;
+                shardedResult = await Task.Run(() => vault.SaveShardedMedia(
+                    state.BufferBaseIndex,
+                    slotIndex,
+                    mediaType,
+                    mediaBytes,
+                    shards));
+            }
+
+            RefreshSimpleBufferState();
+            var freeAfter = SimpleBufferFreeCount;
+            string capturedStatus;
+            if (isVideo)
+            {
+                var usedSlots = 1 + (shardedResult?.ShardSlots.Count ?? 0);
+                capturedStatus = L.SimpleBufferCapturedVideo(mediaBytes.Length, usedSlots, freeAfter);
+            }
+            else
+            {
+                capturedStatus = L.SimpleBufferCapturedPhoto(mediaBytes.Length, freeAfter);
+            }
+
+            if (freeAfter == 0)
+            {
+                capturedStatus = capturedStatus + " " + L.SimpleBufferReminderFull;
+            }
+            else if (HasSimpleBufferReminder)
+            {
+                capturedStatus = capturedStatus + " " + L.SimpleBufferReminderNear;
+            }
+
+            Status = capturedStatus;
+        }
+        catch (InsufficientSlotsException ex)
+        {
+            Status = L.MediaNeedsMoreSlots(ex.RequiredSlots, ex.AvailableSlots, ex.StartSlotIndex);
+        }
+        catch
+        {
+            Status = L.CaptureFailed;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    [RelayCommand]
+    private async Task RetrySimpleBufferUnlockAsync()
+    {
+        if (IsBusy || _vault is null || !IsSimpleModeActive)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        IsSimpleModeInitializing = true;
+        IsSimpleModeReady = false;
+        try
+        {
+            await InitializeSimpleModeAsync(_vault, _vaultGeneration);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void SwitchSimpleModeToAdvanced()
+    {
+        if (!IsSimpleModeActive)
+        {
+            return;
+        }
+
+        DisposeSimpleModeSession();
+        IsSimpleModeInitializing = false;
+        IsSimpleModeReady = false;
+        IsSimpleModeActive = false;
+        Status = L.SimpleSwitchAdvancedStatus;
+    }
+
+    [RelayCommand]
+    private Task OpenSimpleMainAlbumAsync() => OpenSimpleAlbumAsync(mainAlbum: true);
+
+    [RelayCommand]
+    private Task OpenSimpleAdditionalAlbumAsync() => OpenSimpleAlbumAsync(mainAlbum: false);
+
+    private async Task OpenSimpleAlbumAsync(bool mainAlbum)
+    {
+        if (IsBusy || _vault is null || !IsSimpleModeReady || _simpleModeState is null)
+        {
+            return;
+        }
+
+        if (PlatformServices.BaseOperations is not { IsSupported: true } launcher)
+        {
+            Status = L.BaseOperationsUnavailable;
+            return;
+        }
+
+        if (IsPasswordBlank())
+        {
+            Status = mainAlbum ? L.SimpleNeedAlbumPassword : L.SimpleAlbumUnlockFailed;
+            return;
+        }
+
+        IsBusy = true;
+        BaseOperationsContext? context = null;
+        VaultSession? openedSession = null;
+        try
+        {
+            await _gate.WaitAsync();
+            try
+            {
+                var vault = _vault;
+                var state = _simpleModeState;
+                if (vault is null || state is null)
+                {
+                    return;
+                }
+
+                using var snapshot = _password.Clone();
+                try
+                {
+                    openedSession = mainAlbum
+                        ? await Task.Run(() => vault.UnlockBase(state.MainAlbumBaseIndex, snapshot.AsReadOnlySpan()))
+                        : await UnlockAdditionalAlbumUniformAsync(vault, state, snapshot);
+                }
+                catch (InvalidPasswordException)
+                {
+                    Status = L.SimpleAlbumUnlockFailed;
+                    return;
+                }
+
+                if (openedSession is null)
+                {
+                    Status = L.SimpleAlbumUnlockFailed;
+                    return;
+                }
+
+                DisposeSimpleModeSession();
+                _vault = null;
+                context = new BaseOperationsContext(
+                    vault,
+                    openedSession,
+                    mainAlbum ? L.SimpleMainAlbumTitle : L.SimpleAdditionalAlbumTitle,
+                    L.SimpleAlbumSubtitle);
+                openedSession = null;
+            }
+            finally
+            {
+                _gate.Release();
+            }
+
+            if (context is null)
+            {
+                return;
+            }
+
+            ResetUiFields();
+            try
+            {
+                launcher.Open(context);
+                context = null;
+            }
+            catch
+            {
+                context?.Dispose();
+                context = null;
+                ReloadVaultAfterBaseOperationsClosed();
+                Status = L.CouldNotOpenBaseOperations;
+            }
+        }
+        catch (InvalidPasswordException)
+        {
+            Status = L.SimpleAlbumUnlockFailed;
+        }
+        catch
+        {
+            Status = L.SimpleAlbumUnlockFailed;
+        }
+        finally
+        {
+            openedSession?.Dispose();
+            context?.Dispose();
+            ClearPassword();
+            IsBusy = false;
+            RevokeDangerGraceSession();
+        }
+    }
+
+    private static async Task<VaultSession?> UnlockAdditionalAlbumUniformAsync(
+        Vault vault,
+        SimpleModeState state,
+        PinnedCharBuffer passwordSnapshot)
+    {
+        VaultSession? match = null;
+        foreach (var baseIndex in state.AdditionalBaseIndices)
+        {
+            try
+            {
+                var session = await Task.Run(
+                    () => vault.UnlockBase(baseIndex, passwordSnapshot.AsReadOnlySpan()));
+                if (match is null)
+                {
+                    match = session;
+                }
+                else
+                {
+                    session.Dispose();
+                }
+            }
+            catch (InvalidPasswordException)
+            {
+                // Probing every additional album candidate produces the same
+                // failure path whether it is wrong or not activated.
+            }
+            catch
+            {
+                // Treat every failed candidate identically.
+            }
+        }
+
+        return match;
+    }
+
+    [RelayCommand]
+    private Task TransferSimpleBufferToMainAsync()
+        => TransferSimpleBufferToAlbumAsync(additionalAlbum: false);
+
+    [RelayCommand]
+    private Task TransferSimpleBufferToAdditionalAsync()
+        => TransferSimpleBufferToAlbumAsync(additionalAlbum: true);
+
+    private async Task TransferSimpleBufferToAlbumAsync(bool additionalAlbum)
+    {
+        if (IsBusy || !IsSimpleModeReady || _vault is null ||
+            _simpleBufferSession is null || _simpleModeState is null)
+        {
+            return;
+        }
+
+        if (!TryGetSelectedSimpleBufferSlot(out var sourceSlot))
+        {
+            return;
+        }
+
+        if (IsPasswordBlank())
+        {
+            Status = additionalAlbum ? L.SimpleAlbumUnlockFailed : L.SimpleNeedAlbumPassword;
+            return;
+        }
+
+        IsBusy = true;
+        var destinationSessions = new List<VaultSession>();
+        try
+        {
+            await _gate.WaitAsync();
+            try
+            {
+                var vault = _vault;
+                var state = _simpleModeState;
+                var bufferSession = _simpleBufferSession;
+                if (vault is null || state is null || bufferSession is null)
+                {
+                    return;
+                }
+
+                using var snapshot = _password.Clone();
+                if (!additionalAlbum)
+                {
+                    try
+                    {
+                        destinationSessions.Add(await Task.Run(
+                            () => vault.UnlockBase(state.MainAlbumBaseIndex, snapshot.AsReadOnlySpan())));
+                    }
+                    catch (InvalidPasswordException)
+                    {
+                        Status = L.SimpleAlbumUnlockFailed;
+                        return;
+                    }
+                }
+                else
+                {
+                    foreach (var baseIndex in state.AdditionalBaseIndices)
+                    {
+                        try
+                        {
+                            destinationSessions.Add(await Task.Run(
+                                () => vault.UnlockBase(baseIndex, snapshot.AsReadOnlySpan())));
+                        }
+                        catch (InvalidPasswordException)
+                        {
+                            // Same failure path for wrong or disabled candidates.
+                        }
+                        catch
+                        {
+                            // Ignore and continue probing the other candidate.
+                        }
+                    }
+
+                    if (destinationSessions.Count == 0)
+                    {
+                        Status = L.SimpleAlbumUnlockFailed;
+                        return;
+                    }
+                }
+
+                var destination = destinationSessions[0];
+                try
+                {
+                    await Task.Run(() => VaultTransfer.MoveSlot(bufferSession, sourceSlot, destination));
+                }
+                catch (InsufficientSlotsException)
+                {
+                    Status = L.SimpleDestinationFull;
+                    return;
+                }
+
+                RefreshSimpleBufferState();
+                Status = SimpleWithReminder(L.SimpleTransferSucceeded);
+            }
+            catch (InsufficientSlotsException)
+            {
+                Status = L.SimpleDestinationFull;
+            }
+            catch
+            {
+                Status = L.SimpleTransferFailed;
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        finally
+        {
+            foreach (var session in destinationSessions)
+            {
+                session.Dispose();
+            }
+
+            ClearPassword();
+            IsBusy = false;
+            RevokeDangerGraceSession();
+        }
+    }
+
+    private string SimpleWithReminder(string status)
+    {
+        if (!HasSimpleBufferReminder)
+        {
+            return status;
+        }
+
+        var reminder = SimpleBufferFreeCount == 0
+            ? L.SimpleBufferReminderFull
+            : L.SimpleBufferReminderNear;
+        return status + " " + reminder;
+    }
+
+    [RelayCommand]
+    private void RequestDeleteSimpleBufferItem()
+    {
+        if (IsBusy || !IsSimpleModeReady)
+        {
+            return;
+        }
+
+        if (!TryGetSelectedSimpleBufferSlot(out var slotIndex))
+        {
+            return;
+        }
+
+        _pendingSimpleDeleteSlotIndex = slotIndex;
+        IsSimpleDeleteConfirmVisible = true;
+    }
+
+    [RelayCommand]
+    private void CancelDeleteSimpleBufferItem()
+    {
+        _pendingSimpleDeleteSlotIndex = -1;
+        IsSimpleDeleteConfirmVisible = false;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmDeleteSimpleBufferItemAsync()
+    {
+        var slotIndex = _pendingSimpleDeleteSlotIndex;
+        _pendingSimpleDeleteSlotIndex = -1;
+        IsSimpleDeleteConfirmVisible = false;
+        if (IsBusy || slotIndex < 0 || !IsSimpleModeReady || _simpleBufferSession is null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            await _gate.WaitAsync();
+            try
+            {
+                var bufferSession = _simpleBufferSession;
+                if (bufferSession is null)
+                {
+                    return;
+                }
+
+                await Task.Run(() => bufferSession.ClearSlot(slotIndex));
+                RefreshSimpleBufferState();
+                Status = L.SimpleBufferItemDeleted;
+            }
+            catch
+            {
+                Status = L.ClearSlotFailed;
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+            RevokeDangerGraceSession();
+        }
+    }
+
     private static bool AreValidShardCandidates(int[] candidates, int indexSlot, int slotsPerBase)
     {
         if (indexSlot < 0 || indexSlot >= slotsPerBase)
@@ -2417,17 +3844,48 @@ public partial class MainViewModel : ViewModelBase
                 OobePage = OobePage.VaultLayout;
                 break;
             case OobePage.VaultLayout:
-                if (!TryReadConfigFromText(out _))
+                if (IsSimpleModeSelected)
+                {
+                    if (!IsSimpleModeAvailable)
+                    {
+                        Status = L.SimpleModeUnavailable;
+                        return;
+                    }
+
+                    if (_selectedSimplePresetIndex < 0 ||
+                        _selectedSimplePresetIndex >= SimpleModeConstants.Presets.Count)
+                    {
+                        Status = L.InvalidVaultLayout;
+                        return;
+                    }
+                }
+                else if (!TryReadConfigFromText(out _))
                 {
                     return;
                 }
 
                 Status = string.Empty;
                 OobePage = OobePage.BasePassword;
+                OnPropertyChanged(nameof(OobePasswordPageTitle));
+                OnPropertyChanged(nameof(OobePasswordPageHint));
+                OnPropertyChanged(nameof(OobePasswordFieldLabel));
                 break;
             case OobePage.BasePassword:
                 IsSecureKeyboardVisible = false;
-                if (IsPasswordBlank())
+                if (IsSimpleModeSelected)
+                {
+                    if (IsPasswordBlank())
+                    {
+                        Status = L.SimpleMainAlbumPasswordRequired;
+                        return;
+                    }
+
+                    if (!ValidateSimpleAdditionalPasswords())
+                    {
+                        return;
+                    }
+                }
+                else if (IsPasswordBlank())
                 {
                     Status = L.EnterPasswordForThisBase;
                     return;
@@ -2856,7 +4314,9 @@ public partial class MainViewModel : ViewModelBase
             result = null;
 
             // The imported vault has fresh native protection slots; old
-            // platform-key and convenience-unlock material must not linger.
+            // platform-key, simple-mode and convenience-unlock material must not linger.
+            DisposeSimpleModeSession();
+            ClearSimpleModeStorageAndKey();
             VaultHeaderSession.Clear();
             PlatformServices.HeaderKeyProtector?.DeleteKeystoreKey();
             LocalAutoUnlockStore.DeleteKey();
@@ -3317,6 +4777,37 @@ public partial class MainViewModel : ViewModelBase
     private void ResetUiFields()
     {
         RevokeDangerGraceSession();
+        DisposeSimpleModeSession();
+        _isSimpleModeInitializing = false;
+        _isSimpleModeReady = false;
+        _isSimpleModeActive = false;
+        _pendingSimpleModeCreate = false;
+        _pendingSimpleDeleteSlotIndex = -1;
+        IsSimpleDeleteConfirmVisible = false;
+        _isSimpleModeSelected = false;
+        _selectedSimplePresetIndex = 0;
+        OnPropertyChanged(nameof(IsSimpleModeSelected));
+        OnPropertyChanged(nameof(IsAdvancedModeSelected));
+        OnPropertyChanged(nameof(IsSimplePresetLight));
+        OnPropertyChanged(nameof(IsSimplePresetStandard));
+        OnPropertyChanged(nameof(IsSimplePresetLarge));
+        OnPropertyChanged(nameof(OobePasswordPageTitle));
+        OnPropertyChanged(nameof(OobePasswordPageHint));
+        OnPropertyChanged(nameof(OobePasswordFieldLabel));
+        EnableSimpleAdditionalAlbum1 = false;
+        EnableSimpleAdditionalAlbum2 = false;
+        ClearSimpleAdditionalPasswords();
+        OnPropertyChanged(nameof(IsSimpleCreateConfirm));
+            OnPropertyChanged(nameof(IsAdvancedCreateConfirm));
+        OnPropertyChanged(nameof(IsSimpleModeActive));
+        OnPropertyChanged(nameof(IsSimpleModeReady));
+        OnPropertyChanged(nameof(IsSimpleModeInitializing));
+        OnPropertyChanged(nameof(IsStandardVaultPageVisible));
+        OnPropertyChanged(nameof(ShowStandardStatusBanner));
+        OnPropertyChanged(nameof(IsSimpleBufferUnavailable));
+        OnPropertyChanged(nameof(IsSimpleBufferLoading));
+        OnPropertyChanged(nameof(HasSimpleBufferReminder));
+        OnPropertyChanged(nameof(IsSimpleBufferFull));
         IsSecureKeyboardVisible = false;
         ClearPassword();
         ClearRecoveryCodeInput();
@@ -3359,6 +4850,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         PlatformServices.ScreenOffMaintenanceHandler = _screenOffMaintenanceHandler;
+        DisposeSimpleModeSession();
         _vault?.Dispose();
         _vault = null;
         ResetUiFields();
@@ -3392,6 +4884,13 @@ public partial class MainViewModel : ViewModelBase
 
     public async Task ApplyScreenOffMaintenanceAsync()
     {
+        if (IsSimpleModeActive)
+        {
+            DisposeSimpleModeSession();
+            IsSimpleModeInitializing = false;
+            IsSimpleModeReady = false;
+        }
+
         if (_disposed || _vault is null ||
             (!AutoCoverTrafficOnScreenOff && !FlipMtimeOnScreenOff))
         {
@@ -3459,6 +4958,14 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(ScreenshotProtectionToggleButtonText));
         OnPropertyChanged(nameof(ScreenshotProtectionChallengeProgressText));
         OnPropertyChanged(nameof(OobeStepProgressText));
+        OnPropertyChanged(nameof(OobePasswordPageTitle));
+        OnPropertyChanged(nameof(OobePasswordPageHint));
+        OnPropertyChanged(nameof(OobePasswordFieldLabel));
+        OnPropertyChanged(nameof(IsSimpleModeAvailable));
+        OnPropertyChanged(nameof(IsSimpleModeUnavailable));
+        OnPropertyChanged(nameof(SimpleBufferUsageText));
+        OnPropertyChanged(nameof(SimpleBufferReminderText));
+        OnPropertyChanged(nameof(HasSimpleBufferReminder));
         if (IsScreenshotProtectionChallengeLocked)
         {
             UpdateScreenshotProtectionChallengeLockoutMessage(
@@ -3490,11 +4997,14 @@ public partial class MainViewModel : ViewModelBase
             PlatformServices.ScreenOffMaintenanceHandler = null;
         }
 
+        DisposeSimpleModeSession();
         _vault?.Dispose();
         _vault = null;
         _headerKey?.Dispose();
         _headerKey = null;
         _password.Dispose();
+        _simpleAdditionalPassword1.Dispose();
+        _simpleAdditionalPassword2.Dispose();
         _recoveryCodeInput.Dispose();
         RecoveryKeyText = string.Empty;
         SntexExportExchangeKey = string.Empty;

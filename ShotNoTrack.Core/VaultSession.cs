@@ -56,6 +56,12 @@ public sealed class VaultSession : IDisposable
 
     public int BaseIndex { get; }
 
+    internal Vault Owner => _vault;
+
+    internal int SlotCount => _slotCount;
+
+    internal int SlotSize => _slotSize;
+
     public IReadOnlyList<SlotInfo> ScanSlots()
     {
         ThrowIfDisposed();

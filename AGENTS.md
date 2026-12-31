@@ -58,6 +58,7 @@
 - `VaultHeaderSession.cs`：头密钥 HK 的驻留、认证缓存与平台密钥保护协作。
 - `JpegSanitizer.cs` / `ShardedMediaFormat.cs` / `MediaSlotSizing.cs`：JPEG 元数据清洗与大媒体分片。
 - `SntexFormat.cs` / `SntexExchange.cs` / `SntexKey.cs` / `Vault.Sntex.cs`：`.sntex` 整 Vault 交换格式。
+- `VaultTransfer.cs`：角色无关的跨 Base Slot 复制/移动（含分片媒体先写目标校验再清源）。
 - `VaultFileTimestampObfuscator.cs`：Windows 容器时间戳随机化与回退逻辑。
 
 共享 UI 注意：
@@ -85,13 +86,20 @@
   快门（照片白色、视频红色，按下变暗并回弹）；Windows/Android 相机界面使用现代圆形对焦按钮与
   圆角选择器，不再使用默认裸 Spinner/方框按钮。Android CameraActivity 的 Base/Slot 选择器、
   抽屉与模式切换必须保持可点击、禁用和录制状态同步。
+- 简易模式首版由共享 UI 上层封装（`Services/SimpleModeServices.cs` + `MainViewModel`）：仅 OOBE
+  可选；固定 4 个等容量 Base、3 个总空间预设；角色随机分配，角色元数据用缓冲密码派生的
+  HKDF/AES-GCM 加密保存，不写入 Vault 容器；拍摄缓冲密码使用独立 `PlatformServices.SimpleModeKeyProtector`
+  （Android 独立 Keystore 别名 / Windows 独立 TPM-only CNG 密钥名）包装，息屏维护/退出/切换相册/Danger
+  Mode 释放已解锁会话。主相机在简易模式下强制写入缓冲并隐藏 Base/Slot 选择器；跨 Base 转存使用
+  Core `VaultTransfer`；附加相册仅输入密码后才能探测识别，使用统一失败提示。相关限制与剩余验证项
+  见 `THREAT_MODEL.md` 简易模式章节；不要把角色或缓冲密码写入 Vault 容器或明文偏好。
 
 ## 构建、运行与测试
 
 所有命令在仓库根目录执行。
 
 ```powershell
-# Core 测试（当前基线 80 项；修改 Core 时必须通过）
+# Core 测试（当前基线 84 项；修改 Core 时必须通过）
 dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj -c Release
 
 # 确定性模糊测试压力运行（倍率 1–100；CI 默认 1）
@@ -191,11 +199,15 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
    不得静默降级到软件 KSP 或跳过认证。
 3. **平台密钥保护基线**：
    - Android 使用 Android Keystore 中不可导出的 AES-GCM 密钥与 BiometricPrompt；严格绑定
-     按次/时间认证，支持旧密钥升级；删除/重建时要清理对应 Keystore 条目。
-   - Windows CNG 生产路径只允许 `Microsoft Platform Crypto Provider`（TPM），固定密钥名
-     `ShotNoTrack_VaultHeader_v4`，不可导出 RSA-2048 + RSA-OAEP-SHA256；默认每次 wrap/unwrap
-     需要 Windows Hello。仅设置页可显式开启默认关闭的无用户在场兼容模式
-     （`cng_no_presence_compat.txt`，持续橙色风险提示），该模式仍只允许 TPM；OOBE 不得自动开启。
+     按次/时间认证，支持旧密钥升级；删除/重建时要清理对应 Keystore 条目。Vault 头密钥固定使用
+     `shotnotrack_vault_header_v4`，简易模式拍摄缓冲密码使用独立别名
+     `shotnotrack_simple_buffer_v1`，两者不得合并或互相替代。
+   - Windows CNG 生产路径只允许 `Microsoft Platform Crypto Provider`（TPM）；Vault 头密钥固定
+     使用 `ShotNoTrack_VaultHeader_v4`，简易模式拍摄缓冲密码固定使用独立密钥名
+     `ShotNoTrack_SimpleBuffer_v1`，均为不可导出 RSA-2048 + RSA-OAEP-SHA256；默认每次 wrap/unwrap
+     需要 Windows Hello，且简易模式缓冲密钥始终保留 TPM-only + Windows Hello（不跟随无在场兼容开关）。
+     仅设置页可显式开启默认关闭的无用户在场兼容模式（`cng_no_presence_compat.txt`，持续橙色风险提示），
+     该模式仍只允许 TPM；OOBE 不得自动开启。
    - 加密槽写入不是 WAL 事务；不要把它描述为原子事务，除非真正实现并测试。
 4. **可否认性与元数据最小化**：
    - 不向 Vault 增加明文 magic/版本/偏移/布局、稳定 Vault ID、时间戳、来源平台标识等元数据。
@@ -272,6 +284,10 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
   - `cng_no_presence_compat.txt`：CNG 无用户在场兼容选项（默认关闭）。
   - `pc_randomize_container_dates.txt`：容器时间戳随机化（默认开启）。
   - `danger_pc_hold_key.txt`：Danger Mode 按住 F8 子选项（默认关闭）。
+  - `simple_mode_meta.bin`：简易模式角色元数据（缓冲密码派生密钥的 AES-GCM 密文，不含明文角色）。
+  - `simple_buffer_wrap.bin`：平台密钥包装后的简易模式拍摄缓冲密码（Android Keystore /
+    Windows CNG `ShotNoTrack_SimpleBuffer_v1`）。
+  - `simple_mode_path.bin`：当前简易模式元数据对应的 Vault 路径哈希标记。
 - 这些文件是运行时用户数据，不是仓库资产；测试时不要提交任何生成的偏好、密钥、Vault 或临时 harness。
 
 ## 代码与文档约定

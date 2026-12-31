@@ -54,7 +54,8 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia** 的隐私相机与本地加
 | Danger Mode | 仅本次运行；清空敏感 UI/吊销缓存；支持息屏、强晃动或松开使能区触发应激退出并移出最近任务；Windows 桌面端提供应急退出与“操作 Base 时必须按住 F8”断联子选项 |
 | 隐私与无障碍 | OOBE 合法使用警告、隐私政策门禁、平台密钥保护推荐、默认无障碍屏蔽（OOBE 可访问）、默认防点击劫持（可在 OOBE/设置关闭）、默认防截图保护（仅设置中通过随机位置点击验证修改；失败 5 次冻结 10 秒，达到 100 次后每 5 次失败冻结 1 小时）、安全键盘、`FLAG_SECURE`/Windows 窗口捕获排除 |
 | 界面与导航 | 四步首次启动（隐私与使用条款、选择 Vault 参数、初始化 Base 00、附加选项）；Vault 与主相机同级入口，Android 左半屏滑动抽屉、Windows 横向窗口与可展开图标栏；现代快门/对焦/选择器控件 |
-| 构建与验证 | GitHub Actions APK（Artifact Attestation 仅适用于 APK）与 Windows 桌面/MSIX/InnoSetup 构建、每周模拟器冒烟、Dependabot、80 项 Core 测试与确定性模糊测试 |
+| 简易模式 | 仅 OOBE 可选择：4 个等容量相册（随机角色）、3 个总空间预设；拍摄先进入由平台密钥托管的拍摄缓冲，主相机强制写入缓冲并在空间不足时提醒/阻止；支持跨相册转存与安全删除，两个附加相册需输入密码才能探测识别 |
+| 构建与验证 | GitHub Actions APK（Artifact Attestation 仅适用于 APK）与 Windows 桌面/MSIX/InnoSetup 构建、每周模拟器冒烟、Dependabot、84 项 Core 测试与确定性模糊测试 |
 
 ### 界面截图
 

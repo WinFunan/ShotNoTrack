@@ -15,7 +15,8 @@ public sealed record CameraCaptureOptions(
     int InitialSlotIndex,
     CameraCaptureMode InitialMode,
     bool LockBase = false,
-    IReadOnlyList<int>? AllowedSlotIndices = null);
+    IReadOnlyList<int>? AllowedSlotIndices = null,
+    bool HideTargetSelectors = false);
 
 public sealed record CameraCaptureResult(
     byte[] Data,
@@ -112,6 +113,14 @@ public static class PlatformServices
     public static IBaseOperationsLauncher? BaseOperations { get; set; }
     public static ISlotExporter? SlotExporter { get; set; }
     public static IVaultHeaderKeyProtector? HeaderKeyProtector { get; set; }
+
+    /// <summary>
+    /// Dedicated platform key protector for the simple-mode capture-buffer
+    /// password. Implementations use a separate Android Keystore alias or CNG
+    /// key name from the vault header protector and keep the same TPM-only /
+    /// user-presence guarantees; it wraps a random 32-byte secret.
+    /// </summary>
+    public static IVaultHeaderKeyProtector? SimpleModeKeyProtector { get; set; }
     public static IDangerStressTrigger? DangerStressTrigger { get; set; }
     public static IToastNotifier? ToastNotifier { get; set; }
     public static IAccessibilityPrivacyController? AccessibilityPrivacy { get; set; }

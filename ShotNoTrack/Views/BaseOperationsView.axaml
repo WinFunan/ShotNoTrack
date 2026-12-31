@@ -25,7 +25,7 @@
                                FontSize="24"
                                FontWeight="SemiBold"
                                TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding L.BaseOperationsSubtitle}"
+                    <TextBlock Text="{Binding Subtitle}"
                                Classes="secondary"
                                TextWrapping="Wrap" />
                 </StackPanel>
@@ -78,7 +78,7 @@
                             <TextBlock Text="{Binding L.ClearSlotHint}" Classes="caption" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding L.ImportHint}" Classes="caption" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding L.AutoCaptureHint}"
-                                       IsVisible="{Binding IsCaptureSupported}"
+                                       IsVisible="{Binding ShowAutoCaptureHint}"
                                        Classes="caption"
                                        TextWrapping="Wrap" />
                         </StackPanel>

@@ -23,6 +23,7 @@ public class MainActivity : AvaloniaMainActivity
     private AndroidToastNotifier? _toastNotifier;
     private AndroidBaseOperationsLauncher? _baseOperationsLauncher;
     private AndroidHeaderKeyProtector? _headerKeyProtector;
+    private AndroidHeaderKeyProtector? _simpleModeKeyProtector;
     private AndroidAccessibilityPrivacyController? _accessibilityPrivacy;
     private AndroidTapjackingProtectionController? _tapjackingProtection;
     private AndroidScreenshotProtectionController? _screenshotProtection;
@@ -59,6 +60,8 @@ public class MainActivity : AvaloniaMainActivity
         PlatformServices.BaseOperations = _baseOperationsLauncher;
         _headerKeyProtector = new AndroidHeaderKeyProtector(this);
         PlatformServices.HeaderKeyProtector = _headerKeyProtector;
+        _simpleModeKeyProtector = new AndroidHeaderKeyProtector(this, "shotnotrack_simple_buffer_v1");
+        PlatformServices.SimpleModeKeyProtector = _simpleModeKeyProtector;
         _dangerStressTrigger = new AndroidDangerStressTrigger(this);
         PlatformServices.DangerStressTrigger = _dangerStressTrigger;
         _accessibilityPrivacy = new AndroidAccessibilityPrivacyController(this);
@@ -122,6 +125,7 @@ public class MainActivity : AvaloniaMainActivity
     protected override void OnDestroy()
     {
         _headerKeyProtector?.SetActivityDestroyed();
+        _simpleModeKeyProtector?.SetActivityDestroyed();
         if (_screenOffReceiver is not null)
         {
             try
@@ -159,6 +163,11 @@ public class MainActivity : AvaloniaMainActivity
         if (ReferenceEquals(PlatformServices.HeaderKeyProtector, _headerKeyProtector))
         {
             PlatformServices.HeaderKeyProtector = null;
+        }
+
+        if (ReferenceEquals(PlatformServices.SimpleModeKeyProtector, _simpleModeKeyProtector))
+        {
+            PlatformServices.SimpleModeKeyProtector = null;
         }
 
         if (ReferenceEquals(PlatformServices.DangerStressTrigger, _dangerStressTrigger))
@@ -252,6 +261,7 @@ public class MainActivity : AvaloniaMainActivity
         }
 
         _headerKeyProtector?.SetActivityResumed(false);
+        _simpleModeKeyProtector?.SetActivityResumed(false);
         base.OnPause();
     }
 
@@ -260,6 +270,7 @@ public class MainActivity : AvaloniaMainActivity
         base.OnResume();
         AndroidScreenshotProtection.ApplyCurrentPreference(this);
         _headerKeyProtector?.SetActivityResumed(true);
+        _simpleModeKeyProtector?.SetActivityResumed(true);
         if (_dangerStressTrigger is not null && PlatformServices.DangerStressTrigger is null)
         {
             PlatformServices.DangerStressTrigger = _dangerStressTrigger;

@@ -243,7 +243,7 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
     - 密码缓冲容量 1024 字符、恢复码输入 512 字符，超出部分不进入缓冲（密码截断，恢复码可能格式错误）。
 14. **15 分钟缓存与 Android 10 认证窗口不是逐操作认证。** 认证成功后同进程 15 分钟内复用头密钥缓存；Android 10 使用 30 秒有效期 Keystore 密钥，Android 11+ 使用按次 CryptoObject 绑定；已解锁进程或时间窗口被控制的设备不保证每次操作重新认证。
 15. **Keystore/CNG 包装槽更新不是 WAL 事务。** 启用/关闭/升级 Android Keystore 时直接覆写 60 字节 Keystore wrap slot 并 `Flush(true)`；Windows CNG 保护启用/关闭时覆写 `.sntw` 中 268 字节内联 CNG 槽并 `Flush(true)`。写入途中断电可能撕裂，导致平台密钥解包失败并回退恢复密钥（恢复密钥包装槽不受影响）；若同时丢失恢复密钥，Vault 头无法恢复。
-16. **当前是固定单 Vault 设计。** Android 使用单个 `vault.snt` 和固定 Keystore alias `shotnotrack_vault_header_v4`；Windows 使用单个容器文件（默认 `vault.sntw`，文件名可自定义）和固定 CNG 密钥名 `ShotNoTrack_VaultHeader_v4`。未来多 Vault 需按 Vault 派生独立 alias/密钥名和删除/检测逻辑；跨平台整 Vault 交换由 `.sntex` 承担（Core API 与共享 UI 导入/导出界面均已实现），`.snt`/`.sntw` 原生容器继续并存。
+16. **当前是固定单 Vault 设计。** Android 使用单个 `vault.snt`、固定 Keystore alias `shotnotrack_vault_header_v4` 和简易模式独立别名 `shotnotrack_simple_buffer_v1`；Windows 使用单个容器文件（默认 `vault.sntw`，文件名可自定义）以及固定 CNG 密钥名 `ShotNoTrack_VaultHeader_v4` 和简易模式独立密钥名 `ShotNoTrack_SimpleBuffer_v1`。未来多 Vault 需按 Vault 派生独立 alias/密钥名和删除/检测逻辑；跨平台整 Vault 交换由 `.sntex` 承担（Core API 与共享 UI 导入/导出界面均已实现），`.snt`/`.sntw` 原生容器继续并存。
 17. **Android Keystore 平台胶水仍缺少仪器测试。** StrongBox 回退、Android 10/11+ 分支、认证取消/失败、密钥失效删除、Android 10→11+ 旧时间绑定 key 检测与自动升级/回退、销毁/超时取消等待、Back 拦截恢复密钥对话框等依赖编译检查和人工验证；后续需 Android instrumentation tests / 平台服务软件 double。
 18. **便捷自动解锁是明确的安全妥协。** 开启后 `auto_unlock.key` 与 Auto-unlock wrap 可绕过恢复密钥解锁头密钥；任何能读取应用私有数据或控制设备的对手等同获得头部访问权。不替代 Base 密码；卸载/清数据丢失本地密钥时只能用外部恢复密钥兜底；Danger Mode 缓存吊销无法阻止便捷自动解锁（用户确认后自担风险）；与 Keystore 互斥。
 19. **无障碍屏蔽是 Android 标准机制上的 best-effort 防护，不是强制隔离。** 开启屏蔽后设置页对无障碍服务同样不可读，只能由视力正常用户点击关闭或在 OOBE 取消；系统 IME、系统权限/安装器/导出界面、Toast、Root/特权或屏幕录制工具不在控制范围，应用内敏感输入建议同时启用安全键盘。
@@ -270,7 +270,7 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 
 ### 后续方向
 
-- [ ] 简易模式（仅 OOBE 选择；4 Base 上层封装、拍摄缓冲 Base、总空间预设与隐藏附加相册，见下文）
+- [x] 简易模式首版（仅 OOBE 选择；4 Base 上层封装、拍摄缓冲 Base、三个总空间预设、隐藏附加相册与跨 Base 转存；真实平台密钥硬件/Android 验证仍待补，见下文）
 - [ ] KeySlot 重构与槽级隐写（见下文）
 - [ ] 单容器内日志结构随机放置 + 加密索引，降低块级定位
 - [ ] 完整 cover traffic（假 Slot 写入/日志结构布局）、备份与索引排除
@@ -289,16 +289,16 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 
 #### 简易模式（上层封装，仅 OOBE 选择）
 
-> 以下为设计目标，尚未实现。简易模式只在创建 Vault 的 OOBE 中选择；已有 Vault 不转换，高级模式保持不变；底层 Vault/Core 不记录“缓冲/主相册/附加相册”等角色，不修改容器格式。
+> 以下为已实现的首版状态与剩余验证项。简易模式只在创建 Vault 的 OOBE 中选择；已有 Vault 不转换，高级模式保持不变；底层 Vault/Core 不记录“缓冲/主相册/附加相册”等角色，不修改容器格式。
 
-- [ ] **仅 OOBE 可选模式**：新建 Vault 时选择“简易模式”或“高级模式”；简易模式固定创建 4 个 Base，底层仍使用标准 v4 布局，不增加角色字段或明文元数据。
-- [ ] **三个总空间预设**：按 Vault 总空间提供 3 个预设（初始候选：约 1 GiB = 4 × 32 Slot × 8 MiB；约 2 GiB = 4 × 64 Slot × 8 MiB；约 3.75 GiB = 4 × 96 Slot × 10 MiB）；底层所有 Base 共享相同的 `SlotsPerBase`/`SlotBodySize`，因此每个 Base 等容量分配，不按角色改变容量；最终预设数值在实现前结合创建耗时、移动端存储与 `VaultConfig` 总大小上限确认。
-- [ ] **上层角色分配**：4 个 Base 中固定 1 个作为“拍摄缓冲”，剩余 3 个中随机指定 1 个为“主相册”（仅在首次创建时向用户说明，底层不感知角色），另外 2 个作为可选“附加相册”；随机化角色对应的 Base 索引，角色映射和启用状态只在应用层保存且不以明文暴露，不写入 Vault 容器。
-- [ ] **缓冲 Base 密码托管**：创建时随机生成缓冲 Base 密码，由 Android Keystore 或 Windows CNG 平台密钥包装保存，不写明文或日志；沿用现有用户在场门控以及 Windows TPM-only、不静默降级软件 KSP 的安全边界；只把已解锁会话保留在内存，并在锁屏、退出或 Danger Mode 后清除。平台密钥丢失时缓冲内容不可恢复；主相册/附加相册仍由各自密码与恢复密钥流程保护，这一点需在创建时向用户简短说明。
-- [ ] **主相机强制写入缓冲**：简易模式主相机不提供 Base/Slot 选择器，强制写入缓冲 Base 的自动空闲 Slot；拍摄前预检照片/分片视频容量，达到阈值后提醒尽快转存或删除，缓冲满时阻止继续拍摄；绝不自动覆盖已有内容，删除必须确认并走现有安全清空/覆写流程。
-- [ ] **跨 Base 转存**：为上层增加与角色无关的通用 Slot 复制/移动能力，覆盖单 Slot 照片与分片视频；先写入目标相册空闲 Slot 并校验成功，再清空缓冲源 Slot，失败或崩溃时最多留下重复副本而不能先清源丢数据；不承诺原子事务，不写明文临时文件。
-- [ ] **附加相册需密码探测识别**：两个附加相册在创建时可选启用并分别设置独立密码；启用后不在简易模式主界面显示名称、存在性或启用状态，必须输入密码才能探测识别并解锁；错误密码、空密码与未启用状态应返回一致失败结果，不泄露对应的 Base 索引或是否存在，并尽量保持一致的探测开销。底层仍保留 4 个 Base，不能把 UI 层隐藏描述为密码学隐藏；高级模式下的恢复/解锁边界需与简单模式文案一致。
-- [ ] **验证与文档**：补充 Core 跨 Base 转存测试、Keystore/CNG 托管测试、Android/Windows UI 冒烟；同步中英文用户文案、威胁模型与 OOBE 说明，记录缓冲临时性、平台密钥丢失后果、角色元数据残余风险以及旧 Vault 不支持转换。
+- [x] **仅 OOBE 可选模式**：新建 Vault 时选择“简易模式”或“高级模式”；简易模式固定创建 4 个 Base，底层仍使用标准 v4 布局，不增加角色字段或明文元数据。当前会话中若缓冲密钥不可用，可手动切换到高级模式解锁。
+- [x] **三个总空间预设**：按 Vault 总空间提供 3 个预设（约 1 GiB = 4 × 32 Slot × 8 MiB；约 2 GiB = 4 × 64 Slot × 8 MiB；约 3.75 GiB = 4 × 96 Slot × 10 MiB）；底层所有 Base 共享相同的 `SlotsPerBase`/`SlotBodySize`，因此每个 Base 等容量分配，不按角色改变容量。
+- [x] **上层角色分配**：4 个 Base 中固定 1 个作为“拍摄缓冲”，剩余 3 个中随机指定 1 个为“主相册”（仅在首次创建时向用户说明，底层不感知角色），另外 2 个作为可选“附加相册”；随机化角色对应的 Base 索引。角色映射使用缓冲密码派生的 HKDF/AES-GCM 密钥加密后保存在应用私有目录；仅额外保存一个路径哈希标记用于判断当前容器是否属于简易模式，不写入 Vault 容器。残余风险：本地攻击者可观察到应用私有目录中存在简易模式元数据文件与路径标记，但无法直接读取角色映射或缓冲密码。
+- [x] **缓冲 Base 密码托管**：创建时随机生成 32 字节缓冲 Base 密码，由独立平台密钥包装保存，不写明文或日志：Android 使用独立 Keystore 别名 `shotnotrack_simple_buffer_v1`（沿用每用户认证/BiometricPrompt 路径），Windows 使用独立 CNG 密钥名 `ShotNoTrack_SimpleBuffer_v1`（TPM-only、Windows Hello 门控、不静默降级软件 KSP）。平台安全存储不可用时禁用简易模式创建；只把已解锁会话保留在内存，并在锁屏/息屏维护、退出、切换相册或进入 Danger Mode 清理时释放。平台密钥丢失时缓冲内容不可恢复；主相册/附加相册仍由各自密码与恢复密钥流程保护，创建确认页已作简短提示。真实 Android Keystore 与 Windows TPM/Hello 硬件路径仍待真机验证。
+- [x] **主相机强制写入缓冲**：简易模式主相机隐藏 Base/Slot 选择器，只允许选择缓冲 Base 当前最长连续空闲段并写入缓冲；拍摄前预检照片/分片视频容量，剩余低位时提醒尽快转存或删除，缓冲满时阻止继续拍摄；写入前再次在锁内确认目标 Slot 为空，绝不自动覆盖已有内容；删除需二次确认并走 `ClearSlot` 安全清空/覆写流程。打开相册后仍复用现有相册操作页，但标题/副标题/初始状态使用“主相册/附加相册”封装文案。
+- [x] **跨 Base 转存**：Core 新增与角色无关的 `VaultTransfer.CopySlot/MoveSlot`，覆盖单 Slot 与分片媒体（Index + 全部分片），由目标 Base 空闲 Slot 分配；先写入并校验目标元数据成功后再清空缓冲源 Slot/媒体组；失败或崩溃时最多留下重复副本而不能先清源丢数据；不承诺跨 Slot 原子事务，明文缓冲在内存使用后清零，不写临时文件。已增加 Core 转存单元测试。
+- [x] **附加相册需密码探测识别**：两个附加相册在创建时可选启用并分别设置独立密码；主界面不显示名称、数量、存在性或启用状态。简易模式提供统一的“识别并打开附加相册”入口，非空密码会按固定顺序尝试两个候选 Base，错误密码、空密码与未启用状态均返回相同的通用失败提示，不泄露 Base 索引或是否存在。底层仍保留 4 个 Base，不能把 UI 层隐藏描述为密码学隐藏；当前版本尚未提供“创建后再启用”附加相册的 UI 入口。
+- [ ] **剩余验证与完善**：真实 Android Keystore/BiometricPrompt 与 Windows TPM/Windows Hello 硬件路径的创建、解锁、取消、平台密钥失效验证；Android 模拟器/真机简易模式 UI 冒烟（主相机缓冲、转存、删除、隐藏附加相册探测）；评估空密码与未启用 Base 的探测开销一致性、创建后再启用附加相册入口、相册操作页更彻底的 Slot 术语封装以及缓冲满时的更进一步引导。
 
 #### KeySlot 与槽级隐写（替代保留区方案）
 

@@ -36,6 +36,7 @@ public class CameraActivity : AppCompatActivity
     public const string ExtraInitialVideoMode = "shotnotrack.camera.initial_video_mode";
     public const string ExtraLockBase = "shotnotrack.camera.lock_base";
     public const string ExtraAllowedSlots = "shotnotrack.camera.allowed_slots";
+    public const string ExtraHideTargetSelectors = "shotnotrack.camera.hide_targets";
 
     private const int CameraPermissionRequest = 1001;
     private const long MaxVideoBytesCap = 256L * 1024 * 1024;
@@ -90,6 +91,7 @@ public class CameraActivity : AppCompatActivity
     private int _slotsPerBase = 1;
     private int _slotBodySize = 2 * 1024 * 1024;
     private bool _lockBase;
+    private bool _hideTargetSelectors;
     private HashSet<int>? _allowedSlots;
     private int[] _slotChoices = Array.Empty<int>();
     private int _pendingBaseIndex;
@@ -129,6 +131,7 @@ public class CameraActivity : AppCompatActivity
         var initialSlot = Math.Clamp(intent?.GetIntExtra(ExtraSlotIndex, 0) ?? 0, 0, slotsPerBase - 1);
         _videoMode = intent?.GetBooleanExtra(ExtraInitialVideoMode, false) ?? false;
         _lockBase = intent?.GetBooleanExtra(ExtraLockBase, false) ?? false;
+        _hideTargetSelectors = intent?.GetBooleanExtra(ExtraHideTargetSelectors, false) ?? false;
         var allowedExtra = intent?.GetIntArrayExtra(ExtraAllowedSlots);
         if (allowedExtra is not null)
         {
@@ -211,7 +214,15 @@ public class CameraActivity : AppCompatActivity
         var slotBox = CreateSelectorBox("SLOT", _slotSpinner);
         selectors.AddView(slotBox, new LinearLayout.LayoutParams(0, Dp(58), 1f));
 
-        topPanel.AddView(selectors);
+        if (_hideTargetSelectors)
+        {
+            selectors.Visibility = ViewStates.Gone;
+        }
+        else
+        {
+            topPanel.AddView(selectors);
+        }
+
         var focusHint = new TextView(this)
         {
             Text = Localization.Current.CameraFocusHint,
@@ -994,7 +1005,9 @@ public class CameraActivity : AppCompatActivity
 
         var message = new TextView(this)
         {
-            Text = localization.CameraVideoConfirmMessage(baseIndex, startSlot, availableSlots),
+            Text = _hideTargetSelectors
+                ? localization.CameraVideoConfirmMessageSimple(availableSlots)
+                : localization.CameraVideoConfirmMessage(baseIndex, startSlot, availableSlots),
         };
         message.SetTextSize(global::Android.Util.ComplexUnitType.Sp, 14);
         layout.AddView(message);

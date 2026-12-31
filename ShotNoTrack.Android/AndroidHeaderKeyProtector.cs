@@ -19,13 +19,14 @@ namespace ShotNoTrack.Android;
 public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
 {
     private const string LogTag = "ShotNoTrack";
-    private const string KeyAlias = "shotnotrack_vault_header_v4";
+    private const string DefaultKeyAlias = "shotnotrack_vault_header_v4";
     private const string KeyStoreName = "AndroidKeyStore";
     private const string Transformation = "AES/GCM/NoPadding";
     private const int GcmTagBits = 128;
     private const int LegacyAuthValiditySeconds = 30;
 
     private readonly Activity _activity;
+    private readonly string _keyAlias;
     private readonly Java.Util.Concurrent.IExecutor _callbackExecutor =
         Java.Util.Concurrent.Executors.NewSingleThreadExecutor();
     private readonly object _resumeSync = new();
@@ -36,9 +37,15 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
     private TaskCompletionSource<bool>? _pendingAuthentication;
     private global::Android.OS.CancellationSignal? _pendingCancellation;
 
-    public AndroidHeaderKeyProtector(Activity activity)
+    public AndroidHeaderKeyProtector(Activity activity, string keyAlias = DefaultKeyAlias)
     {
+        if (string.IsNullOrWhiteSpace(keyAlias))
+        {
+            throw new ArgumentException("Keystore alias is required.", nameof(keyAlias));
+        }
+
         _activity = activity;
+        _keyAlias = keyAlias;
     }
 
     /// <summary>
@@ -141,7 +148,7 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
             try
             {
                 var keyStore = OpenKeyStore();
-                return keyStore.ContainsAlias(KeyAlias);
+                return keyStore.ContainsAlias(_keyAlias);
             }
             catch (Exception ex)
             {
@@ -163,12 +170,12 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
             try
             {
                 var keyStore = OpenKeyStore();
-                if (!keyStore.ContainsAlias(KeyAlias))
+                if (!keyStore.ContainsAlias(_keyAlias))
                 {
                     return false;
                 }
 
-                var key = keyStore.GetKey(KeyAlias, null);
+                var key = keyStore.GetKey(_keyAlias, null);
                 return key is not null && !IsPerUseAuthKey(key);
             }
             catch (Exception ex)
@@ -233,12 +240,12 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
         try
         {
             var keyStore = OpenKeyStore();
-            if (!keyStore.ContainsAlias(KeyAlias))
+            if (!keyStore.ContainsAlias(_keyAlias))
             {
                 return null;
             }
 
-            var key = keyStore.GetKey(KeyAlias, null);
+            var key = keyStore.GetKey(_keyAlias, null);
             if (key is null)
             {
                 return null;
@@ -302,9 +309,9 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
         try
         {
             var keyStore = OpenKeyStore();
-            if (keyStore.ContainsAlias(KeyAlias))
+            if (keyStore.ContainsAlias(_keyAlias))
             {
-                keyStore.DeleteEntry(KeyAlias);
+                keyStore.DeleteEntry(_keyAlias);
             }
         }
         catch (Exception ex)
@@ -321,10 +328,10 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
         return keyStore;
     }
 
-    private static Java.Security.IKey LoadKey()
+    private Java.Security.IKey LoadKey()
     {
         var keyStore = OpenKeyStore();
-        return keyStore.GetKey(KeyAlias, null)
+        return keyStore.GetKey(_keyAlias, null)
             ?? throw new InvalidOperationException("Keystore key is unavailable.");
     }
 
@@ -378,24 +385,24 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
         return headerKey;
     }
 
-    private static void EnsureKey()
+    private void EnsureKey()
     {
         var keyStore = OpenKeyStore();
-        if (keyStore.ContainsAlias(KeyAlias))
+        if (keyStore.ContainsAlias(_keyAlias))
         {
             if (!OperatingSystem.IsAndroidVersionAtLeast(30))
             {
                 return;
             }
 
-            var existing = keyStore.GetKey(KeyAlias, null);
+            var existing = keyStore.GetKey(_keyAlias, null);
             if (existing is not null && IsPerUseAuthKey(existing))
             {
                 return;
             }
 
             LogWarn("Existing Keystore key uses legacy time-bound authentication; regenerating per-use key.");
-            keyStore.DeleteEntry(KeyAlias);
+            keyStore.DeleteEntry(_keyAlias);
         }
 
         if (OperatingSystem.IsAndroidVersionAtLeast(28))
@@ -411,9 +418,9 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
                 try
                 {
                     var cleanup = OpenKeyStore();
-                    if (cleanup.ContainsAlias(KeyAlias))
+                    if (cleanup.ContainsAlias(_keyAlias))
                     {
-                        cleanup.DeleteEntry(KeyAlias);
+                        cleanup.DeleteEntry(_keyAlias);
                     }
                 }
                 catch
@@ -452,12 +459,12 @@ public sealed class AndroidHeaderKeyProtector : IVaultHeaderKeyProtector
         }
     }
 
-    private static void GenerateKey(bool useStrongBox)
+    private void GenerateKey(bool useStrongBox)
     {
         var generator = KeyGenerator.GetInstance(KeyProperties.KeyAlgorithmAes, KeyStoreName)
             ?? throw new InvalidOperationException("Keystore AES key generator is unavailable.");
         var builder = new KeyGenParameterSpec.Builder(
-                KeyAlias,
+                _keyAlias,
                 KeyStorePurpose.Encrypt | KeyStorePurpose.Decrypt)
             .SetKeySize(256)
             .SetBlockModes(KeyProperties.BlockModeGcm)
