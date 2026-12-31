@@ -8,6 +8,16 @@ on:
         type: string
         required: true
         default: ''
+      override_display_version:
+        description: '覆盖软件内显示版本号（仅本次构建，不修改仓库；不勾选则使用仓库默认版本）'
+        type: boolean
+        required: false
+        default: false
+      display_version:
+        description: '显示版本号（override_display_version=true 时生效；留空则使用 release_tag 去掉前导 v）'
+        type: string
+        required: false
+        default: ''
 
 # Least privilege by default. Only the final release job receives contents:write
 # after protected release environment approval. All platform assets are attached
@@ -26,6 +36,7 @@ jobs:
       contents: read
     outputs:
       tag: ${{ steps.validate.outputs.tag }}
+      display_version: ${{ steps.validate.outputs.display_version }}
     steps:
       - name: Validate branch and release tag
         id: validate
@@ -33,6 +44,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
+          OVERRIDE_DISPLAY_VERSION: ${{ inputs.override_display_version }}
+          DISPLAY_VERSION_INPUT: ${{ inputs.display_version }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
@@ -58,6 +71,23 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Unified release tag validated: $TAG"
+
+          DISPLAY_VERSION=''
+          if [[ "${OVERRIDE_DISPLAY_VERSION:-false}" == "true" ]]; then
+            DISPLAY_VERSION=$(printf '%s' "${DISPLAY_VERSION_INPUT:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            if [[ -z "$DISPLAY_VERSION" ]]; then
+              DISPLAY_VERSION="${TAG#v}"
+            fi
+            DISPLAY_VERSION="${DISPLAY_VERSION#v}"
+            if ! [[ "$DISPLAY_VERSION" =~ ^[0-9A-Za-z][0-9A-Za-z0-9._+-]{0,63}$ ]]; then
+              echo "::error::Invalid display_version. Use 1-64 letters, digits, '.', '_', '+' or '-' (a leading 'v' is stripped)."
+              exit 1
+            fi
+            echo "App display version override: $DISPLAY_VERSION"
+          else
+            echo "App display version: repository default"
+          fi
+          echo "display_version=$DISPLAY_VERSION" >> "$GITHUB_OUTPUT"
 
   android:
     needs: validate
@@ -132,6 +162,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          DISPLAY_VERSION: ${{ needs.validate.outputs.display_version }}
         run: >
           dotnet publish ShotNoTrack.Android/ShotNoTrack.Android.csproj
           -c Release
@@ -142,6 +173,7 @@ jobs:
           -p:AndroidSigningStorePass="$ANDROID_KEYSTORE_PASSWORD"
           -p:AndroidSigningKeyAlias="$ANDROID_KEY_ALIAS"
           -p:AndroidSigningKeyPass="$ANDROID_KEY_PASSWORD"
+          -p:ShotNoTrackDisplayVersion="$DISPLAY_VERSION"
 
       - name: Verify signed release APK
         run: |
@@ -246,11 +278,14 @@ jobs:
 
       - name: Build unsigned Inno Setup installer
         shell: pwsh
+        env:
+          DISPLAY_VERSION: ${{ needs.validate.outputs.display_version }}
         run: |
           $ErrorActionPreference = 'Stop'
           & .\.github\scripts\build_windows_inno.ps1 `
             -Runtime win-x64 `
-            -OutputDirectory "$env:GITHUB_WORKSPACE\artifacts\windows"
+            -OutputDirectory "$env:GITHUB_WORKSPACE\artifacts\windows" `
+            -DisplayVersion "$env:DISPLAY_VERSION"
           if ($LASTEXITCODE -ne 0) {
             throw "Inno Setup build failed with exit code $LASTEXITCODE."
           }

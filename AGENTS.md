@@ -346,13 +346,22 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
 
 - `.github/workflows/android.yml`：普通 CI；Core 测试 + Android Debug 构建、网络权限剥离校验、
   debug APK artifact 与 Artifact Attestation；不再发布 Release 或读取签名 Secrets。
+  `workflow_dispatch` 提供 `override_display_version` / `display_version`，通过
+  `-p:ShotNoTrackDisplayVersion=...` 仅覆盖本次构建 UI 显示的版本号（`AppInfo.Version` 从共享程序集
+  `AssemblyMetadata("ShotNoTrackDisplayVersion")` 读取，默认 `0.1.0`），不修改仓库文件；不要把它用于
+  Core NuGet 版本、MSIX/Inno 数字版本或资产命名。
 - `.github/workflows/windows.yml`：普通 CI；Core 测试、Desktop Release 构建、`--self-test-cng` 与
   `--self-test-camera`、未签名 MSIX 打包/manifest allowlist 校验、附带 `SelfSignAndInstallMsix.bat`；
   同时构建并静默安装验证未签名 InnoSetup 安装包（`ShotNoTrack-windows-inno-unsigned` artifact）。
+  与该 workflow 的 `workflow_dispatch` 显示版本覆盖相同：`override_display_version` +
+  `display_version` 会传给 Desktop 构建及 `build_windows_msix.ps1` / `build_windows_inno.ps1`
+  的 `-DisplayVersion`，只影响 UI 显示。
   不发布 Release 或读取签名 Secrets。
 - `.github/workflows/release.yml`：唯一的产品发布入口。仅允许从 `refs/heads/main` 手动
   `workflow_dispatch` 并提供唯一 `release_tag`（须为不存在的 `v...` tag）；`validate` 先拒绝重复
-  tag/release。`android` 构建并校验签名 APK（读取 Android 签名 Secrets），`android-attest` 生成
+  tag/release。Release 的 `validate` 同时支持 `override_display_version` + `display_version`：
+  勾选覆盖时优先使用 `display_version`（去掉前导 `v`），留空则使用 `release_tag` 去掉前导 `v`，
+  并传给 Android/publication 与 Windows Inno 构建；不勾选则沿用仓库默认 `0.1.0`。`android` 构建并校验签名 APK（读取 Android 签名 Secrets），`android-attest` 生成
   APK Artifact Attestation，`windows` 构建并验证 InnoSetup 安装包；最终 `release` job 经过受保护的
   `release` GitHub Environment 审批后下载全部 artifact，并在一次 `gh release create <tag> <所有资产> --draft --target <SHA>`
   中创建**唯一** Draft Release，资产包含 Android APK、Windows InnoSetup 安装包与 `SHA256SUMS`；

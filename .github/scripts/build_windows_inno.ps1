@@ -4,6 +4,7 @@ param(
     [string]$Runtime = 'win-x64',
 
     [string]$Version = '',
+    [string]$DisplayVersion = '',
     [string]$OutputDirectory = '',
     [string]$IsccPath = '',
     [string]$CertificatePath = '',
@@ -150,6 +151,9 @@ if (-not $SkipPublish) {
         '-p:DebugType=None',
         '-p:DebugSymbols=false'
     )
+    if (-not [string]::IsNullOrWhiteSpace($DisplayVersion)) {
+        $publishArgs += "-p:ShotNoTrackDisplayVersion=$($DisplayVersion.Trim())"
+    }
     & dotnet @publishArgs
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet publish failed with exit code $LASTEXITCODE."

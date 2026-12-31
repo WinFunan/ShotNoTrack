@@ -5,6 +5,17 @@ on:
     branches: [ main ]
   pull_request:
   workflow_dispatch:
+    inputs:
+      override_display_version:
+        description: '覆盖软件内显示版本号（仅本次构建，不修改仓库）'
+        type: boolean
+        required: false
+        default: false
+      display_version:
+        description: '显示版本号（override_display_version=true 时必填，例如 0.2.0-preview.1）'
+        type: string
+        required: false
+        default: ''
 
 jobs:
   build:
@@ -17,6 +28,31 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resolve display version override
+        id: display_version
+        env:
+          OVERRIDE_DISPLAY_VERSION: ${{ inputs.override_display_version }}
+          DISPLAY_VERSION_INPUT: ${{ inputs.display_version }}
+        run: |
+          set -euo pipefail
+          VERSION=''
+          if [[ "${OVERRIDE_DISPLAY_VERSION:-false}" == "true" ]]; then
+            VERSION=$(printf '%s' "${DISPLAY_VERSION_INPUT:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            if [[ -z "$VERSION" ]]; then
+              echo "::error::display_version is required when override_display_version is enabled."
+              exit 1
+            fi
+            VERSION="${VERSION#v}"
+            if ! [[ "$VERSION" =~ ^[0-9A-Za-z][0-9A-Za-z0-9._+-]{0,63}$ ]]; then
+              echo "::error::Invalid display_version. Use 1-64 letters, digits, '.', '_', '+' or '-' (a leading 'v' is stripped)."
+              exit 1
+            fi
+            echo "App display version override: $VERSION"
+          else
+            echo "App display version: repository default"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -54,12 +90,15 @@ jobs:
           -p:AcceptAndroidSDKLicenses=true
 
       - name: Build Android APK (debug)
+        env:
+          DISPLAY_VERSION: ${{ steps.display_version.outputs.version }}
         run: >
           dotnet build ShotNoTrack.Android/ShotNoTrack.Android.csproj
           -c Debug
           -f net10.0-android
           -p:AndroidPackageFormat=apk
           -p:EmbedAssembliesIntoApk=true
+          -p:ShotNoTrackDisplayVersion="$DISPLAY_VERSION"
 
       - name: Verify debug APK has no network permissions
         run: |

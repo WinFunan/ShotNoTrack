@@ -86,6 +86,7 @@ dotnet build ShotNoTrack.Android/ShotNoTrack.Android.csproj -c Debug -f net10.0-
 Debug APK 输出在 `ShotNoTrack.Android/bin/Debug/net10.0-android/`（CI 产物 `EmbedAssembliesIntoApk=true`，可直接 `adb install`；不要侧载 Fast Deployment 构建）。推送到 `main` 或手动触发 **Android CI** 后，可从 `ShotNoTrack-android-debug` artifact 下载。
 
 - **统一版本发布（Android + Windows）**：仅在 Actions → **Release** → Run workflow 手动触发并填写唯一的 `release_tag`（必须从 `main` 触发，例如 `v0.1.0-preview.3`）。工作流同时构建 Android 签名 APK（读取 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`）并生成 Attestation，以及 Windows InnoSetup 安装包；经 `release` 环境保护审批后，在一个草稿 Release 中**一次性附加** APK、Windows 安装包与 `SHA256SUMS`（不再按平台分配两个 tag 或发布两个 release，兼容不可变发布）。普通 CI 工作流从不读取签名 Secrets。
+- **构建时显示版本覆盖（无需提交改版本）**：Android CI、Windows Desktop CI 与 Release 的 `workflow_dispatch` 均提供 `override_display_version` + `display_version` 选项；勾选后通过 `-p:ShotNoTrackDisplayVersion` 仅在本次构建覆盖软件内 UI 显示的版本号，不修改仓库文件；Release 的 `display_version` 留空时自动使用 `release_tag` 去掉前导 `v`。只影响 UI 版本显示，不改变 Core NuGet 版本与发布资产命名。
 - **构建来源证明（仅 APK）**：Debug/Release APK 附 **GitHub Artifact Attestation（SLSA build provenance）**，可运行 `gh attestation verify <apk> -R WinFunan/ShotNoTrack` 验证；Attestation 不替代 APK 签名校验。Windows InnoSetup 当前不生成 SLSA Attestation。
 - **定时模拟器冒烟**：`.github/workflows/android-emulator.yml` 每周一 03:00 UTC 在 API 29 模拟器验证 OOBE 合法警告/隐私门禁/布局折叠展开，并在宿主机运行 10 倍模糊测试；仅 `contents: read` 权限，不上传资产。
 - **供应链**：工作流按事件拆分最小权限；第三方 Action 按完整 commit SHA 固定；Dependabot 每周检查 Actions/NuGet；详情与漏洞报告见 [SECURITY.md](SECURITY.md)。

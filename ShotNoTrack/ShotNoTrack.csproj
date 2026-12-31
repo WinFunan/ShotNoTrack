@@ -11,6 +11,18 @@
     <AvaloniaResource Include="Assets\**" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <!-- Optional CI-only display version override; does not edit source files. -->
+    <ShotNoTrackDisplayVersion Condition="'$(ShotNoTrackDisplayVersion)' == ''"></ShotNoTrackDisplayVersion>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(ShotNoTrackDisplayVersion)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>ShotNoTrackDisplayVersion</_Parameter1>
+      <_Parameter2>$(ShotNoTrackDisplayVersion)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Themes.Fluent2" />

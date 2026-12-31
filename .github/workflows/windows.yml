@@ -5,6 +5,17 @@ on:
     branches: [ main ]
   pull_request:
   workflow_dispatch:
+    inputs:
+      override_display_version:
+        description: '覆盖软件内显示版本号（仅本次构建，不修改仓库）'
+        type: boolean
+        required: false
+        default: false
+      display_version:
+        description: '显示版本号（override_display_version=true 时必填，例如 0.2.0-preview.1）'
+        type: string
+        required: false
+        default: ''
 
 jobs:
   build:
@@ -18,6 +29,30 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Resolve display version override
+        id: display_version
+        shell: pwsh
+        env:
+          OVERRIDE_DISPLAY_VERSION: ${{ inputs.override_display_version }}
+          DISPLAY_VERSION_INPUT: ${{ inputs.display_version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = ''
+          if ($env:OVERRIDE_DISPLAY_VERSION -eq 'true') {
+            $version = ([string]$env:DISPLAY_VERSION_INPUT).Trim()
+            if ([string]::IsNullOrWhiteSpace($version)) {
+              throw 'display_version is required when override_display_version is enabled.'
+            }
+            if ($version.StartsWith('v')) { $version = $version.Substring(1) }
+            if ($version -notmatch '^[0-9A-Za-z][0-9A-Za-z0-9._+-]{0,63}$') {
+              throw "Invalid display_version. Use 1-64 letters, digits, '.', '_', '+' or '-' (a leading 'v' is stripped)."
+            }
+            Write-Host "App display version override: $version"
+          } else {
+            Write-Host 'App display version: repository default'
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -27,7 +62,9 @@ jobs:
         run: dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj -c Release
 
       - name: Build desktop host
-        run: dotnet build ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Release
+        env:
+          DISPLAY_VERSION: ${{ steps.display_version.outputs.version }}
+        run: dotnet build ShotNoTrack.Desktop/ShotNoTrack.Desktop.csproj -c Release -p:ShotNoTrackDisplayVersion="$env:DISPLAY_VERSION"
 
       - name: CNG integration self-test
         shell: pwsh
@@ -73,10 +110,13 @@ jobs:
 
       - name: Build unsigned MSIX (validation artifact)
         shell: powershell
+        env:
+          DISPLAY_VERSION: ${{ steps.display_version.outputs.version }}
         run: >
           .\.github\scripts\build_windows_msix.ps1
           -Runtime win-x64
           -OutputDirectory "$env:GITHUB_WORKSPACE\artifacts\windows"
+          -DisplayVersion "$env:DISPLAY_VERSION"
 
       - name: Validate MSIX contents and capabilities
         shell: pwsh
@@ -167,11 +207,14 @@ jobs:
 
       - name: Build unsigned Inno Setup installer (validation artifact)
         shell: pwsh
+        env:
+          DISPLAY_VERSION: ${{ steps.display_version.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
           & .\.github\scripts\build_windows_inno.ps1 `
             -Runtime win-x64 `
-            -OutputDirectory "$env:GITHUB_WORKSPACE\artifacts\windows"
+            -OutputDirectory "$env:GITHUB_WORKSPACE\artifacts\windows" `
+            -DisplayVersion "$env:DISPLAY_VERSION"
           if ($LASTEXITCODE -ne 0) {
             throw "Inno Setup build failed with exit code $LASTEXITCODE."
           }
