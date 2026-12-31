@@ -20,7 +20,9 @@ namespace ShotNoTrack.Android;
     Label = "Shot No Track",
     Theme = "@style/MyTheme.NoActionBar",
     Exported = false,
-    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode)]
+    ConfigurationChanges = Android.Content.PM.ConfigChanges.Orientation |
+                           Android.Content.PM.ConfigChanges.ScreenSize |
+                           Android.Content.PM.ConfigChanges.UiMode)]
 public sealed class AudioRecordActivity : AppCompatActivity
 {
     public const string ExtraBaseCount = "shotnotrack.audio.base_count";
@@ -289,7 +291,7 @@ public sealed class AudioRecordActivity : AppCompatActivity
             return;
         }
 
-        var path = Path.Combine(directory, $"snt-audio-{Guid.NewGuid():N}.m4a");
+        var path = System.IO.Path.Combine(directory, $"snt-audio-{Guid.NewGuid():N}.m4a");
         MediaRecorder? recorder = null;
         try
         {
@@ -468,7 +470,7 @@ public sealed class AudioRecordActivity : AppCompatActivity
             return;
         }
 
-        var elapsedMs = Math.Max(0, SystemClock.ElapsedRealtime() - _startedAtMs);
+        var elapsedMs = Math.Max(0L, SystemClock.ElapsedRealtime() - _startedAtMs);
         if (_timerText is not null)
         {
             _timerText.Text = $"{FormatDuration(elapsedMs)} / {FormatDuration(_maxDurationMs)}";
@@ -597,9 +599,9 @@ public sealed class AudioRecordActivity : AppCompatActivity
     private int Dp(int value)
         => (int)(value * (Resources?.DisplayMetrics?.Density ?? 1f));
 
-    private static string FormatDuration(int milliseconds)
+    private static string FormatDuration(long milliseconds)
     {
-        var totalSeconds = Math.Max(0, milliseconds) / 1000;
+        var totalSeconds = Math.Max(0L, milliseconds) / 1000;
         var hours = totalSeconds / 3600;
         var minutes = totalSeconds % 3600 / 60;
         var seconds = totalSeconds % 60;
