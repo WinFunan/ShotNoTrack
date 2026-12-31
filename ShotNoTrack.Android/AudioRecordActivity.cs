@@ -170,7 +170,7 @@ public sealed class AudioRecordActivity : AppCompatActivity
         scroll.FillViewport = true;
         scroll.SetBackgroundColor(Color.ParseColor("#FF141415"));
 
-        var root = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        var root = new LinearLayout(this) { Orientation = Android.Widget.Orientation.Vertical };
         root.SetGravity(GravityFlags.CenterHorizontal);
         root.SetPadding(Dp(24), Dp(36), Dp(24), Dp(24));
         scroll.AddView(root, new ViewGroup.LayoutParams(
