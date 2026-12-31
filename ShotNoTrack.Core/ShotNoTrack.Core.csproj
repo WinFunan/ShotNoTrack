@@ -10,12 +10,11 @@
     <!-- NuGet package metadata. Keep the package version in sync with the
          corresponding source tag when publishing. -->
     <PackageId>ShotNoTrack.Core</PackageId>
-    <VersionPrefix>0.1.0</VersionPrefix>
-    <VersionSuffix>preview.5</VersionSuffix>
+    <VersionPrefix>0.2.0</VersionPrefix>
     <Authors>WinFunan</Authors>
     <Company>WinFunan</Company>
     <Copyright>Copyright (c) 2026 WinFunan</Copyright>
-    <Description>Core library for Shot No Track: a local-first, plausible-deniability encrypted container and media storage using ML-KEM-768, AES-256-GCM and Argon2id. Experimental preview; not independently security-audited.</Description>
+    <Description>Core library for Shot No Track: a local-first, plausible-deniability encrypted container and media storage using ML-KEM-768 (default) or ML-KEM-1024 (creation-time option), AES-256-GCM and Argon2id (standard or enhanced creation-time option). Not independently security-audited.</Description>
     <PackageTags>cryptography;encryption;privacy;plausible-deniability;vault;ml-kem;aes-gcm;argon2;lgpl</PackageTags>
     <PackageProjectUrl>https://github.com/WinFunan/ShotNoTrack</PackageProjectUrl>
     <RepositoryUrl>https://github.com/WinFunan/ShotNoTrack.git</RepositoryUrl>
@@ -23,7 +22,7 @@
     <PackageLicenseExpression>LGPL-3.0-or-later</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
-    <PackageReleaseNotes>Preview package for the LGPL-3.0-or-later ShotNoTrack.Core library, including .sntex whole-vault exchange, the Windows .sntw envelope profile with inline CNG wrap slot, file timestamp obfuscation modes, and slot clearing with free-slot guards. Public API and vault format may change before 1.0.0; not independently security-audited.</PackageReleaseNotes>
+    <PackageReleaseNotes>0.2.0 release of the LGPL-3.0-or-later ShotNoTrack.Core library: creation-time vault-wide ML-KEM-1024 option (default remains ML-KEM-768), configurable Standard/Hardened Argon2id parameters, .sntex Inner v2 carrying KEM and Argon2id settings while keeping v1 import and standard ML-KEM-768 export compatibility, Windows .sntw envelope profile with inline CNG wrap slot, file timestamp obfuscation modes, and slot clearing with free-slot guards. Public APIs and the vault format may still change before 1.0.0; not independently security-audited.</PackageReleaseNotes>
 
     <!-- Reproducible, source-linked package and symbol package. -->
     <PublishRepositoryUrl>true</PublishRepositoryUrl>

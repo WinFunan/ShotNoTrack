@@ -20,18 +20,22 @@ WinFunan Partial Licence.
 > stage. It is not a forensic-level "leave no trace" tool. Use it only in
 > compliance with the laws and regulations of your country or region.
 
-## Current preview
+## Current release
 
-- Package version: `0.1.0-preview.5`
+- Package version: `0.2.0`
 - Primary registry: [NuGet.org](https://www.nuget.org/packages/ShotNoTrack.Core)
 - Secondary registry: [GitHub Packages](https://github.com/WinFunan/ShotNoTrack/pkgs/nuget/ShotNoTrack.Core)
 - Source repository: [WinFunan/ShotNoTrack](https://github.com/WinFunan/ShotNoTrack)
 
-The preview includes the `.sntex` whole-vault exchange format, the Windows
+Version 0.2.0 includes creation-time vault-wide ML-KEM-1024 (default remains
+ML-KEM-768) and configurable Standard/Hardened Argon2id parameters, the
+`.sntex` whole-vault exchange format with Inner v2 carrying those settings
+(v1 import and standard ML-KEM-768 export remain compatible), the Windows
 `.sntw` envelope profile with an inline CNG wrap slot, file timestamp
 obfuscation modes, slot clearing with free-slot guards, and the
 LGPL-3.0-or-later split license. Public APIs and the vault format may still
-change before `1.0.0`.
+change before `1.0.0`; this package has not undergone an independent security
+audit.
 
 ## Target framework
 
@@ -42,13 +46,13 @@ change before `1.0.0`.
 ### NuGet.org (recommended)
 
 ```bash
-dotnet add package ShotNoTrack.Core --prerelease
+dotnet add package ShotNoTrack.Core
 ```
 
-or pin the preview version explicitly:
+or pin the version explicitly:
 
 ```bash
-dotnet add package ShotNoTrack.Core --version 0.1.0-preview.5
+dotnet add package ShotNoTrack.Core --version 0.2.0
 ```
 
 ### GitHub Packages (optional secondary registry)
@@ -65,7 +69,7 @@ dotnet nuget add source "https://nuget.pkg.github.com/WinFunan/index.json" \
   --password <github-token-with-read-packages> \
   --store-password-in-clear-text
 
-dotnet add package ShotNoTrack.Core --version 0.1.0-preview.5 --source github-shotnotrack
+dotnet add package ShotNoTrack.Core --version 0.2.0 --source github-shotnotrack
 ```
 
 NuGet.org remains the primary public registry and also hosts the symbol

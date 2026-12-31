@@ -192,8 +192,8 @@ NuGet 只发布 `ShotNoTrack.Core`：
 dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
 ```
 
-- 版本在 `ShotNoTrack.Core/ShotNoTrack.Core.csproj`（当前 `0.1.0-preview.5`）；
-  发布 tag 必须是 `core-v<package-version>`，例如 `core-v0.1.0-preview.5`。
+- 版本在 `ShotNoTrack.Core/ShotNoTrack.Core.csproj`（当前 `0.2.0`）；
+  发布 tag 必须是 `core-v<package-version>`，例如 `core-v0.2.0`。
 - NuGet 包只包含 `ShotNoTrack.Core/` 及 `licenses/` 下的许可/声明与 icon/README，
   不要把 UI/Android/Desktop 代码或 WFPL 资源打入包中。
 - `nuget` 环境审批后的发布 job 同时推送：nuget.org 为主仓库（`.nupkg` + `.snupkg`，
