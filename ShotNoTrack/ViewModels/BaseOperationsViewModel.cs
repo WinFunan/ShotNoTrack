@@ -1556,9 +1556,11 @@ public partial class BaseOperationsViewModel : ViewModelBase
             return;
         }
 
+        var previewBytes = Array.Empty<byte>();
         try
         {
-            using var stream = new MemoryStream(bytes, writable: false);
+            previewBytes = ManualImageBlur.CreateUprightPreviewPng(bytes);
+            using var stream = new MemoryStream(previewBytes, writable: false);
             PreviewImage = new Bitmap(stream);
             HasPreviewImage = true;
         }
@@ -1566,6 +1568,13 @@ public partial class BaseOperationsViewModel : ViewModelBase
         {
             HasPreviewImage = false;
             Status = L.ImagePreviewUnavailable;
+        }
+        finally
+        {
+            if (previewBytes.Length > 0)
+            {
+                CryptographicOperations.ZeroMemory(previewBytes);
+            }
         }
     }
 
