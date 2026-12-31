@@ -24,9 +24,11 @@ public enum VaultFlags : uint</code></pre></div>
 <div class="doc type-summary"><p>
             Manifest flags at offset 24. Bits other than the ones listed here are
             reserved and must be zero. Bit 0 enables automatic mtime obfuscation after
-            writes and cover traffic; new vaults enable it by default.
+            writes and cover traffic; new vaults enable it by default. Bit 1 selects
+            ML-KEM-1024 for every Base and Slot in the vault; it may only be chosen when
+            creating a new vault and cannot be changed afterwards.
             </p></div>
-<section class="member-section" id="values"><h2>Values</h2><div class="table-wrap"><table class="member-table"><thead><tr><th>Name</th><th>Signature</th><th>Description</th></tr></thead><tbody><tr id="value-None"><td><a class="member-anchor" href="#value-None"><code>None</code></a></td><td><pre class="table-signature"><code>None = 0</code></pre></td><td><div class="doc doc-compact"></div></td></tr><tr id="value-AutoMtimeObfuscation"><td><a class="member-anchor" href="#value-AutoMtimeObfuscation"><code>AutoMtimeObfuscation</code></a></td><td><pre class="table-signature"><code>AutoMtimeObfuscation = 1</code></pre></td><td><div class="doc doc-compact"></div></td></tr></tbody></table></div></section></main>
+<section class="member-section" id="values"><h2>Values</h2><div class="table-wrap"><table class="member-table"><thead><tr><th>Name</th><th>Signature</th><th>Description</th></tr></thead><tbody><tr id="value-None"><td><a class="member-anchor" href="#value-None"><code>None</code></a></td><td><pre class="table-signature"><code>None = 0</code></pre></td><td><div class="doc doc-compact"></div></td></tr><tr id="value-AutoMtimeObfuscation"><td><a class="member-anchor" href="#value-AutoMtimeObfuscation"><code>AutoMtimeObfuscation</code></a></td><td><pre class="table-signature"><code>AutoMtimeObfuscation = 1</code></pre></td><td><div class="doc doc-compact"></div></td></tr><tr id="value-MlKem1024"><td><a class="member-anchor" href="#value-MlKem1024"><code>MlKem1024</code></a></td><td><pre class="table-signature"><code>MlKem1024 = 2</code></pre></td><td><div class="doc doc-compact"></div></td></tr></tbody></table></div></section></main>
 </div>
 <footer class="site-footer"><div class="footer-inner"><span>Shot No Track Core API · <code>LGPL-3.0-or-later</code> · Experimental preview, not independently security-audited.</span><span><a href="https://github.com/WinFunan/ShotNoTrack">Source on GitHub</a></span></div></footer>
 </body>

@@ -8,13 +8,16 @@ namespace ShotNoTrack.Core;
 /// <summary>
 /// Manifest flags at offset 24. Bits other than the ones listed here are
 /// reserved and must be zero. Bit 0 enables automatic mtime obfuscation after
-/// writes and cover traffic; new vaults enable it by default.
+/// writes and cover traffic; new vaults enable it by default. Bit 1 selects
+/// ML-KEM-1024 for every Base and Slot in the vault; it may only be chosen when
+/// creating a new vault and cannot be changed afterwards.
 /// </summary>
 [Flags]
 public enum VaultFlags : uint
 {
     None = 0,
     AutoMtimeObfuscation = 1u << 0,
+    MlKem1024 = 1u << 1,
 }
 
 /// <summary>
@@ -34,7 +37,46 @@ public sealed record VaultConfig(
     public bool AutoMtimeObfuscation
         => (Flags & VaultFlags.AutoMtimeObfuscation) != 0;
 
-    public int SlotRecordSize => checked(VaultLayout.SlotHeaderSize + SlotBodySize);
+    /// <summary>
+    /// True when this vault uses the optional global ML-KEM-1024 mode instead
+    /// of the default ML-KEM-768. Chosen only at vault creation via
+    /// <see cref="VaultFlags.MlKem1024"/>.
+    /// </summary>
+    public bool UsesMlKem1024
+        => (Flags & VaultFlags.MlKem1024) != 0;
+
+    /// <summary>ML-KEM public key size for this vault's Base headers.</summary>
+    public int PublicKeySize => UsesMlKem1024
+        ? VaultLayout.MlKem1024PublicKeySize
+        : VaultLayout.MlKem768PublicKeySize;
+
+    /// <summary>ML-KEM private key encoding size for this vault's Base headers.</summary>
+    public int PrivateKeySize => UsesMlKem1024
+        ? VaultLayout.MlKem1024PrivateKeySize
+        : VaultLayout.MlKem768PrivateKeySize;
+
+    /// <summary>ML-KEM encapsulation (ciphertext) size stored per Slot header.</summary>
+    public int EncapsulationSize => UsesMlKem1024
+        ? VaultLayout.MlKem1024EncapsulationSize
+        : VaultLayout.MlKem768EncapsulationSize;
+
+    /// <summary>On-disk Slot record header size for this vault's KEM mode.</summary>
+    public int SlotHeaderSize => checked(EncapsulationSize + VaultLayout.SlotHeaderOverhead);
+
+    public int SlotMetaNonceOffset => EncapsulationSize;
+
+    public int SlotMetaCiphertextOffset => checked(SlotMetaNonceOffset + VaultLayout.AesNonceSize);
+
+    public int SlotBodyNonceOffset => checked(
+        SlotMetaCiphertextOffset + VaultLayout.SlotMetaSize + VaultLayout.AesTagSize);
+
+    public int SlotBodyTagOffset => checked(SlotBodyNonceOffset + VaultLayout.AesNonceSize);
+
+    public int SlotHeaderPaddingOffset => checked(SlotBodyTagOffset + VaultLayout.AesTagSize);
+
+    public int SlotHeaderPaddingLength => checked(SlotHeaderSize - SlotHeaderPaddingOffset);
+
+    public int SlotRecordSize => checked(SlotHeaderSize + SlotBodySize);
 
     public int JournalPayloadSize => Math.Max(SlotRecordSize, Math.Max(VaultLayout.BaseHeaderRecordSize, sizeof(uint)));
 
@@ -82,7 +124,7 @@ public sealed record VaultConfig(
                 $"Vault would be {TotalSize} bytes; the maximum is {VaultLayout.MaxTotalSize} bytes.");
         }
 
-        const VaultFlags knownFlags = VaultFlags.AutoMtimeObfuscation;
+        const VaultFlags knownFlags = VaultFlags.AutoMtimeObfuscation | VaultFlags.MlKem1024;
         if ((Flags & ~knownFlags) != 0)
         {
             throw new ArgumentOutOfRangeException(

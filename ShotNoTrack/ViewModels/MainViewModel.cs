@@ -48,6 +48,7 @@ public partial class MainViewModel : ViewModelBase
     private int _vaultGeneration;
     private int _selectedSimplePresetIndex;
     private bool _isSimpleModeSelected;
+    private bool _isMlKem1024Selected;
     private bool _pendingSimpleModeCreate;
     private bool _isSimpleModeActive;
     private bool _isSimpleModeReady;
@@ -395,6 +396,40 @@ public partial class MainViewModel : ViewModelBase
                 SetSimpleModeSelected(false);
             }
         }
+    }
+
+    public bool IsMlKem768Selected
+    {
+        get => !_isMlKem1024Selected;
+        set
+        {
+            if (value)
+            {
+                SetMlKem1024Selected(false);
+            }
+        }
+    }
+
+    public bool IsMlKem1024Selected
+    {
+        get => _isMlKem1024Selected;
+        set => SetMlKem1024Selected(value);
+    }
+
+    public string KemModeSummary => L.MlKemModeSummary(
+        IsMlKem1024Selected ? L.Kem1024ModeLabel : L.Kem768ModeLabel);
+
+    private void SetMlKem1024Selected(bool value)
+    {
+        if (_isMlKem1024Selected == value)
+        {
+            return;
+        }
+
+        _isMlKem1024Selected = value;
+        OnPropertyChanged(nameof(IsMlKem1024Selected));
+        OnPropertyChanged(nameof(IsMlKem768Selected));
+        OnPropertyChanged(nameof(KemModeSummary));
     }
 
     public bool IsSimplePresetLight
@@ -2134,6 +2169,7 @@ public partial class MainViewModel : ViewModelBase
         BaseCountText = config.BaseCount.ToString();
         SlotsPerBaseText = config.SlotsPerBase.ToString();
         SlotSizeKibText = (config.SlotBodySize / 1024).ToString();
+        SetMlKem1024Selected(config.UsesMlKem1024);
         RebuildBases(config.BaseCount);
     }
 
@@ -2151,10 +2187,17 @@ public partial class MainViewModel : ViewModelBase
 
         try
         {
+            var flags = VaultFlags.AutoMtimeObfuscation;
+            if (_isMlKem1024Selected)
+            {
+                flags |= VaultFlags.MlKem1024;
+            }
+
             var parsed = new VaultConfig(
                 baseCount,
                 slotsPerBase,
-                checked(slotSizeKib * 1024));
+                checked(slotSizeKib * 1024),
+                flags);
             parsed.Validate();
             config = parsed;
             return true;
@@ -2644,6 +2687,10 @@ public partial class MainViewModel : ViewModelBase
             try
             {
                 config = SimpleModeConstants.CreateConfig(_selectedSimplePresetIndex);
+                if (_isMlKem1024Selected)
+                {
+                    config = config with { Flags = config.Flags | VaultFlags.MlKem1024 };
+                }
             }
             catch
             {
@@ -5848,6 +5895,7 @@ public partial class MainViewModel : ViewModelBase
         ClearSimpleResetFields();
         _isSimpleModeSelected = false;
         _selectedSimplePresetIndex = 0;
+        SetMlKem1024Selected(false);
         OnPropertyChanged(nameof(IsSimpleModeSelected));
         OnPropertyChanged(nameof(IsAdvancedModeSelected));
         OnPropertyChanged(nameof(IsSimplePresetLight));
@@ -6027,6 +6075,7 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(OobePasswordPageTitle));
         OnPropertyChanged(nameof(OobePasswordPageHint));
         OnPropertyChanged(nameof(OobePasswordFieldLabel));
+        OnPropertyChanged(nameof(KemModeSummary));
         OnPropertyChanged(nameof(IsSimpleModeAvailable));
         OnPropertyChanged(nameof(IsSimpleModeUnavailable));
         OnPropertyChanged(nameof(SimpleBufferUsageText));

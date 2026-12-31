@@ -326,7 +326,7 @@ public sealed class VaultTests : IDisposable
     [Fact]
     public void UnknownVaultFlags_AreRejected()
     {
-        var config = new VaultConfig(8, 16, 512 * 1024, (VaultFlags)(1u << 1));
+        var config = new VaultConfig(8, 16, 512 * 1024, (VaultFlags)(1u << 2));
         Assert.Throws<ArgumentOutOfRangeException>(() => config.Validate());
         Assert.Throws<ArgumentOutOfRangeException>(() => Vault.Create(_path, "pw", 0, config));
     }

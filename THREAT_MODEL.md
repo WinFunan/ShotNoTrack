@@ -76,7 +76,7 @@ Shot No Track 是一个本地优先、以**合理推诿（plausible deniability�
 | 判断哪个 Base/Slot 被写过 | 每 Base 加密的随机逻辑→物理 Slot 排列；无明文 used 标记；未用记录随机字节 | 当前映射在一个 Base 生命周期内静态；块级前后镜像仍可定位变化区域 |
 | 写入/激活中断电 | 加密 WAL 提交标记（AEAD tag）；`Flush(true)` 顺序；回放幂等；Vault 创建临时文件 + 原子重命名 | 多 Slot 媒体写入不是单个事务；依赖底层 `fsync` 与存储固件不忽略 flush；WAL 非多副本 |
 | Base 密码离线猜测 | Argon2id（m=32 MiB, t=3, p=4）+ 每 Base 独立盐和 KEK；未激活 Base 私钥由丢弃的随机密钥加密 | 参数公开且偏保守；高价值数据建议提升 Argon2id 内存参数；弱密码仍可被离线尝试（尤其在获得 HK 后） |
-| 后量子风险 | 每 Slot 使用 ML-KEM-768 封装共享密钥，AES-256-GCM 加密记录 | ML-KEM 使用 BouncyCastle 托管实现，尚未经过独立实现/侧信道审计；HK/恢复密钥仍是对称 256 位密钥 |
+| 后量子风险 | 每 Slot 使用 Vault 全局 ML-KEM（默认 768，新建时可选 1024）封装共享密钥，AES-256-GCM 加密记录 | ML-KEM 使用 BouncyCastle 托管实现，尚未经过独立实现/侧信道审计；ML-KEM-1024 仅创建时可选，会增大 Slot 记录并提高密钥生成、封装与解封装的 CPU 开销；HK/恢复密钥仍是对称 256 位密钥 |
 | 照片携带设备/时间/GPS 等元数据 | `JpegSanitizer` 在进入进程内桥前重建 JPEG：丢弃 APPn/COM（EXIF/XMP/ICC/IPTC/注释/缩略图等）与 EOI 后数据，仅保留最小方向标签（2–8）；导出前再次清洗 | 导出文件名含时间戳与 Slot 编号；MP4 容器元数据（`moov/mvhd/udta` 创建时间/编码器标签等）尚未清洗；CameraX/系统相机栈仍可能保留临时缓冲 |
 | 明文视频临时文件残留 | 启动时同步清扫 `snt-rec-*.mp4`；等待 Finalize 后关闭 Recorder 再读取/覆写/删除；`OnDestroy` 保留 Finalize 处理并带 2 秒兜底；Danger 退出以清理完成为条件，仅保留 30 秒安全阀 | 安全阀/强杀/清理失败依赖下次启动清扫；闪存 FTL/文件系统日志可能保留旧数据块 |
 | 自动解锁本地密钥残留 | 默认关闭并需风险确认；文件仅用户读写、临时文件原子替换、删除前覆写；启动与读取时清理 `.tmp` | 任何能读取应用私有目录的对手可绕过恢复密钥；Danger Mode 缓存吊销无法阻止自动解锁（用户自担风险） |
@@ -148,25 +148,25 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 
 用户密码
   └─ Argon2id(salt, m=32 MiB, t=3, p=4)
-       └─ KEK ──AES-256-GCM──> Base 私钥 (ML-KEM-768)
+       └─ KEK ──AES-256-GCM──> Base 私钥 (ML-KEM-768 默认，或 ML-KEM-1024)
                                    └─ ML-KEM 封装 ──> Slot 共享密钥 (AES-256)
                                                         └─ AES-256-GCM ──> Slot meta + body
 ```
 
-- 每个 Base 创建时生成合法 ML-KEM-768 密钥对；已激活 Base 私钥由用户密码派生的 KEK 加密。
+- 每个 Base 创建时按 Vault 全局模式生成合法 ML-KEM 密钥对；默认 ML-KEM-768，新建 Vault 时可通过 `VaultFlags.MlKem1024` 选择全局 ML-KEM-1024（创建后不可切换；重置/激活与 WAL 清单 flags 事务会保留或拒绝修改该创建时标志）；已激活 Base 私钥由用户密码派生的 KEK 加密。
 - 未激活 Base 私钥由一个 CSPRNG 生成后立即丢弃的 32 字节密钥加密；没有密码能解开它，但公钥仍合法；写入只需要 Base 公钥，因此写入未激活 Base 会静默永久丢失。
 - **激活 = re-key**：因为已丢弃的随机密钥无法恢复，激活操作生成新密钥对、覆盖公钥、把该 Base 所有 Slot 重填随机；激活前写入内容永久作废，UI 必须明确警告。
 
 ### 4.5 Slot 记录与逻辑/物理映射
 
 ```text
-[0..1088)   ML-KEM-768 encapsulation (ciphertext)
-[1088..1100) meta nonce
-[1100..1148) AES-GCM(meta) + tag
-[1148..1160) body nonce
-[1160..1176) body tag
-[1176..1280) random padding
-[1280..)     AES-GCM(body)，固定为 Slot 容量（可配置）
+[0..E)       KEM encapsulation（密文）；ML-KEM-768 时 E = 1088，ML-KEM-1024 时 E = 1568
+[E..E+12)    meta nonce
+[E+12..E+60) AES-GCM(meta) + tag
+[E+60..E+72) body nonce
+[E+72..E+88) body tag
+[E+88..H)    random padding；H = 768 时为 1280，1024 时为 1760
+[H..)        AES-GCM(body)，固定为 Slot 容量（可配置）
 ```
 
 未使用 Slot 整个记录是随机字节；对于没有 Base 私钥的观察者，已用与未用 Slot 在字节层不可区分。ML-KEM 解封装使用隐式拒绝：随机封装密文会返回伪随机密钥，随后 AES-GCM 认证失败，因此空槽不会被误判为已用槽。
@@ -257,7 +257,7 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 
 ### 已完成的核心里程碑
 
-- [x] 全托管 ML-KEM-768（BouncyCastle）替换 RSA
+- [x] 全托管 ML-KEM-768（默认）与创建时全局可选 ML-KEM-1024（BouncyCastle）替换 RSA
 - [x] Android CameraX 照片/无声视频采集；JPEG 元数据脱敏（拍摄 + 导出）
 - [x] 可配置 Base 数量/每 Base Slot 数/Slot 容量（v4 加密清单、随机默认范围与越界警告）
 - [x] v4 随机外观头封装：恢复密钥 + 可选 Android Keystore 绑定 + 自动升级；加密 manifest/WAL/BaseHeader

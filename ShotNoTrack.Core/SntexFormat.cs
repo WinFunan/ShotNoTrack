@@ -15,11 +15,20 @@ internal static class SntexFormat
 {
     public static ReadOnlySpan<byte> OuterMagic => "SNTEX001"u8;
     public static ReadOnlySpan<byte> InnerMagic => "SNTEXPV1"u8;
+    public static ReadOnlySpan<byte> InnerMagicV2 => "SNTEXPV2"u8;
     public static ReadOnlySpan<byte> KeyDerivationInfo => "ShotNoTrack/sntex/key/v1"u8;
 
     public const byte OuterFormatVersion = 1;
     public const byte OuterAlgorithmSuite = 1; // HKDF-SHA256 + AES-256-GCM
     public const ushort InnerFormatVersion = 1;
+    public const ushort InnerFormatVersionV2 = 2;
+
+    // Inner v1 reserved both bytes 10..11; v2 uses byte 10 for the vault-wide
+    // KEM mode (0 = ML-KEM-768, 1 = ML-KEM-1024) and keeps byte 11 zero.
+    public const int InnerKemModeOffset = 10;
+    public const int InnerReservedOffset = 11;
+    public const byte InnerKemModeMlKem768 = 0;
+    public const byte InnerKemModeMlKem1024 = 1;
 
     public const int OuterHeaderSize = 64;
     public const int SaltSize = 16;

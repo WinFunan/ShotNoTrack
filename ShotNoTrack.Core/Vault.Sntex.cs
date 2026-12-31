@@ -375,13 +375,38 @@ public sealed partial class Vault
 
     private static VaultConfig ParsePortableInnerHeader(byte[] innerHeader, out long innerLength)
     {
-        if (innerHeader.Length != SntexFormat.InnerHeaderSize ||
-            !innerHeader.AsSpan(SntexFormat.InnerMagicOffset, SntexFormat.InnerMagic.Length)
-                .SequenceEqual(SntexFormat.InnerMagic) ||
-            BinaryPrimitives.ReadUInt16LittleEndian(innerHeader.AsSpan(SntexFormat.InnerVersionOffset)) !=
-                SntexFormat.InnerFormatVersion ||
-            BinaryPrimitives.ReadUInt16LittleEndian(
-                innerHeader.AsSpan(SntexFormat.InnerVersionOffset + sizeof(ushort))) != 0)
+        if (innerHeader.Length != SntexFormat.InnerHeaderSize)
+        {
+            throw new InvalidDataException("Unsupported or invalid portable vault payload header.");
+        }
+
+        var magic = innerHeader.AsSpan(SntexFormat.InnerMagicOffset, SntexFormat.InnerMagic.Length);
+        var version = BinaryPrimitives.ReadUInt16LittleEndian(
+            innerHeader.AsSpan(SntexFormat.InnerVersionOffset));
+        byte kemMode;
+        if (magic.SequenceEqual(SntexFormat.InnerMagic) &&
+            version == SntexFormat.InnerFormatVersion)
+        {
+            // Legacy inner v1 reserved bytes 10..11; ML-KEM-768 is implied.
+            if (innerHeader[SntexFormat.InnerKemModeOffset] != 0 ||
+                innerHeader[SntexFormat.InnerReservedOffset] != 0)
+            {
+                throw new InvalidDataException("Portable v1 header reserved fields must be zero.");
+            }
+
+            kemMode = SntexFormat.InnerKemModeMlKem768;
+        }
+        else if (magic.SequenceEqual(SntexFormat.InnerMagicV2) &&
+                 version == SntexFormat.InnerFormatVersionV2)
+        {
+            kemMode = innerHeader[SntexFormat.InnerKemModeOffset];
+            if (kemMode is not (SntexFormat.InnerKemModeMlKem768 or SntexFormat.InnerKemModeMlKem1024) ||
+                innerHeader[SntexFormat.InnerReservedOffset] != 0)
+            {
+                throw new InvalidDataException("Portable v2 header has an unsupported KEM mode or reserved field.");
+            }
+        }
+        else
         {
             throw new InvalidDataException("Unsupported or invalid portable vault payload header.");
         }
@@ -402,7 +427,17 @@ public sealed partial class Vault
             throw new InvalidDataException("Portable vault geometry or length is invalid.");
         }
 
-        var config = new VaultConfig((int)baseCountRaw, (int)slotsPerBaseRaw, (int)slotBodySizeRaw);
+        var flags = VaultFlags.AutoMtimeObfuscation;
+        if (kemMode == SntexFormat.InnerKemModeMlKem1024)
+        {
+            flags |= VaultFlags.MlKem1024;
+        }
+
+        var config = new VaultConfig(
+            (int)baseCountRaw,
+            (int)slotsPerBaseRaw,
+            (int)slotBodySizeRaw,
+            flags);
         try
         {
             config.Validate();
@@ -437,34 +472,24 @@ public sealed partial class Vault
             throw new InvalidDataException("Portable vault payload size overflows.", ex);
         }
 
-        var minBaseHeader = PortableBaseHeaderFixedSize + 1 + 1;
-        var maxPrivateCiphertext = VaultLayout.MaxPrivateKeySize - VaultLayout.AesTagSize;
-        if (maxPrivateCiphertext <= 0)
-        {
-            throw new InvalidDataException("Unsupported private-key size limits.");
-        }
-
-        long minLength;
-        long maxLength;
+        long expectedLength;
         try
         {
-            minLength = checked(
+            var baseHeaderBytes = checked(
+                PortableBaseHeaderFixedSize +
+                config.PublicKeySize +
+                config.PrivateKeySize);
+            expectedLength = checked(
                 SntexFormat.InnerHeaderSize +
                 slotBytes +
-                (long)config.BaseCount * minBaseHeader);
-            maxLength = checked(
-                SntexFormat.InnerHeaderSize +
-                slotBytes +
-                (long)config.BaseCount * (PortableBaseHeaderFixedSize +
-                    VaultLayout.MaxPublicKeySize +
-                    maxPrivateCiphertext));
+                (long)config.BaseCount * baseHeaderBytes);
         }
         catch (OverflowException ex)
         {
             throw new InvalidDataException("Portable vault payload size overflows.", ex);
         }
 
-        if (innerLength < minLength || innerLength > maxLength)
+        if (innerLength != expectedLength)
         {
             throw new InvalidDataException("Portable vault payload length does not match its geometry.");
         }
@@ -477,9 +502,9 @@ public sealed partial class Vault
         long innerLength)
     {
         var publicKeyLength = ReadPortableUInt32(reader, ref consumed, innerLength);
-        if (publicKeyLength == 0 || publicKeyLength > VaultLayout.MaxPublicKeySize)
+        if (publicKeyLength != config.PublicKeySize)
         {
-            throw new InvalidDataException("Portable Base public key length is invalid.");
+            throw new InvalidDataException("Portable Base public key length does not match the vault KEM mode.");
         }
 
         var publicKey = ReadPortableBytes(reader, (int)publicKeyLength, ref consumed, innerLength);
@@ -502,11 +527,9 @@ public sealed partial class Vault
 
             privateNonce = ReadPortableBytes(reader, VaultLayout.AesNonceSize, ref consumed, innerLength);
             var privateCiphertextLength = ReadPortableUInt32(reader, ref consumed, innerLength);
-            var maxPrivateCiphertext = VaultLayout.MaxPrivateKeySize - VaultLayout.AesTagSize;
-            if (privateCiphertextLength == 0 ||
-                privateCiphertextLength > maxPrivateCiphertext)
+            if (privateCiphertextLength != config.PrivateKeySize)
             {
-                throw new InvalidDataException("Portable Base private key length is invalid.");
+                throw new InvalidDataException("Portable Base private key length does not match the vault KEM mode.");
             }
 
             privateCiphertext = ReadPortableBytes(
@@ -596,12 +619,10 @@ public sealed partial class Vault
         for (var i = 0; i < baseHeaders.Count; i++)
         {
             var header = baseHeaders[i];
-            if (header.PublicKey.Length <= 0 ||
-                header.PublicKey.Length > VaultLayout.MaxPublicKeySize ||
-                header.PrivateCiphertext.Length <= 0 ||
-                header.PrivateCiphertext.Length + VaultLayout.AesTagSize > VaultLayout.MaxPrivateKeySize)
+            if (header.PublicKey.Length != Config.PublicKeySize ||
+                header.PrivateCiphertext.Length != Config.PrivateKeySize)
             {
-                throw new InvalidDataException("Vault Base header cannot be exported.");
+                throw new InvalidDataException("Vault Base header does not match the vault KEM mode and cannot be exported.");
             }
 
             length = checked(
@@ -623,10 +644,16 @@ public sealed partial class Vault
     private byte[] BuildPortableInnerHeader(long innerLength)
     {
         var header = new byte[SntexFormat.InnerHeaderSize];
-        SntexFormat.InnerMagic.CopyTo(header.AsSpan(SntexFormat.InnerMagicOffset));
+        var useMlKem1024 = Config.UsesMlKem1024;
+        var magic = useMlKem1024 ? SntexFormat.InnerMagicV2 : SntexFormat.InnerMagic;
+        magic.CopyTo(header.AsSpan(SntexFormat.InnerMagicOffset));
         BinaryPrimitives.WriteUInt16LittleEndian(
             header.AsSpan(SntexFormat.InnerVersionOffset),
-            SntexFormat.InnerFormatVersion);
+            useMlKem1024 ? SntexFormat.InnerFormatVersionV2 : SntexFormat.InnerFormatVersion);
+        header[SntexFormat.InnerKemModeOffset] = useMlKem1024
+            ? SntexFormat.InnerKemModeMlKem1024
+            : SntexFormat.InnerKemModeMlKem768;
+        header[SntexFormat.InnerReservedOffset] = 0;
         BinaryPrimitives.WriteUInt32LittleEndian(
             header.AsSpan(SntexFormat.InnerBaseCountOffset),
             (uint)Config.BaseCount);

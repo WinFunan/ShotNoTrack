@@ -19,6 +19,7 @@ public sealed class VaultSession : IDisposable
     private readonly int[] _physicalSlots;
     private readonly int _slotCount;
     private readonly int _slotSize;
+    private readonly VaultConfig _layout;
     private bool _disposed;
 
     internal VaultSession(
@@ -27,13 +28,15 @@ public sealed class VaultSession : IDisposable
         MLKemPrivateKeyParameters privateKey,
         int slotCount,
         int slotSize,
-        byte[] slotMapping)
+        byte[] slotMapping,
+        VaultConfig layout)
     {
         _vault = vault;
         BaseIndex = baseIndex;
         _privateKey = privateKey;
         _slotCount = slotCount;
         _slotSize = slotSize;
+        _layout = layout;
         if (slotMapping.Length != slotCount)
         {
             throw new ArgumentException("Slot mapping length does not match the base layout.", nameof(slotMapping));
@@ -66,7 +69,7 @@ public sealed class VaultSession : IDisposable
     {
         ThrowIfDisposed();
         var result = new List<SlotInfo>();
-        var header = new byte[VaultLayout.SlotHeaderSize];
+        var header = new byte[_layout.SlotHeaderSize];
         for (var slot = 0; slot < _slotCount; slot++)
         {
             _vault.ReadSlotHeaderAtPhysical(BaseIndex, _physicalSlots[slot], header);
@@ -237,7 +240,7 @@ public sealed class VaultSession : IDisposable
         }
 
         var physicalSlot = _physicalSlots[slotIndex];
-        var header = new byte[VaultLayout.SlotHeaderSize];
+        var header = new byte[_layout.SlotHeaderSize];
         _vault.ReadSlotHeaderAtPhysical(BaseIndex, physicalSlot, header);
         if (!TryReadMeta(header, out var meta, out var slotKey))
         {
@@ -251,9 +254,9 @@ public sealed class VaultSession : IDisposable
             _vault.ReadSlotBodyAtPhysical(BaseIndex, physicalSlot, body);
             plaintext = VaultCrypto.Decrypt(
                 slotKey,
-                header.AsSpan(VaultLayout.S_BodyNonce, VaultLayout.AesNonceSize),
+                header.AsSpan(_layout.SlotBodyNonceOffset, VaultLayout.AesNonceSize),
                 body,
-                header.AsSpan(VaultLayout.S_BodyTag, VaultLayout.AesTagSize));
+                header.AsSpan(_layout.SlotBodyTagOffset, VaultLayout.AesTagSize));
 
             if (plaintext.Length < meta.Length)
             {
@@ -287,7 +290,7 @@ public sealed class VaultSession : IDisposable
             throw new ArgumentOutOfRangeException(nameof(slotIndex));
         }
 
-        var header = new byte[VaultLayout.SlotHeaderSize];
+        var header = new byte[_layout.SlotHeaderSize];
         _vault.ReadSlotHeaderAtPhysical(BaseIndex, _physicalSlots[slotIndex], header);
         if (!TryReadMeta(header, out var meta, out var slotKey))
         {
@@ -387,15 +390,15 @@ public sealed class VaultSession : IDisposable
         {
             var encapsulation = slotHeader.Slice(
                 VaultLayout.S_Encapsulation,
-                VaultLayout.EncapsulationSize);
-            key = MlKem.Decapsulate(_privateKey, encapsulation);
+                _layout.EncapsulationSize);
+            key = MlKem.Decapsulate(_privateKey, encapsulation, _layout.UsesMlKem1024);
 
             var plaintext = VaultCrypto.Decrypt(
                 key,
-                slotHeader.Slice(VaultLayout.S_MetaNonce, VaultLayout.AesNonceSize),
-                slotHeader.Slice(VaultLayout.S_MetaCiphertext, VaultLayout.SlotMetaSize),
+                slotHeader.Slice(_layout.SlotMetaNonceOffset, VaultLayout.AesNonceSize),
+                slotHeader.Slice(_layout.SlotMetaCiphertextOffset, VaultLayout.SlotMetaSize),
                 slotHeader.Slice(
-                    VaultLayout.S_MetaCiphertext + VaultLayout.SlotMetaSize,
+                    _layout.SlotMetaCiphertextOffset + VaultLayout.SlotMetaSize,
                     VaultLayout.AesTagSize));
 
             try

@@ -35,7 +35,7 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia** 的隐私相机与本地加
 ### 核心创新点
 
 - **随机外观的单文件 Vault（v4）**：整个容器预分配并随机填充；开头是 512 字节随机外观 `HeaderEnvelope`，没有明文 magic/版本/布局/偏移；清单、WAL 与 BaseHeader 全部加密。容器封装按平台选择：Android 使用标准 v4 封装配置的 `vault.snt`，Windows 桌面端使用 `.sntw` 容器配置（详见 [WINDOWS.md](WINDOWS.md)）。
-- **分层后量子密码管线**：HK 通过 HKDF 做域分离；Base 密码经 Argon2id 派生 KEK 保护 ML-KEM-768 私钥；每个 Slot 用 ML-KEM-768 封装独立 AES-256-GCM 密钥。
+- **分层后量子密码管线**：HK 通过 HKDF 做域分离；Base 密码经 Argon2id 派生 KEK 保护 ML-KEM 私钥；每个 Slot 用 ML-KEM 封装独立 AES-256-GCM 密钥。默认使用 ML-KEM-768；新建 Vault 时可选全局 ML-KEM-1024（创建后不可切换，切换前会明确提示性能开销）。
 - **隐藏写入位置**：每个 Base 拥有加密的“逻辑 Slot → 物理 Slot”随机排列映射；UI、分片索引和 API 只使用稳定逻辑 Slot 编号，未使用 Slot 保持随机字节。
 - **崩溃安全存储**：加密 WAL 以 AEAD tag 作为提交标记，支持 Slot 写入/Base 激活断电恢复；Vault 创建使用临时文件 + 原子重命名。
 - **拍摄前隐私处理**：JPEG 入库前与导出前移除 EXIF/XMP/ICC/IPTC/COM 及 EOI 后附加数据，仅保留最小方向标签；大媒体自动分片并写入加密索引；视频有确认、Slot 上限、溢出选择与临时文件清理流程。
@@ -46,16 +46,16 @@ Shot No Track 是一个基于 **.NET 10 + Avalonia** 的隐私相机与本地加
 | 模块 | 能力 |
 |---|---|
 | 加密容器 | v4 单容器、随机预填充、加密清单/WAL/BaseHeader、逻辑→物理 Slot 映射；Android 使用 `vault.snt`，Windows 桌面端使用 `.sntw` 容器（默认文件名 `vault.sntw`，可自定义） |
-| 密码学 | ML-KEM-768 + AES-256-GCM + Argon2id；支持恢复密钥、Android Keystore 按次/时间绑定、Windows CNG/TPM 头密钥保护（仅 TPM，Windows Hello 门控，含设置页无用户在场兼容选项与风险提示）、可选便捷自动解锁（自担风险） |
+| 密码学 | ML-KEM-768（默认）或创建时可选、全局生效的 ML-KEM-1024 + AES-256-GCM + Argon2id；支持恢复密钥、Android Keystore 按次/时间绑定、Windows CNG/TPM 头密钥保护（仅 TPM，Windows Hello 门控，含设置页无用户在场兼容选项与风险提示）、可选便捷自动解锁（自担风险） |
 | 防否认与元数据 | 随机默认布局（8–20 Base、16 Slot/Base、2–10 MiB/Slot）与越界警告；基础息屏封面流量与时间戳混淆（平台差异见文档） |
 | 相机与媒体 | 单张 JPEG + 无声视频（Android CameraX；Windows 使用 DirectShow USB 摄像头）；Android 相机预览支持双指缩放并作用于照片/视频拍摄；Android 纯录音（单声道 AAC `.m4a`，临时文件覆写删除与启动清扫，可导出）；JPEG 元数据清洗；分片/非连续分片；视频确认/Slot 预算/溢出选择/接近上限提示 |
 | 解锁与查看 | Base 独立密码与操作界面；单 Slot 文件导入（JPEG 自动清洗，其他按原样加密）、清空 Slot（索引槽连同分片一起随机覆写）、仅写入空 Slot；拍摄自动使用当前 Base 空闲 Slot；照片预览/全屏查看；照片手动人脸/区域模糊（可导出模糊照片或另存模糊加密副本，原图不变）；受控导出并再次清洗 JPEG |
-| Vault 迁移 | `.sntex` 整 Vault 导入/导出（一次性交换密钥）；导出需解锁当前 Vault，导入创建新的 Vault 并保留 Base 密码 |
+| Vault 迁移 | `.sntex` 整 Vault 导入/导出（一次性交换密钥）；导出需解锁当前 Vault，导入创建新的 Vault 并保留 Base 密码与 ML-KEM 模式（v1 导入默认 768，1024 使用 v2 Inner 格式） |
 | Danger Mode | 仅本次运行；清空敏感 UI/吊销缓存；支持息屏、强晃动或松开使能区触发应激退出并移出最近任务；Windows 桌面端提供应急退出与“操作 Base 时必须按住 F8”断联子选项 |
 | 隐私与无障碍 | OOBE 合法使用警告、隐私政策门禁、平台密钥保护推荐、默认无障碍屏蔽（OOBE 可访问）、默认防点击劫持（可在 OOBE/设置关闭）、默认防截图保护（仅设置中通过随机位置点击验证修改；失败 5 次冻结 10 秒，达到 100 次后每 5 次失败冻结 1 小时）、安全键盘、`FLAG_SECURE`/Windows 窗口捕获排除 |
 | 界面与导航 | 四步首次启动（隐私与使用条款、选择 Vault 参数、初始化 Base 00、附加选项）；Vault 与主相机同级入口，Android 左半屏滑动抽屉、Windows 横向窗口与可展开图标栏；现代快门/对焦/选择器控件 |
 | 简易模式 | 仅 OOBE 可选择：4 个等容量相册（随机角色）、3 个总空间预设；拍摄先进入由平台密钥托管的拍摄缓冲，主相机强制写入缓冲并在空间不足时提醒/阻止；支持跨相册转存与安全删除；两个附加相册需输入密码才能探测识别，并可在创建后按密码查找或添加；忘记相册密码时可重置所选主相册或附加相册（会清空该相册内容，其他相册与缓冲不受影响） |
-| 构建与验证 | GitHub Actions APK（Artifact Attestation 仅适用于 APK）与 Windows 桌面/MSIX/InnoSetup 构建、每周模拟器冒烟、Dependabot、84 项 Core 测试与确定性模糊测试 |
+| 构建与验证 | GitHub Actions APK（Artifact Attestation 仅适用于 APK）与 Windows 桌面/MSIX/InnoSetup 构建、每周模拟器冒烟、Dependabot、89 项 Core 测试与确定性模糊测试 |
 
 ### 界面截图
 
@@ -148,7 +148,7 @@ Current status: photo/silent-video capture, JPEG metadata sanitization, multi-Sl
 ### Core innovations
 
 - **Random-looking single-file vault (v4)**: the whole container is preallocated and randomly filled; it starts with a 512-byte random-looking `HeaderEnvelope` with no plaintext magic/version/layout/offsets, and the manifest, WAL, and BaseHeaders are all encrypted. The container envelope is selected per platform: Android uses `vault.snt` with the standard v4 envelope profile; Windows desktop uses the `.sntw` container profile (see [WINDOWS.md](WINDOWS.md)).
-- **Layered post-quantum crypto pipeline**: HK uses HKDF domain separation; Base passwords derive a KEK with Argon2id to protect ML-KEM-768 private keys; each Slot uses ML-KEM-768 to encapsulate its own AES-256-GCM key.
+- **Layered post-quantum crypto pipeline**: HK uses HKDF domain separation; Base passwords derive a KEK with Argon2id to protect ML-KEM private keys; each Slot uses ML-KEM to encapsulate its own AES-256-GCM key. ML-KEM-768 is the default; a new vault may optionally select vault-wide ML-KEM-1024 (creation-only, with an explicit performance warning before switching).
 - **Hidden write locations**: each Base has an encrypted random "logical Slot → physical Slot" permutation; UI, shard indexes, and APIs use stable logical Slot numbers, while unused Slots stay random bytes.
 - **Crash-safe storage**: the encrypted WAL uses the AEAD tag as the commit marker and supports power-loss recovery for Slot writes/Base activation; vault creation uses a temp file + atomic rename.
 - **Privacy before capture/storage**: JPEG photos are stripped of EXIF/XMP/ICC/IPTC/COM and post-EOI data before storage and again before export, keeping only a minimal orientation tag. Oversized media is sharded with an encrypted index; video recording has confirmation, Slot budgets, overflow selection, and temp-file cleanup.

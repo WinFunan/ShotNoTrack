@@ -722,8 +722,8 @@ public sealed partial class Vault : IDisposable
         }
 
         var baseHeader = ReadBaseHeader(baseIndex);
-        var (encapsulation, slotKey) = MlKem.Encapsulate(baseHeader.PublicKey);
-        if (encapsulation.Length != VaultLayout.EncapsulationSize)
+        var (encapsulation, slotKey) = MlKem.Encapsulate(baseHeader.PublicKey, Config.UsesMlKem1024);
+        if (encapsulation.Length != Config.EncapsulationSize)
         {
             throw new CryptographicException($"Unexpected ML-KEM ciphertext size: {encapsulation.Length}.");
         }
@@ -752,15 +752,15 @@ public sealed partial class Vault : IDisposable
             var bodyTag = new byte[VaultLayout.AesTagSize];
             VaultCrypto.Encrypt(slotKey, bodyNonce, body, bodyCiphertext, bodyTag);
 
-            var slotHeader = slotRecord.AsSpan(0, VaultLayout.SlotHeaderSize);
+            var slotHeader = slotRecord.AsSpan(0, Config.SlotHeaderSize);
             RandomNumberGenerator.Fill(slotHeader);
             encapsulation.CopyTo(slotHeader[VaultLayout.S_Encapsulation..]);
-            metaNonce.CopyTo(slotHeader[VaultLayout.S_MetaNonce..]);
-            metaCiphertext.CopyTo(slotHeader[VaultLayout.S_MetaCiphertext..]);
-            metaTag.CopyTo(slotHeader[(VaultLayout.S_MetaCiphertext + metaCiphertext.Length)..]);
-            bodyNonce.CopyTo(slotHeader[VaultLayout.S_BodyNonce..]);
-            bodyTag.CopyTo(slotHeader[VaultLayout.S_BodyTag..]);
-            bodyCiphertext.CopyTo(slotRecord.AsSpan(VaultLayout.SlotHeaderSize));
+            metaNonce.CopyTo(slotHeader[Config.SlotMetaNonceOffset..]);
+            metaCiphertext.CopyTo(slotHeader[Config.SlotMetaCiphertextOffset..]);
+            metaTag.CopyTo(slotHeader[(Config.SlotMetaCiphertextOffset + metaCiphertext.Length)..]);
+            bodyNonce.CopyTo(slotHeader[Config.SlotBodyNonceOffset..]);
+            bodyTag.CopyTo(slotHeader[Config.SlotBodyTagOffset..]);
+            bodyCiphertext.CopyTo(slotRecord.AsSpan(Config.SlotHeaderSize));
 
             CommitJournalTransaction(
                 JournalTransactionType.SlotWrite,
@@ -1011,7 +1011,7 @@ public sealed partial class Vault : IDisposable
             MLKemPrivateKeyParameters privateKeyParameters;
             try
             {
-                privateKeyParameters = MlKem.ImportPrivateKey(privateKey);
+                privateKeyParameters = MlKem.ImportPrivateKey(privateKey, Config.UsesMlKem1024);
             }
             catch (Exception ex) when (ex is CryptographicException or ArgumentException or InvalidOperationException)
             {
@@ -1024,7 +1024,8 @@ public sealed partial class Vault : IDisposable
                 privateKeyParameters,
                 header.SlotCount,
                 header.SlotSize,
-                header.SlotMapping);
+                header.SlotMapping,
+                Config);
         }
         finally
         {
@@ -1042,7 +1043,7 @@ public sealed partial class Vault : IDisposable
     internal void ReadSlotBodyAtPhysical(int baseIndex, int physicalSlotIndex, Span<byte> buffer)
         => ReadExactly(
             buffer,
-            Config.SlotOffset(baseIndex, physicalSlotIndex) + VaultLayout.SlotHeaderSize);
+            Config.SlotOffset(baseIndex, physicalSlotIndex) + Config.SlotHeaderSize);
 
     internal int[] GetSlotMappingSnapshot(int baseIndex)
     {
@@ -1272,15 +1273,17 @@ public sealed partial class Vault : IDisposable
 
     private byte[] CreateBaseHeader(bool hasPassword, ReadOnlySpan<byte> passwordUtf8)
     {
-        var (publicKey, privateKey) = MlKem.GenerateKeyPair();
-        if (publicKey.Length > VaultLayout.MaxPublicKeySize)
+        var (publicKey, privateKey) = MlKem.GenerateKeyPair(Config.UsesMlKem1024);
+        if (publicKey.Length != Config.PublicKeySize ||
+            publicKey.Length > VaultLayout.MaxPublicKeySize)
         {
-            throw new CryptographicException("Public key does not fit in the base header.");
+            throw new CryptographicException("Public key does not match the vault KEM mode or does not fit in the base header.");
         }
 
-        if (privateKey.Length + VaultLayout.AesTagSize > VaultLayout.MaxPrivateKeySize)
+        if (privateKey.Length != Config.PrivateKeySize ||
+            privateKey.Length + VaultLayout.AesTagSize > VaultLayout.MaxPrivateKeySize)
         {
-            throw new CryptographicException("Private key does not fit in the base header.");
+            throw new CryptographicException("Private key does not match the vault KEM mode or does not fit in the base header.");
         }
 
         var salt = RandomNumberGenerator.GetBytes(16);
@@ -1365,15 +1368,16 @@ public sealed partial class Vault : IDisposable
     {
         var publicKeyLength = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_PublicKeyLength));
         var privateKeyLength = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_PrivateLength));
-        if (publicKeyLength <= 0 || publicKeyLength > VaultLayout.MaxPublicKeySize)
+        if (publicKeyLength != Config.PublicKeySize ||
+            publicKeyLength > VaultLayout.MaxPublicKeySize)
         {
-            throw new InvalidDataException("Invalid public key length in base header.");
+            throw new InvalidDataException("Invalid public key length in base header for this KEM mode.");
         }
 
-        if (privateKeyLength <= 0 ||
+        if (privateKeyLength != Config.PrivateKeySize ||
             privateKeyLength + VaultLayout.AesTagSize > VaultLayout.MaxPrivateKeySize)
         {
-            throw new InvalidDataException("Invalid private key length in base header.");
+            throw new InvalidDataException("Invalid private key length in base header for this KEM mode.");
         }
 
         var slotCount = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_SlotCount));
@@ -1678,14 +1682,28 @@ public sealed partial class Vault : IDisposable
                         return true;
                     }
                 }
-                else
+                else if (type == JournalTransactionType.ManifestFlags)
                 {
-                    var newFlags = (VaultFlags)BinaryPrimitives.ReadUInt32LittleEndian(payload);
-                    if ((newFlags & ~VaultFlags.AutoMtimeObfuscation) != 0)
+                    if (payload.Length != sizeof(uint))
                     {
                         ClearJournal();
                         return true;
                     }
+
+                    var newFlags = (VaultFlags)BinaryPrimitives.ReadUInt32LittleEndian(payload);
+                    const VaultFlags knownFlags = VaultFlags.AutoMtimeObfuscation | VaultFlags.MlKem1024;
+                    if ((newFlags & ~knownFlags) != 0 ||
+                        (newFlags & ~VaultFlags.AutoMtimeObfuscation) !=
+                            (Config.Flags & ~VaultFlags.AutoMtimeObfuscation))
+                    {
+                        ClearJournal();
+                        return true;
+                    }
+                }
+                else
+                {
+                    ClearJournal();
+                    return true;
                 }
 
                 ApplyJournalPayload(type, baseIndex, slotIndex, payload);
@@ -1727,9 +1745,9 @@ public sealed partial class Vault : IDisposable
                 var baseHeader = ReadBaseHeader(baseIndex);
                 var physicalSlotIndex = baseHeader.SlotMapping[slotIndex];
                 var offset = Config.SlotOffset(baseIndex, physicalSlotIndex);
-                WriteAt(payload[VaultLayout.SlotHeaderSize..], offset + VaultLayout.SlotHeaderSize);
+                WriteAt(payload[Config.SlotHeaderSize..], offset + Config.SlotHeaderSize);
                 FaultHook?.Invoke("BetweenSlotWrites");
-                WriteAt(payload[..VaultLayout.SlotHeaderSize], offset);
+                WriteAt(payload[..Config.SlotHeaderSize], offset);
                 _stream.Flush(true);
                 break;
             }
@@ -1757,9 +1775,18 @@ public sealed partial class Vault : IDisposable
                 }
 
                 var newFlags = (VaultFlags)BinaryPrimitives.ReadUInt32LittleEndian(payload);
-                if ((newFlags & ~VaultFlags.AutoMtimeObfuscation) != 0)
+                const VaultFlags mutableFlags = VaultFlags.AutoMtimeObfuscation;
+                const VaultFlags knownFlags = VaultFlags.AutoMtimeObfuscation | VaultFlags.MlKem1024;
+                if ((newFlags & ~knownFlags) != 0)
                 {
                     throw new InvalidDataException("Unknown vault flags in journal.");
+                }
+
+                // The KEM mode changes Base/Slot geometry and is creation-only.
+                // Only AutoMtimeObfuscation may be changed through the journal.
+                if ((newFlags & ~mutableFlags) != (Config.Flags & ~mutableFlags))
+                {
+                    throw new InvalidDataException("Creation-only vault flags cannot be changed by a journal transaction.");
                 }
 
                 var newConfig = Config with { Flags = newFlags };
@@ -1817,8 +1844,8 @@ public sealed partial class Vault : IDisposable
     {
         ThrowIfDisposed();
 
-        var slotPaddingOffset = VaultLayout.S_BodyTag + VaultLayout.AesTagSize;
-        var slotPaddingLength = VaultLayout.SlotHeaderSize - slotPaddingOffset;
+        var slotPaddingOffset = Config.SlotHeaderPaddingOffset;
+        var slotPaddingLength = Config.SlotHeaderPaddingLength;
         var slotPadding = new byte[slotPaddingLength];
         for (var baseIndex = 0; baseIndex < Config.BaseCount; baseIndex++)
         {

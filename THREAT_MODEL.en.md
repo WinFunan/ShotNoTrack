@@ -76,7 +76,7 @@ Shot No Track is a local-first, **plausible-deniability** encrypted camera proto
 | Determine which Base/Slot was written | Encrypted random logical→physical Slot permutation per Base; no used markers; random unused records | Mapping is static for a Base's lifetime today; before/after block-level imaging can still locate changed regions |
 | Power loss during write/activation | Encrypted WAL with AEAD tag commit marker; ordered `Flush(true)`; idempotent replay; vault creation via temp file + atomic rename | Multi-Slot media write is not one transaction; relies on `fsync` and storage firmware honoring flushes; WAL is not replicated |
 | Offline Base-password guessing | Argon2id (m=32 MiB, t=3, p=4) with per-Base salt/KEK; unactivated Base key encrypted with a discarded random key | Parameters are public and conservative; consider raising Argon2 memory for high-value data; weak passwords remain guessable offline, especially after HK compromise |
-| Post-quantum risk | Per-Slot ML-KEM-768 encapsulation of the shared AES key; AES-256-GCM record encryption | ML-KEM uses BouncyCastle's managed implementation without an independent implementation/side-channel audit; HK/recovery key remain symmetric 256-bit secrets |
+| Post-quantum risk | Per-Slot ML-KEM encapsulation of the shared AES key using vault-wide ML-KEM-768 by default or optional creation-time ML-KEM-1024; AES-256-GCM record encryption | ML-KEM uses BouncyCastle's managed implementation without an independent implementation/side-channel audit; ML-KEM-1024 is creation-only and increases slot-record size and CPU cost for key generation, encapsulation, and decapsulation; HK/recovery key remain symmetric 256-bit secrets |
 | Photo metadata (device/time/GPS etc.) | `JpegSanitizer` rebuilds JPEG before the in-process bridge: drops APPn/COM (EXIF/XMP/ICC/IPTC/comments/thumbnails) and post-EOI data, keeps only a minimal orientation tag (2–8); re-sanitizes on export | Export filenames include timestamps and Slot numbers; MP4 container metadata (`moov/mvhd/udta` creation time/encoder tags) is not yet sanitized; CameraX/system camera stack may keep temporary buffers |
 | Plaintext temporary video remnants | Startup synchronous sweep of `snt-rec-*.mp4`; wait for Finalize, close Recorder, then read/overwrite/delete; `OnDestroy` still handles Finalize with a 2-second fallback; Danger exit waits for cleanup completion with only a 30-second safety valve | Safety-valve/force-kill/failed cleanup relies on next-launch sweep; flash FTL/filesystem logs may retain old blocks |
 | Auto-unlock local key remnants | Off by default with risk confirmation; user-only file permissions, atomic temp replacement, overwrite before delete; startup/read cleanup of `.tmp` | Anyone who can read app-private files can bypass the recovery key; Danger Mode cache revocation cannot stop convenience auto-unlock (user-accepted risk) |
@@ -148,25 +148,25 @@ Recovery key (stored externally) or Android Keystore (per-use auth / Android 10 
 
 User password
   └─ Argon2id(salt, m=32 MiB, t=3, p=4)
-       └─ KEK ──AES-256-GCM──> Base private key (ML-KEM-768)
+       └─ KEK ──AES-256-GCM──> Base private key (ML-KEM-768 default, or ML-KEM-1024)
                                   └─ ML-KEM encapsulation ──> Slot shared key (AES-256)
                                                                └─ AES-256-GCM ──> Slot meta + body
 ```
 
-- Every Base gets a valid ML-KEM-768 key pair at creation; an activated Base private key is encrypted with the password-derived KEK.
+- Every Base gets a valid ML-KEM key pair at creation using the vault-wide mode; ML-KEM-768 is the default and ML-KEM-1024 can only be selected when creating a new vault via `VaultFlags.MlKem1024` (no post-creation switch; reset/activation and WAL manifest-flag transactions preserve or reject changes to the creation-only flag). An activated Base private key is encrypted with the password-derived KEK.
 - An unactivated Base private key is encrypted with a 32-byte CSPRNG key immediately discarded; no password can unlock it, but its public key is valid. Writing needs only the public key, so writing to an unactivated Base silently and permanently loses the data.
 - **Activation = re-key**: because the discarded random key cannot be recovered, activation generates a new key pair, overwrites the public key, and refills every Slot in that Base with random bytes; pre-activation content becomes permanently unrecoverable. The UI must warn clearly.
 
 ### 4.5 Slot record and logical/physical mapping
 
 ```text
-[0..1088)   ML-KEM-768 encapsulation (ciphertext)
-[1088..1100) meta nonce
-[1100..1148) AES-GCM(meta) + tag
-[1148..1160) body nonce
-[1160..1176) body tag
-[1176..1280) random padding
-[1280..)     AES-GCM(body), fixed to slot capacity (configurable)
+[0..E)       KEM encapsulation (ciphertext); E = 1088 for ML-KEM-768, 1568 for ML-KEM-1024
+[E..E+12)    meta nonce
+[E+12..E+60) AES-GCM(meta) + tag
+[E+60..E+72) body nonce
+[E+72..E+88) body tag
+[E+88..H)    random padding; H = 1280 for 768, 1760 for 1024
+[H..)        AES-GCM(body), fixed to slot capacity (configurable)
 ```
 
 An unused Slot's entire record is random bytes; without the Base private key, used and unused Slots are byte-level indistinguishable. ML-KEM decapsulation uses implicit rejection: random encapsulation yields a pseudorandom key, then AES-GCM authentication fails, so empty Slots are not mistaken for used ones.
@@ -257,7 +257,7 @@ An unused Slot's entire record is random bytes; without the Base private key, us
 
 ### Completed core milestones
 
-- [x] Fully managed ML-KEM-768 (BouncyCastle) replacing RSA
+- [x] Fully managed ML-KEM-768 (default) and creation-time vault-wide ML-KEM-1024 (BouncyCastle) replacing RSA
 - [x] Android CameraX photo/silent-video capture; JPEG metadata sanitization (capture + export)
 - [x] Configurable Base count / Slots per Base / Slot capacity (v4 encrypted manifest, randomized defaults, out-of-range warning)
 - [x] v4 random-looking header envelope: recovery key + optional Android Keystore binding with auto-upgrade; encrypted manifest/WAL/BaseHeaders

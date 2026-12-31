@@ -1106,6 +1106,27 @@
                                                  Content="{Binding L.SimplePresetLargeLabel}"
                                                  IsChecked="{Binding IsSimplePresetLarge, Mode=TwoWay}" />
                                 </StackPanel>
+                                <Border Height="1" Background="{DynamicResource DividerBrush}" />
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{Binding L.OobeKemHeading}" Classes="section-title" />
+                                    <TextBlock Text="{Binding L.OobeKemHint}"
+                                               Classes="caption"
+                                               TextWrapping="Wrap" />
+                                    <RadioButton GroupName="OobeKemMode"
+                                                 Content="{Binding L.Kem768ModeLabel}"
+                                                 IsChecked="{Binding IsMlKem768Selected, Mode=TwoWay}" />
+                                    <RadioButton GroupName="OobeKemMode"
+                                                 Content="{Binding L.Kem1024ModeLabel}"
+                                                 IsChecked="{Binding IsMlKem1024Selected, Mode=TwoWay}" />
+                                    <Border Classes="notice-warning"
+                                            Padding="12,10"
+                                            CornerRadius="12"
+                                            IsVisible="{Binding IsMlKem1024Selected}">
+                                        <TextBlock Text="{Binding L.Kem1024PerformanceWarning}"
+                                                   FontSize="13"
+                                                   TextWrapping="Wrap" />
+                                    </Border>
+                                </StackPanel>
                             </StackPanel>
 
                             <!-- Step 3: Initialize Base 00 / main album -->
@@ -1567,6 +1588,18 @@
                     <TextBlock Text="{Binding CreateConfirmSize}"
                                FontWeight="SemiBold"
                                TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding KemModeSummary}"
+                               Classes="secondary"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap" />
+                    <Border Classes="notice-warning"
+                            Padding="12,10"
+                            CornerRadius="12"
+                            IsVisible="{Binding IsMlKem1024Selected}">
+                        <TextBlock Text="{Binding L.Kem1024PerformanceWarning}"
+                                   FontSize="13"
+                                   TextWrapping="Wrap" />
+                    </Border>
                     <TextBlock Text="{Binding L.CreateConfirmBaseCountReminder}"
                                IsVisible="{Binding IsAdvancedCreateConfirm}"
                                Foreground="{DynamicResource SuccessBrush}"

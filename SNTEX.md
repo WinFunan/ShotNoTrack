@@ -37,36 +37,37 @@
 
 | 偏移 | 长度 | 字段 |
 |---|---|---|
-| 0 | 8 | magic：`SNTEXPV1` |
-| 8 | 2 | Inner 版本：`1` |
-| 10 | 2 | 保留，必须为 0 |
+| 0 | 8 | magic：`SNTEXPV1`（v1）或 `SNTEXPV2`（v2） |
+| 8 | 2 | Inner 版本：v1 为 `1`，v2 为 `2` |
+| 10 | 1 | v1：保留为 0；v2：KEM 模式（`0` = ML-KEM-768，`1` = ML-KEM-1024） |
+| 11 | 1 | 保留，必须为 0 |
 | 12 | 4 | `baseCount`（u32） |
 | 16 | 4 | `slotsPerBase`（u32） |
 | 20 | 4 | `slotBodySize`（u32） |
 | 24 | 8 | `innerLength`（u64，不含外层填充） |
 
-几何参数校验沿用 Core 的 `VaultConfig` 范围（Base 1–32、Slots/Base 1–128、SlotBody 16 KiB–10 MiB、总尺寸不超过 4 GiB）。
+v1 只支持 ML-KEM-768，新建的 768 Vault 仍导出为 v1 以保持兼容；ML-KEM-1024 Vault 导出为 v2。导入同时支持 v1（默认 ML-KEM-768）与 v2，并根据 v2 的 KEM 模式恢复整个 Vault 的密钥/槽几何。几何参数校验沿用 Core 的 `VaultConfig` 范围（Base 1–32、Slots/Base 1–128、SlotBody 16 KiB–10 MiB、总尺寸不超过 4 GiB）。
 
 随后按逻辑 Base 顺序重复 `baseCount` 次：
 
 1. **可移植 Base 头部**
-   - `publicKeyLength`（u32）+ ML-KEM-768 公钥
+   - `publicKeyLength`（u32）+ 该 Vault 的 ML-KEM 公钥（768 为 1184 字节，1024 为 1568 字节）
    - `salt`（16）
    - `argonMemoryKib`、`argonIterations`、`argonParallelism`（各 u32）
    - `privateNonce`（12）
-   - `privateCiphertextLength`（u32）+ 被 Base 密码加密的 ML-KEM 私钥密文
+   - `privateCiphertextLength`（u32）+ 被 Base 密码加密的 ML-KEM 私钥密文（768 为 2400 字节，1024 为 3168 字节）
    - `privateTag`（16）
    - `flags`（u32，保留原 BaseHeader flags）
 2. **逻辑 Slot 记录**
    - 按逻辑索引 `0 .. slotsPerBase-1` 依次排列
-   - 每条为 `slotRecordSize = SlotHeaderSize + slotBodySize` 字节的原始 Slot 记录（包括未使用的随机 Slot 记录）
+   - 每条为 `slotRecordSize = SlotHeaderSize + slotBodySize` 字节的原始 Slot 记录（包括未使用的随机 Slot 记录）；`SlotHeaderSize` 由 KEM 模式决定：768 为 1280 字节，1024 为 1760 字节
    - 不导出 `SlotMapping`；导入时重新生成随机逻辑→物理映射
 
 ### 导入/导出语义
 
 - **导出**：只需要已解锁的 Vault 头密钥 HK，不需要输入 Base 密码；读取每个 Base 的密码保护私钥密文和逻辑 Slot 原始记录。
 - **导入**：校验外层 GCM 后，在目标平台创建新的原生容器（Android `.snt` / Windows `.sntw`），生成新的 HK、新恢复密钥、新 Journal、新随机物理 Slot 映射，并把可移植 Base 头部用新 HK 重新加密后写入；原 Base 密码继续有效，未激活 Base 保持不可解锁状态。
-- **剥离内容**：`.snt`/`.sntw` 头部配置、HK 与恢复密钥包装、Android Keystore、Windows CNG/TPM 槽、自动解锁包装、`VaultFlags`、平台设置、路径、文件时间戳、Journal 历史和来源平台信息。
+- **剥离内容**：`.snt`/`.sntw` 头部配置、HK 与恢复密钥包装、Android Keystore、Windows CNG/TPM 槽、自动解锁包装、平台设置、路径、文件时间戳、Journal 历史和来源平台信息。`VaultFlags.AutoMtimeObfuscation` 仍剥离，但 v2 Inner 头显式携带全局 KEM 模式并在导入时恢复为 `VaultFlags.MlKem1024`，确保 1024 Vault 的 Base 私钥与 Slot 密文可读。
 - **重新导出**：导入后的 Vault 可再次导出为新的 `.sntex`，生成新的 Inner（内容由目标 Vault 的平台无关字段重建）与全新外层密文，不携带来源平台痕迹。
 
 ## 抗中间方差分分析
@@ -146,36 +147,37 @@ Canonical little-endian TLV, uncompressed, with no platform fields, stable IDs o
 
 | Offset | Length | Field |
 |---|---|---|
-| 0 | 8 | magic: `SNTEXPV1` |
-| 8 | 2 | Inner version: `1` |
-| 10 | 2 | reserved, must be zero |
+| 0 | 8 | magic: `SNTEXPV1` (v1) or `SNTEXPV2` (v2) |
+| 8 | 2 | Inner version: `1` for v1, `2` for v2 |
+| 10 | 1 | v1: reserved zero; v2: KEM mode (`0` = ML-KEM-768, `1` = ML-KEM-1024) |
+| 11 | 1 | reserved, must be zero |
 | 12 | 4 | `baseCount` (u32) |
 | 16 | 4 | `slotsPerBase` (u32) |
 | 20 | 4 | `slotBodySize` (u32) |
 | 24 | 8 | `innerLength` (u64, excludes outer padding) |
 
-Geometry uses Core's `VaultConfig` bounds (1–32 Bases, 1–128 Slots/Base, 16 KiB–10 MiB Slot body, total ≤ 4 GiB).
+Inner v1 supports only ML-KEM-768; new ML-KEM-768 vaults still export as v1 for compatibility, while ML-KEM-1024 vaults export as v2. Import accepts both v1 (defaults to ML-KEM-768) and v2, restoring the vault-wide key and slot geometry from the v2 KEM mode. Geometry uses Core's `VaultConfig` bounds (1–32 Bases, 1–128 Slots/Base, 16 KiB–10 MiB Slot body, total ≤ 4 GiB).
 
 Then, for each logical Base (`baseCount` times):
 
 1. **Portable Base header**
-   - `publicKeyLength` (u32) + ML-KEM-768 public key
+   - `publicKeyLength` (u32) + the vault's ML-KEM public key (1184 bytes for 768, 1568 bytes for 1024)
    - `salt` (16)
    - `argonMemoryKib`, `argonIterations`, `argonParallelism` (u32 each)
    - `privateNonce` (12)
-   - `privateCiphertextLength` (u32) + Base-password-encrypted ML-KEM private key ciphertext
+   - `privateCiphertextLength` (u32) + Base-password-encrypted ML-KEM private key ciphertext (2400 bytes for 768, 3168 bytes for 1024)
    - `privateTag` (16)
    - `flags` (u32, preserving BaseHeader flags)
 2. **Logical Slot records**
    - In logical index order `0 .. slotsPerBase-1`
-   - Raw fixed-size `slotRecordSize = SlotHeaderSize + slotBodySize` records, including unused random Slot records
+   - Raw fixed-size `slotRecordSize = SlotHeaderSize + slotBodySize` records, including unused random Slot records; `SlotHeaderSize` depends on the KEM mode: 1280 bytes for 768, 1760 bytes for 1024
    - `SlotMapping` is omitted and regenerated randomly on import
 
 ### Export/import semantics
 
 - **Export** needs only the unlocked vault header key HK; no Base passwords are required. It reads each Base's password-protected private-key material and logical Slot records.
 - **Import** verifies the outer GCM first, then creates a new native container (Android `.snt` / Windows `.sntw`) with a fresh HK, fresh recovery code, fresh journal and fresh random physical Slot mapping. Portable Base headers are re-encrypted under the new HK; Base passwords continue to work and unactivated Bases remain unactivated.
-- **Stripped**: `.snt`/`.sntw` envelope profiles, HK/recovery wraps, Android Keystore, Windows CNG/TPM slots, auto-unlock wraps, `VaultFlags`, platform settings, paths, file timestamps, journal history and source-platform metadata.
+- **Stripped**: `.snt`/`.sntw` envelope profiles, HK/recovery wraps, Android Keystore, Windows CNG/TPM slots, auto-unlock wraps, platform settings, paths, file timestamps, journal history and source-platform metadata. `VaultFlags.AutoMtimeObfuscation` is still stripped, but the v2 Inner header explicitly carries the vault-wide KEM mode and restores `VaultFlags.MlKem1024` on import so ML-KEM-1024 Base private keys and Slot ciphertexts remain readable.
 - **Re-export**: an imported vault can be exported to a new `.sntex` with a freshly rebuilt portable Inner and fresh outer ciphertext, carrying no source-platform traces.
 
 ### Anti-differential-analysis properties and limits

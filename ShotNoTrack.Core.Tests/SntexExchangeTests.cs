@@ -69,6 +69,8 @@ public sealed class SntexExchangeTests : IDisposable
             Assert.Equal(config.BaseCount, vault.Config.BaseCount);
             Assert.Equal(config.SlotsPerBase, vault.Config.SlotsPerBase);
             Assert.Equal(config.SlotBodySize, vault.Config.SlotBodySize);
+            Assert.False(vault.Config.UsesMlKem1024);
+            Assert.Equal(1280, vault.Config.SlotHeaderSize);
 
             using (var base0 = vault.UnlockBase(0, "base0-password"))
             {
@@ -97,6 +99,73 @@ public sealed class SntexExchangeTests : IDisposable
         {
             Assert.Equal("alpha-secret", Encoding.UTF8.GetString(base0.ReadSlot(0)));
         }
+    }
+
+    [Fact]
+    public void ExportImport_MlKem1024Vault_PreservesModeSlotsAndReexport()
+    {
+        var sourcePath = Path.Combine(_tempDirectory, "source-1024.snt");
+        var firstExchange = Path.Combine(_tempDirectory, "first-1024.sntex");
+        var importedPath = Path.Combine(_tempDirectory, "imported-1024.sntw");
+        var secondExchange = Path.Combine(_tempDirectory, "second-1024.sntex");
+        var finalPath = Path.Combine(_tempDirectory, "final-1024.snt");
+        var config = new VaultConfig(
+            2,
+            5,
+            VaultLayout.MinSlotBodySize,
+            VaultFlags.AutoMtimeObfuscation | VaultFlags.MlKem1024);
+        var shardedPayload = RandomNumberGenerator.GetBytes(config.SlotBodySize * 2 + 11);
+        string secondKey;
+
+        using (var source = Vault.Create(
+                   sourcePath,
+                   "base0-password",
+                   activatedBaseIndex: 0,
+                   config))
+        {
+            source.SaveSlot(0, 0, Encoding.UTF8.GetBytes("v2-secret"), SlotMediaType.Text);
+            source.SaveShardedMedia(0, 1, SlotMediaType.File, shardedPayload);
+            source.ActivateBase(1, "base1-password");
+            source.SaveSlot(1, 0, Encoding.UTF8.GetBytes("base1-v2"), SlotMediaType.Text);
+
+            var first = SntexExchange.ExportVault(source, firstExchange);
+            using var imported = SntexExchange.ImportVault(
+                firstExchange,
+                importedPath,
+                first.ExchangeKey,
+                VaultEnvelopeProfile.Windows);
+            Assert.True(imported.Vault.Config.UsesMlKem1024);
+            Assert.Equal(1760, imported.Vault.Config.SlotHeaderSize);
+            Assert.Equal(1568, imported.Vault.Config.EncapsulationSize);
+            using (var base0 = imported.Vault.UnlockBase(0, "base0-password"))
+            {
+                Assert.Equal("v2-secret", Encoding.UTF8.GetString(base0.ReadSlot(0)));
+                var media = base0.ReadShardedMedia(1);
+                Assert.Equal(SlotMediaType.File, media.MediaType);
+                Assert.Equal(shardedPayload, media.Data);
+            }
+
+            using (var base1 = imported.Vault.UnlockBase(1, "base1-password"))
+            {
+                Assert.Equal("base1-v2", Encoding.UTF8.GetString(base1.ReadSlot(0)));
+            }
+
+            var second = SntexExchange.ExportVault(imported.Vault, secondExchange);
+            secondKey = second.ExchangeKey;
+        }
+
+        using var final = SntexExchange.ImportVault(
+            secondExchange,
+            finalPath,
+            secondKey,
+            VaultEnvelopeProfile.Standard);
+        Assert.True(final.Vault.Config.UsesMlKem1024);
+        Assert.Equal(1760, final.Vault.Config.SlotHeaderSize);
+        using var finalBase0 = final.Vault.UnlockBase(0, "base0-password");
+        Assert.Equal("v2-secret", Encoding.UTF8.GetString(finalBase0.ReadSlot(0)));
+        var finalMedia = finalBase0.ReadShardedMedia(1);
+        Assert.Equal(SlotMediaType.File, finalMedia.MediaType);
+        Assert.Equal(shardedPayload, finalMedia.Data);
     }
 
     [Fact]

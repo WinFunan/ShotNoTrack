@@ -129,7 +129,9 @@ session.SaveSlot(0, Encoding.UTF8.GetBytes("hello"), SlotMediaType.Text);</code>
             </p></div></td></tr><tr><td><a href="VaultFlags.html"><code>VaultFlags</code></a></td><td><span class="kind-badge">Enum</span></td><td><div class="doc doc-compact"><p>
             Manifest flags at offset 24. Bits other than the ones listed here are
             reserved and must be zero. Bit 0 enables automatic mtime obfuscation after
-            writes and cover traffic; new vaults enable it by default.
+            writes and cover traffic; new vaults enable it by default. Bit 1 selects
+            ML-KEM-1024 for every Base and Slot in the vault; it may only be chosen when
+            creating a new vault and cannot be changed afterwards.
             </p></div></td></tr><tr><td><a href="VaultHeaderSession.html"><code>VaultHeaderSession</code></a></td><td><span class="kind-badge">Static class</span></td><td><div class="doc doc-compact"><p>
             In-process header-key cache implementing the N-minute authentication grace
             period. Nothing here is persisted; a process restart always requires

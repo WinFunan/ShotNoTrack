@@ -1693,6 +1693,24 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string MenuButton => Pick("菜单", "Menu");
 
+    public string OobeKemHeading => Pick("加密模式", "Encryption mode");
+
+    public string OobeKemHint => Pick(
+        "为新 Vault 选择加密强度；默认使用标准模式，创建后不能更改。",
+        "Choose the encryption strength for the new vault; standard is the default and cannot be changed after creation.");
+
+    public string Kem768ModeLabel => Pick("标准（ML-KEM-768）", "Standard (ML-KEM-768)");
+
+    public string Kem1024ModeLabel => Pick("增强（ML-KEM-1024）", "Enhanced (ML-KEM-1024)");
+
+    public string MlKemModeSummary(string mode) => Pick(
+        $"加密模式：{mode}",
+        $"Encryption mode: {mode}");
+
+    public string Kem1024PerformanceWarning => Pick(
+        "切换到 ML-KEM-1024 后，创建 Vault、解锁以及每次保存和读取都会明显变慢，低性能设备上的等待和卡顿会更明显。该选择仅对当前新建的 Vault 生效，创建后无法更改。",
+        "Switching to ML-KEM-1024 makes vault creation, unlocking, and every save/read noticeably slower; waiting and lag will be more noticeable on low-performance devices. This choice applies only to the vault being created and cannot be changed later.");
+
     public string SimpleModeOption => Pick("简易模式", "Simple mode");
 
     public string AdvancedModeOption => Pick("高级模式", "Advanced mode");

@@ -185,12 +185,26 @@ public static class VaultLayout
     public const int JournalMetaPayloadHashOffset = 20;
     public const int JournalHashSize = 32;
 
-    // ML-KEM-768: 1184-byte public key, 1088-byte ciphertext, 32-byte secret.
-    // The base header leaves room for ML-KEM-1024 as well. On disk each base
-    // header is AEAD-encrypted with a key derived from the vault header key.
+    // ML-KEM-768: 1184-byte public key, 2400-byte private key encoding,
+    // 1088-byte ciphertext, 32-byte secret. ML-KEM-1024: 1568-byte public key,
+    // 3168-byte private key encoding, 1568-byte ciphertext. Both fit in the
+    // fixed Base header. On disk each base header is AEAD-encrypted with a key
+    // derived from the vault header key.
     public const int BaseHeaderSize = 8192;
     public const int BaseHeaderRecordSize = BaseHeaderSize + AesNonceSize + AesTagSize;
-    public const int SlotHeaderSize = 1280;
+
+    public const int MlKem768PublicKeySize = 1184;
+    public const int MlKem768PrivateKeySize = 2400;
+    public const int MlKem768EncapsulationSize = 1088;
+    public const int MlKem1024PublicKeySize = 1568;
+    public const int MlKem1024PrivateKeySize = 3168;
+    public const int MlKem1024EncapsulationSize = 1568;
+
+    // Fixed Slot header overhead beyond the KEM encapsulation: meta nonce 12 +
+    // encrypted meta 32 + meta tag 16 + body nonce 12 + body tag 16 + random
+    // padding 104 = 192 bytes. The 768 default yields 1280; 1024 yields 1760.
+    public const int SlotHeaderOverhead = 192;
+    public const int SlotHeaderSize = MlKem768EncapsulationSize + SlotHeaderOverhead;
 
     // Base header offsets.
     public const int B_PublicKeyLength = 0;
@@ -211,14 +225,15 @@ public static class VaultLayout
     public const int B_SlotMapping = 6208;
     public const int SlotMapVersion = 1;
 
-    // Slot header offsets.
+    // Slot header offsets for the default ML-KEM-768 layout. For ML-KEM-1024
+    // vaults use the corresponding VaultConfig slot layout properties.
     public const int S_Encapsulation = 0;
-    public const int S_MetaNonce = 1088;
-    public const int S_MetaCiphertext = 1100;
-    public const int S_BodyNonce = 1148;
-    public const int S_BodyTag = 1160;
+    public const int S_MetaNonce = MlKem768EncapsulationSize;
+    public const int S_MetaCiphertext = S_MetaNonce + AesNonceSize;
+    public const int S_BodyNonce = S_MetaCiphertext + SlotMetaSize + AesTagSize;
+    public const int S_BodyTag = S_BodyNonce + AesNonceSize;
 
-    public const int EncapsulationSize = 1088;
+    public const int EncapsulationSize = MlKem768EncapsulationSize;
     public const int SlotMetaSize = 32;
     public const int MaxPublicKeySize = 2048;
     public const int MaxPrivateKeySize = 4096;
