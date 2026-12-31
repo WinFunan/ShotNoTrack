@@ -16,12 +16,14 @@ namespace ShotNoTrack.Views;
 public partial class MainView : UserControl
 {
     private const double SwipeThreshold = 10;
+    private const double EdgeSwipeWidth = 32;
     private const double DrawerAnimationMs = 220;
 
     private MainViewModel? _viewModel;
     private bool _syncingSystemPassword;
     private bool _syncingSimpleAdditionalPassword;
     private bool _syncingSimpleAddAlbumPassword;
+    private bool _syncingSimpleResetPassword;
     private bool _syncingRecoveryCode;
 
     private bool _swipeCandidate;
@@ -47,6 +49,8 @@ public partial class MainView : UserControl
         OobeSimpleAdditionalPasswordBox2.TextChanged += OnSimpleAdditionalPasswordTextChanged;
         SimpleAddAlbumPasswordBox.TextChanged += OnSimpleAddAlbumPasswordTextChanged;
         SimpleAddAlbumConfirmPasswordBox.TextChanged += OnSimpleAddAlbumPasswordTextChanged;
+        SimpleResetPasswordBox.TextChanged += OnSimpleResetPasswordTextChanged;
+        SimpleResetConfirmPasswordBox.TextChanged += OnSimpleResetPasswordTextChanged;
         RecoveryCodeBox.TextChanged += OnRecoveryCodeTextChanged;
         ScreenshotProtectionChallengeCanvas.ProgressChanged += OnScreenshotProtectionChallengeProgress;
         ScreenshotProtectionChallengeCanvas.ChallengeFailed += OnScreenshotProtectionChallengeFailed;
@@ -90,6 +94,7 @@ public partial class MainView : UserControl
             _viewModel.PasswordFieldCleared -= OnPasswordFieldCleared;
             _viewModel.SimpleAdditionalPasswordCleared -= OnSimpleAdditionalPasswordCleared;
             _viewModel.SimpleAddAlbumFieldsCleared -= OnSimpleAddAlbumFieldsCleared;
+            _viewModel.SimpleResetFieldsCleared -= OnSimpleResetFieldsCleared;
             _viewModel.RecoveryCodeFieldCleared -= OnRecoveryCodeFieldCleared;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         }
@@ -102,6 +107,7 @@ public partial class MainView : UserControl
             _viewModel.PasswordFieldCleared += OnPasswordFieldCleared;
             _viewModel.SimpleAdditionalPasswordCleared += OnSimpleAdditionalPasswordCleared;
             _viewModel.SimpleAddAlbumFieldsCleared += OnSimpleAddAlbumFieldsCleared;
+            _viewModel.SimpleResetFieldsCleared += OnSimpleResetFieldsCleared;
             _viewModel.RecoveryCodeFieldCleared += OnRecoveryCodeFieldCleared;
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         }
@@ -211,6 +217,45 @@ public partial class MainView : UserControl
         }
     }
 
+    private void OnSimpleResetPasswordTextChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (_syncingSimpleResetPassword || DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        var text = sender is TextBox box ? box.Text ?? string.Empty : string.Empty;
+        if (ReferenceEquals(sender, SimpleResetPasswordBox))
+        {
+            viewModel.ReplaceSimpleResetPassword(text.AsSpan());
+        }
+        else if (ReferenceEquals(sender, SimpleResetConfirmPasswordBox))
+        {
+            viewModel.ReplaceSimpleResetConfirmPassword(text.AsSpan());
+        }
+    }
+
+    private void OnSimpleResetFieldsCleared()
+    {
+        _syncingSimpleResetPassword = true;
+        try
+        {
+            if (!string.IsNullOrEmpty(SimpleResetPasswordBox.Text))
+            {
+                SimpleResetPasswordBox.Text = string.Empty;
+            }
+
+            if (!string.IsNullOrEmpty(SimpleResetConfirmPasswordBox.Text))
+            {
+                SimpleResetConfirmPasswordBox.Text = string.Empty;
+            }
+        }
+        finally
+        {
+            _syncingSimpleResetPassword = false;
+        }
+    }
+
     private void OnRecoveryCodeTextChanged(object? sender, TextChangedEventArgs e)
     {
         if (_syncingRecoveryCode || DataContext is not MainViewModel viewModel)
@@ -291,6 +336,24 @@ public partial class MainView : UserControl
         }
     }
 
+    private void OnOpenNavigationDrawerClick(object? sender, RoutedEventArgs e)
+    {
+        if (PlatformServices.IsDesktopPlatform ||
+            _viewModel is null ||
+            !_viewModel.IsMainVisible ||
+            _viewModel.IsSettingsVisible ||
+            _viewModel.IsAboutVisible)
+        {
+            return;
+        }
+
+        CloseDrawerImmediately();
+        _mobileDrawerWidth = GetDrawerWidth();
+        MobileNavigationOverlay.IsVisible = true;
+        ApplyDrawerVisuals(0);
+        AnimateDrawer(true);
+    }
+
     private void OnViewSizeChanged(object? sender, SizeChangedEventArgs e)
     {
         if (!MobileNavigationOverlay.IsVisible)
@@ -309,7 +372,8 @@ public partial class MainView : UserControl
             _swipeCandidate ||
             _swipeActive ||
             _viewModel is null ||
-            !_viewModel.IsMainVisible)
+            !_viewModel.IsMainVisible ||
+            IsOverlayBlockingDrawer(_viewModel))
         {
             return;
         }
@@ -320,13 +384,18 @@ public partial class MainView : UserControl
             return;
         }
 
-        if (IsInteractiveSource(e.Source))
+        var position = e.GetPosition(RootLayout);
+        if (position.X < 0 || position.X > RootLayout.Bounds.Width)
         {
             return;
         }
 
-        var position = e.GetPosition(RootLayout);
-        if (position.X < 0 || position.X > RootLayout.Bounds.Width)
+        // A thin left-edge strip always starts the drawer gesture, even when
+        // it overlaps a control. Elsewhere only text-entry and other
+        // drag-consuming controls keep their native gesture; buttons and list
+        // items still click normally because the swipe only engages after the
+        // horizontal threshold cancels the tap.
+        if (position.X > EdgeSwipeWidth && IsInteractiveSource(e.Source))
         {
             return;
         }
@@ -423,6 +492,23 @@ public partial class MainView : UserControl
         _swipePointer = null;
     }
 
+    private static bool IsOverlayBlockingDrawer(MainViewModel viewModel) =>
+        viewModel.IsSettingsVisible ||
+        viewModel.IsAboutVisible ||
+        viewModel.IsSecureKeyboardVisible ||
+        viewModel.IsScreenshotProtectionChallengeVisible ||
+        viewModel.IsSimpleAddAlbumDialogVisible ||
+        viewModel.IsSimpleDeleteConfirmVisible ||
+        viewModel.IsSimpleResetAlbumDialogVisible ||
+        viewModel.IsCreateConfirmVisible ||
+        viewModel.IsRecoveryKeyDialogVisible ||
+        viewModel.IsActivateConfirmVisible ||
+        viewModel.IsExternalLinkConfirmVisible ||
+        viewModel.IsSntexExportResultVisible ||
+        viewModel.IsSntexImportDialogVisible ||
+        viewModel.IsSntexImportOverwriteConfirmVisible ||
+        viewModel.IsLocalAutoUnlockConfirmVisible;
+
     private bool IsInteractiveSource(object? source)
     {
         if (source is not Visual visual)
@@ -432,7 +518,12 @@ public partial class MainView : UserControl
 
         for (var current = visual; current is not null && !ReferenceEquals(current, this); current = current.GetVisualParent())
         {
-            if (current is Button or TextBox or ComboBox or CheckBox or ToggleButton or Slider or ScrollBar or ListBox or ListBoxItem or TabControl or TabItem)
+            if (current is TextBox or Slider or ScrollBar or TabControl or TabItem)
+            {
+                return true;
+            }
+
+            if (current is Border border && border.Classes.Contains("password-box"))
             {
                 return true;
             }

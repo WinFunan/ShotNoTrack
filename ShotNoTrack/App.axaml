@@ -44,6 +44,7 @@
         <StreamGeometry x:Key="IconChevronLeft">M15,6l-6,6l6,6</StreamGeometry>
         <StreamGeometry x:Key="IconFocus">M4,4h6v2H6v4H4V4z M20,4v6h-2V6h-4V4h6z M4,20v-6h2v4h4v2H4z M20,20h-6v-2h4v-4h2v6z M12,8a4,4 0 1,0 0,8a4,4 0 0,0 0,-8z</StreamGeometry>
         <StreamGeometry x:Key="IconClose">M6,6l12,12 M18,6L6,18</StreamGeometry>
+        <StreamGeometry x:Key="IconMenu">M4,7h16 M4,12h16 M4,17h16</StreamGeometry>
     </Application.Resources>
 
     <Application.Styles>

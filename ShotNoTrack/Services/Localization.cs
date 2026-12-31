@@ -1691,6 +1691,8 @@ public sealed class Localization : INotifyPropertyChanged
         "仅在创建 Vault 时选择一次；已有 Vault 不会被转换。",
         "Chosen once when creating a vault; existing vaults are not converted.");
 
+    public string MenuButton => Pick("菜单", "Menu");
+
     public string SimpleModeOption => Pick("简易模式", "Simple mode");
 
     public string AdvancedModeOption => Pick("高级模式", "Advanced mode");
@@ -1778,6 +1780,86 @@ public sealed class Localization : INotifyPropertyChanged
         "Captures go to the buffer first, then move to albums.");
 
     public string SimpleBufferTitle => Pick("拍摄缓冲", "Capture buffer");
+
+    public string SimpleQuickPhotoButton => Pick("拍照", "Photo");
+
+    public string SimpleQuickVideoButton => Pick("录像", "Video");
+
+    public string SimpleQuickAudioButton => Pick("录音", "Audio");
+
+    public string SimpleAlbumsTitle => Pick("相册", "Albums");
+
+    public string SimpleAlbumsSubtitle => Pick(
+        "输入相册密码可打开相册，或将选中的缓冲内容转存过去。",
+        "Enter an album password to open it, or move the selected buffered item into it.");
+
+    public string SimpleTransferHint => Pick(
+        "转存前请先在拍摄缓冲中选择一项。",
+        "Select an item in the capture buffer before moving it.");
+
+    public string SimpleTransferMainShortButton => Pick(
+        "转存到主相册",
+        "Move to main album");
+
+    public string SimpleTransferAdditionalShortButton => Pick(
+        "转存到附加相册",
+        "Move to additional album");
+
+    public string SimpleOpenAdditionalAlbumShortButton => Pick(
+        "打开附加相册",
+        "Open additional album");
+
+    public string SimpleResetButton => Pick("忘记相册密码？", "Forgot album password?");
+
+    public string SimpleResetDialogTitle => Pick("重置相册", "Reset album");
+
+    public string SimpleResetDialogGuidance => Pick(
+        "重置会用新密码替换所选相册的密码，并清空该相册内的全部内容；原内容无法恢复。其他相册和拍摄缓冲不受影响。",
+        "Resetting replaces the selected album's password and clears everything in it; the old contents cannot be recovered. Other albums and the capture buffer are not affected.");
+
+    public string SimpleResetAlbumLabel => Pick("要重置的相册", "Album to reset");
+
+    public string SimpleResetNewPasswordLabel => Pick("新密码", "New password");
+
+    public string SimpleResetNewPasswordPlaceholder => Pick("输入新密码", "Enter new password");
+
+    public string SimpleResetConfirmPasswordLabel => Pick("再次输入新密码", "Enter the new password again");
+
+    public string SimpleResetConfirmPasswordPlaceholder => Pick("确认新密码", "Confirm new password");
+
+    public string SimpleResetAcknowledge => Pick(
+        "我了解此操作会清空所选相册且无法恢复",
+        "I understand the selected album will be cleared and cannot be recovered");
+
+    public string SimpleResetConfirmButton => Pick("重置相册", "Reset album");
+
+    public string SimpleResetSelectAlbum => Pick("请选择要重置的相册。", "Choose the album to reset.");
+
+    public string SimpleResetPasswordRequired => Pick("请输入新密码。", "Enter a new password.");
+
+    public string SimpleResetPasswordMismatch => Pick(
+        "两次输入的新密码不一致。",
+        "The new passwords do not match.");
+
+    public string SimpleResetPasswordInUse => Pick(
+        "该密码已被其他相册使用，请换一个密码。",
+        "This password is already used by another album; choose another password.");
+
+    public string SimpleResetNotAcknowledged => Pick(
+        "请先确认已知晓相册内容将被清空。",
+        "Confirm that the album contents will be cleared first.");
+
+    public string SimpleResetSuccess(string albumLabel) => Pick(
+        $"“{albumLabel}”已重置并设置新密码；原内容已清空。",
+        $"{albumLabel} was reset with a new password; its old contents were cleared.");
+
+    public string SimpleResetFailed => Pick(
+        "无法重置相册，请重试。",
+        "Could not reset the album; please try again.");
+
+    public string SimpleAdditionalAlbum1Title => Pick("附加相册 1", "Additional album 1");
+
+    public string SimpleAdditionalAlbum2Title => Pick("附加相册 2", "Additional album 2");
 
     public string SimpleBufferUsage(int used, int free, int total) => Pick(
         $"已用 {used} · 剩余 {free} / {total} 个位置",

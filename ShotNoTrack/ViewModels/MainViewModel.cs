@@ -34,9 +34,13 @@ public partial class MainViewModel : ViewModelBase
     private readonly PinnedCharBuffer _simpleAdditionalPassword2 = new(MaxPasswordChars);
     private readonly PinnedCharBuffer _simpleAddAlbumPassword = new(MaxPasswordChars);
     private readonly PinnedCharBuffer _simpleAddAlbumConfirmPassword = new(MaxPasswordChars);
+    private readonly PinnedCharBuffer _simpleResetPassword = new(MaxPasswordChars);
+    private readonly PinnedCharBuffer _simpleResetConfirmPassword = new(MaxPasswordChars);
     private readonly PinnedCharBuffer _recoveryCodeInput = new(MaxRecoveryCodeChars);
     private readonly ObservableCollection<string> _simpleBufferSlots = new();
     private readonly List<int> _simpleBufferSlotIndices = new();
+    private readonly ObservableCollection<string> _simpleResetAlbumChoices = new();
+    private readonly List<int> _simpleResetTargetBaseIndices = new();
     private Vault? _vault;
     private VaultSession? _simpleBufferSession;
     private SimpleModeState? _simpleModeState;
@@ -56,6 +60,10 @@ public partial class MainViewModel : ViewModelBase
     private bool _isSimpleAddAlbumDialogVisible;
     private bool _isSimpleAddAlbumNewVisible;
     private string _simpleAddAlbumMessage = string.Empty;
+    private bool _isSimpleResetAlbumDialogVisible;
+    private string _simpleResetAlbumMessage = string.Empty;
+    private int _simpleResetAlbumChoiceIndex = -1;
+    private bool _isSimpleResetAcknowledged;
     private bool _disposed;
     private bool _startupCaptureAttempted;
     private bool _keyboardShift;
@@ -541,8 +549,13 @@ public partial class MainViewModel : ViewModelBase
 
             _selectedSimpleBufferSlotListIndex = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelectedSimpleBufferSlot));
         }
     }
+
+    public bool HasSelectedSimpleBufferSlot =>
+        _selectedSimpleBufferSlotListIndex >= 0 &&
+        _selectedSimpleBufferSlotListIndex < _simpleBufferSlotIndices.Count;
 
     public bool IsSimpleDeleteConfirmVisible
     {
@@ -608,6 +621,73 @@ public partial class MainViewModel : ViewModelBase
     public bool HasSimpleAddAlbumMessage => !string.IsNullOrEmpty(_simpleAddAlbumMessage);
 
     public event Action? SimpleAddAlbumFieldsCleared;
+
+    public bool IsSimpleResetAlbumDialogVisible
+    {
+        get => _isSimpleResetAlbumDialogVisible;
+        private set
+        {
+            if (_isSimpleResetAlbumDialogVisible == value)
+            {
+                return;
+            }
+
+            _isSimpleResetAlbumDialogVisible = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public ObservableCollection<string> SimpleResetAlbumChoices => _simpleResetAlbumChoices;
+
+    public int SimpleResetAlbumChoiceIndex
+    {
+        get => _simpleResetAlbumChoiceIndex;
+        set
+        {
+            if (_simpleResetAlbumChoiceIndex == value)
+            {
+                return;
+            }
+
+            _simpleResetAlbumChoiceIndex = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string SimpleResetAlbumMessage
+    {
+        get => _simpleResetAlbumMessage;
+        private set
+        {
+            if (_simpleResetAlbumMessage == value)
+            {
+                return;
+            }
+
+            _simpleResetAlbumMessage = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSimpleResetAlbumMessage));
+        }
+    }
+
+    public bool HasSimpleResetAlbumMessage => !string.IsNullOrEmpty(_simpleResetAlbumMessage);
+
+    public bool IsSimpleResetAcknowledged
+    {
+        get => _isSimpleResetAcknowledged;
+        set
+        {
+            if (_isSimpleResetAcknowledged == value)
+            {
+                return;
+            }
+
+            _isSimpleResetAcknowledged = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public event Action? SimpleResetFieldsCleared;
 
     public int SimpleBufferTotalSlots => _vault?.Config.SlotsPerBase ?? 0;
 
@@ -704,6 +784,45 @@ public partial class MainViewModel : ViewModelBase
         _simpleAddAlbumPassword.Clear();
         _simpleAddAlbumConfirmPassword.Clear();
         SimpleAddAlbumFieldsCleared?.Invoke();
+    }
+
+    public void ReplaceSimpleResetPassword(ReadOnlySpan<char> text)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (text.Length > _simpleResetPassword.Capacity)
+        {
+            text = text[.._simpleResetPassword.Capacity];
+        }
+
+        _simpleResetPassword.Set(text);
+        SimpleResetAlbumMessage = string.Empty;
+    }
+
+    public void ReplaceSimpleResetConfirmPassword(ReadOnlySpan<char> text)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (text.Length > _simpleResetConfirmPassword.Capacity)
+        {
+            text = text[.._simpleResetConfirmPassword.Capacity];
+        }
+
+        _simpleResetConfirmPassword.Set(text);
+        SimpleResetAlbumMessage = string.Empty;
+    }
+
+    private void ClearSimpleResetFields()
+    {
+        _simpleResetPassword.Clear();
+        _simpleResetConfirmPassword.Clear();
+        SimpleResetFieldsCleared?.Invoke();
     }
 
     private void SetSimpleModeSelected(bool value)
@@ -1249,7 +1368,15 @@ public partial class MainViewModel : ViewModelBase
         _simpleBufferUsedCount = 0;
         _pendingSimpleDeleteSlotIndex = -1;
         IsSimpleDeleteConfirmVisible = false;
+        IsSimpleResetAlbumDialogVisible = false;
+        SimpleResetAlbumMessage = string.Empty;
+        IsSimpleResetAcknowledged = false;
+        SimpleResetAlbumChoiceIndex = -1;
+        _simpleResetAlbumChoices.Clear();
+        _simpleResetTargetBaseIndices.Clear();
+        ClearSimpleResetFields();
         OnPropertyChanged(nameof(SelectedSimpleBufferSlotListIndex));
+        OnPropertyChanged(nameof(HasSelectedSimpleBufferSlot));
         NotifySimpleBufferProperties();
     }
 
@@ -1406,6 +1533,7 @@ public partial class MainViewModel : ViewModelBase
 
         _selectedSimpleBufferSlotListIndex = -1;
         OnPropertyChanged(nameof(SelectedSimpleBufferSlotListIndex));
+        OnPropertyChanged(nameof(HasSelectedSimpleBufferSlot));
         NotifySimpleBufferProperties();
     }
 
@@ -4270,6 +4398,195 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private void OpenSimpleResetAlbumDialog()
+    {
+        if (IsBusy || !IsSimpleModeReady || _simpleModeState is null)
+        {
+            return;
+        }
+
+        var state = _simpleModeState;
+        _simpleResetAlbumChoices.Clear();
+        _simpleResetTargetBaseIndices.Clear();
+        _simpleResetTargetBaseIndices.Add(state.MainAlbumBaseIndex);
+        _simpleResetAlbumChoices.Add(L.SimpleMainAlbumTitle);
+        if (state.AdditionalBaseActivated1)
+        {
+            _simpleResetTargetBaseIndices.Add(state.AdditionalBaseIndex1);
+            _simpleResetAlbumChoices.Add(L.SimpleAdditionalAlbum1Title);
+        }
+
+        if (state.AdditionalBaseActivated2)
+        {
+            _simpleResetTargetBaseIndices.Add(state.AdditionalBaseIndex2);
+            _simpleResetAlbumChoices.Add(L.SimpleAdditionalAlbum2Title);
+        }
+
+        ClearSimpleResetFields();
+        SimpleResetAlbumMessage = string.Empty;
+        IsSimpleResetAcknowledged = false;
+        // When several albums exist, require an explicit choice so the main
+        // album is never the silent default for a destructive reset.
+        SimpleResetAlbumChoiceIndex = _simpleResetAlbumChoices.Count == 1 ? 0 : -1;
+        IsSimpleResetAlbumDialogVisible = true;
+    }
+
+    [RelayCommand]
+    private void CancelSimpleResetAlbum()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsSimpleResetAlbumDialogVisible = false;
+        SimpleResetAlbumMessage = string.Empty;
+        IsSimpleResetAcknowledged = false;
+        SimpleResetAlbumChoiceIndex = -1;
+        _simpleResetAlbumChoices.Clear();
+        _simpleResetTargetBaseIndices.Clear();
+        ClearSimpleResetFields();
+    }
+
+    [RelayCommand]
+    private async Task ConfirmSimpleResetAlbumAsync()
+    {
+        if (IsBusy || !IsSimpleModeReady || _vault is null || _simpleModeState is null)
+        {
+            return;
+        }
+
+        var choice = SimpleResetAlbumChoiceIndex;
+        if (choice < 0 || choice >= _simpleResetTargetBaseIndices.Count)
+        {
+            SimpleResetAlbumMessage = L.SimpleResetSelectAlbum;
+            return;
+        }
+
+        if (_simpleResetPassword.AsReadOnlySpan().IsEmpty)
+        {
+            SimpleResetAlbumMessage = L.SimpleResetPasswordRequired;
+            return;
+        }
+
+        if (!_simpleResetPassword.AsReadOnlySpan().SequenceEqual(
+                _simpleResetConfirmPassword.AsReadOnlySpan()))
+        {
+            SimpleResetAlbumMessage = L.SimpleResetPasswordMismatch;
+            return;
+        }
+
+        if (!IsSimpleResetAcknowledged)
+        {
+            SimpleResetAlbumMessage = L.SimpleResetNotAcknowledged;
+            return;
+        }
+
+        var targetBaseIndex = _simpleResetTargetBaseIndices[choice];
+        var albumLabel = _simpleResetAlbumChoices[choice];
+        IsBusy = true;
+        try
+        {
+            await _gate.WaitAsync();
+            try
+            {
+                var vault = _vault;
+                var state = _simpleModeState;
+                if (vault is null || state is null)
+                {
+                    return;
+                }
+
+                using var snapshot = _simpleResetPassword.Clone();
+                if (await IsSimpleResetPasswordUsedByOtherAlbumAsync(
+                        vault,
+                        state,
+                        targetBaseIndex,
+                        snapshot))
+                {
+                    SimpleResetAlbumMessage = L.SimpleResetPasswordInUse;
+                    return;
+                }
+
+                // Re-keying the selected Base makes all old Slots permanently
+                // unreadable while leaving the capture buffer and every other
+                // album untouched. Simple-mode role metadata stays unchanged.
+                await Task.Run(
+                    () => vault.ActivateBase(targetBaseIndex, snapshot.AsReadOnlySpan()));
+                Status = L.SimpleResetSuccess(albumLabel);
+                IsSimpleResetAlbumDialogVisible = false;
+                SimpleResetAlbumMessage = string.Empty;
+                IsSimpleResetAcknowledged = false;
+                SimpleResetAlbumChoiceIndex = -1;
+                _simpleResetAlbumChoices.Clear();
+                _simpleResetTargetBaseIndices.Clear();
+                ClearSimpleResetFields();
+                ClearPassword();
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        catch
+        {
+            SimpleResetAlbumMessage = L.SimpleResetFailed;
+        }
+        finally
+        {
+            IsBusy = false;
+            RevokeDangerGraceSession();
+        }
+    }
+
+    private static async Task<bool> IsSimpleResetPasswordUsedByOtherAlbumAsync(
+        Vault vault,
+        SimpleModeState state,
+        int targetBaseIndex,
+        PinnedCharBuffer passwordSnapshot)
+    {
+        var candidates = new List<int>(SimpleModeConstants.BaseCount);
+        if (state.MainAlbumBaseIndex != targetBaseIndex)
+        {
+            candidates.Add(state.MainAlbumBaseIndex);
+        }
+
+        foreach (var additionalBaseIndex in state.AdditionalBaseIndices)
+        {
+            if (additionalBaseIndex != targetBaseIndex &&
+                additionalBaseIndex != state.MainAlbumBaseIndex)
+            {
+                candidates.Add(additionalBaseIndex);
+            }
+        }
+
+        foreach (var baseIndex in candidates)
+        {
+            VaultSession? session = null;
+            try
+            {
+                session = await Task.Run(
+                    () => vault.UnlockBase(baseIndex, passwordSnapshot.AsReadOnlySpan()));
+                return true;
+            }
+            catch (InvalidPasswordException)
+            {
+                // Password belongs to no album at this candidate.
+            }
+            catch
+            {
+                // Treat probe failures as non-matches.
+            }
+            finally
+            {
+                session?.Dispose();
+            }
+        }
+
+        return false;
+    }
+
+    [RelayCommand]
     private async Task ProbeSimpleExistingAdditionalAlbumAsync()
     {
         if (IsBusy || !IsSimpleModeReady || _vault is null || _simpleModeState is null)
@@ -5522,6 +5839,13 @@ public partial class MainViewModel : ViewModelBase
         IsSimpleAddAlbumNewVisible = false;
         SimpleAddAlbumMessage = string.Empty;
         ClearSimpleAddAlbumFields();
+        IsSimpleResetAlbumDialogVisible = false;
+        SimpleResetAlbumMessage = string.Empty;
+        IsSimpleResetAcknowledged = false;
+        SimpleResetAlbumChoiceIndex = -1;
+        _simpleResetAlbumChoices.Clear();
+        _simpleResetTargetBaseIndices.Clear();
+        ClearSimpleResetFields();
         _isSimpleModeSelected = false;
         _selectedSimplePresetIndex = 0;
         OnPropertyChanged(nameof(IsSimpleModeSelected));

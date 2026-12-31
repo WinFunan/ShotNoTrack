@@ -37,6 +37,34 @@
             <Setter Property="HorizontalAlignment" Value="Left" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
+        <Style Selector="Border.simple-hero">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="Padding" Value="18" />
+        </Style>
+        <Style Selector="Border.simple-panel">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="Padding" Value="20" />
+        </Style>
+        <Style Selector="Border.simple-empty">
+            <Setter Property="Background" Value="#1D1D20" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+        <Style Selector="ListBox.simple-buffer-list">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style Selector="ListBox.simple-buffer-list ListBoxItem">
+            <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Padding" Value="14,11" />
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+        <Style Selector="ListBox.simple-buffer-list ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSurfaceBrush}" />
+        </Style>
     </UserControl.Styles>
 
     <Grid x:Name="RootLayout" Background="{DynamicResource CanvasBrush}">
@@ -229,15 +257,52 @@
                           RowDefinitions="Auto,Auto,Auto,Auto"
                           RowSpacing="16">
 
-                        <StackPanel Grid.Row="0" Spacing="4" IsVisible="{Binding IsStandardVaultPageVisible}">
-                            <TextBlock Text="SHOT NO TRACK" Classes="overline" />
-                            <TextBlock Text="{Binding L.NavVault}" Classes="title" />
-                            <TextBlock Text="{Binding L.VaultPageSubtitle}" Classes="secondary" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding VaultPath}"
-                                       Classes="caption"
-                                       TextWrapping="Wrap"
-                                       TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
+                        <Grid Grid.Row="0"
+                              ColumnDefinitions="Auto,*,Auto"
+                              ColumnSpacing="10"
+                              IsVisible="{Binding IsStandardVaultPageVisible}">
+                            <Button Grid.Column="0"
+                                    Classes="icon ghost"
+                                    IsVisible="{Binding IsMobileLayout}"
+                                    Click="OnOpenNavigationDrawerClick"
+                                    ToolTip.Tip="{Binding L.MenuButton}"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Top">
+                                <Path Data="{StaticResource IconMenu}"
+                                      Stroke="{DynamicResource TextPrimaryBrush}"
+                                      StrokeThickness="1.7"
+                                      StrokeLineCap="Round"
+                                      StrokeJoin="Round"
+                                      Fill="Transparent"
+                                      Width="20" Height="20"
+                                      Stretch="Uniform" />
+                            </Button>
+                            <StackPanel Grid.Column="1" Spacing="4">
+                                <TextBlock Text="SHOT NO TRACK" Classes="overline" />
+                                <TextBlock Text="{Binding L.NavVault}" Classes="title" />
+                                <TextBlock Text="{Binding L.VaultPageSubtitle}" Classes="secondary" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding VaultPath}"
+                                           Classes="caption"
+                                           TextWrapping="Wrap"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <Button Grid.Column="2"
+                                    Classes="icon ghost"
+                                    IsVisible="{Binding IsMobileLayout}"
+                                    Command="{Binding ShowSettingsCommand}"
+                                    ToolTip.Tip="{Binding L.SettingsTitle}"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top">
+                                <Path Data="{StaticResource IconSettings}"
+                                      Stroke="{DynamicResource TextPrimaryBrush}"
+                                      StrokeThickness="1.7"
+                                      StrokeLineCap="Round"
+                                      StrokeJoin="Round"
+                                      Fill="Transparent"
+                                      Width="20" Height="20"
+                                      Stretch="Uniform" />
+                            </Button>
+                        </Grid>
 
                         <Border Grid.Row="1"
                                 Classes="card-compact"
@@ -353,15 +418,50 @@
                                     Grid.RowSpan="4"
                                     Spacing="16"
                                     IsVisible="{Binding IsSimpleModeActive}">
-                            <StackPanel Spacing="4">
-                                <TextBlock Text="SHOT NO TRACK" Classes="overline" />
-                                <TextBlock Text="{Binding L.SimpleModeTitle}" Classes="title" />
-                                <TextBlock Text="{Binding L.SimpleModeSubtitle}" Classes="secondary" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding VaultPath}"
-                                           Classes="caption"
-                                           TextWrapping="Wrap"
-                                           TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
+                            <Border Classes="simple-hero">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                    <Button Grid.Column="0"
+                                            Classes="icon ghost"
+                                            IsVisible="{Binding IsMobileLayout}"
+                                            Click="OnOpenNavigationDrawerClick"
+                                            ToolTip.Tip="{Binding L.MenuButton}"
+                                            VerticalAlignment="Top">
+                                        <Path Data="{StaticResource IconMenu}"
+                                              Stroke="{DynamicResource TextPrimaryBrush}"
+                                              StrokeThickness="1.7"
+                                              StrokeLineCap="Round"
+                                              StrokeJoin="Round"
+                                              Fill="Transparent"
+                                              Width="20" Height="20"
+                                              Stretch="Uniform" />
+                                    </Button>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="SHOT NO TRACK" Classes="overline" />
+                                        <TextBlock Text="{Binding L.SimpleModeTitle}" Classes="title" />
+                                        <TextBlock Text="{Binding L.SimpleModeSubtitle}" Classes="secondary" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding VaultPath}"
+                                                   Classes="caption"
+                                                   TextWrapping="Wrap"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+                                    <Button Grid.Column="2"
+                                            Classes="icon ghost"
+                                            IsVisible="{Binding IsMobileLayout}"
+                                            Command="{Binding ShowSettingsCommand}"
+                                            ToolTip.Tip="{Binding L.SettingsTitle}"
+                                            VerticalAlignment="Top">
+                                        <Path Data="{StaticResource IconSettings}"
+                                              Stroke="{DynamicResource TextPrimaryBrush}"
+                                              StrokeThickness="1.7"
+                                              StrokeLineCap="Round"
+                                              StrokeJoin="Round"
+                                              Fill="Transparent"
+                                              Width="20" Height="20"
+                                              Stretch="Uniform" />
+                                    </Button>
+                                </Grid>
+                            </Border>
 
                             <Border Classes="card-compact"
                                     Padding="12,10"
@@ -380,11 +480,16 @@
                                 </Grid>
                             </Border>
 
-                            <Border Classes="card-compact" IsVisible="{Binding IsSimpleBufferLoading}">
-                                <TextBlock Text="{Binding L.SimpleModeInitializingStatus}" Classes="secondary" TextWrapping="Wrap" />
+                            <Border Classes="simple-panel" IsVisible="{Binding IsSimpleBufferLoading}">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Text="{Binding L.SimpleModeInitializingStatus}"
+                                               Classes="secondary"
+                                               TextWrapping="Wrap" />
+                                    <ProgressBar IsIndeterminate="True" Height="3" />
+                                </StackPanel>
                             </Border>
 
-                            <Border Classes="card" IsVisible="{Binding IsSimpleBufferUnavailable}">
+                            <Border Classes="simple-panel" IsVisible="{Binding IsSimpleBufferUnavailable}">
                                 <StackPanel Spacing="12">
                                     <TextBlock Text="{Binding L.SimpleBufferUnavailableTitle}"
                                                Classes="dialog-title"
@@ -396,60 +501,92 @@
                                         <Button Content="{Binding L.SimpleRetryBufferUnlockButton}"
                                                 Command="{Binding RetrySimpleBufferUnlockCommand}"
                                                 Classes="primary"
-                                                Margin="0,0,8,0" />
+                                                Margin="0,0,8,8" />
                                         <Button Content="{Binding L.SimpleSwitchAdvancedButton}"
-                                                Command="{Binding SwitchSimpleModeToAdvancedCommand}" />
+                                                Command="{Binding SwitchSimpleModeToAdvancedCommand}"
+                                                Margin="0,0,8,8" />
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
 
-                            <Border Classes="card" Padding="20" IsVisible="{Binding IsSimpleModeReady}">
-                                <StackPanel Spacing="14">
+                            <Border Classes="simple-panel" IsVisible="{Binding IsSimpleModeReady}">
+                                <StackPanel Spacing="16">
                                     <StackPanel Spacing="4">
                                         <TextBlock Text="{Binding L.SimpleBufferTitle}" Classes="section-title" />
-                                        <TextBlock Text="{Binding SimpleBufferUsageText}" Classes="secondary" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding SimpleBufferUsageText}"
+                                                   Classes="caption"
+                                                   TextWrapping="Wrap" />
                                     </StackPanel>
-                                    <Border Classes="notice-warning" IsVisible="{Binding HasSimpleBufferReminder}">
+                                    <ProgressBar Minimum="0"
+                                                 Maximum="{Binding SimpleBufferTotalSlots}"
+                                                 Value="{Binding SimpleBufferUsedCount}"
+                                                 Height="6" />
+                                    <Border Classes="notice-warning"
+                                            Padding="12,10"
+                                            CornerRadius="12"
+                                            IsVisible="{Binding HasSimpleBufferReminder}">
                                         <TextBlock Text="{Binding SimpleBufferReminderText}"
                                                    FontSize="13"
                                                    TextWrapping="Wrap" />
                                     </Border>
-                                    <ListBox ItemsSource="{Binding SimpleBufferSlots}"
-                                             SelectedIndex="{Binding SelectedSimpleBufferSlotListIndex, Mode=TwoWay}"
-                                             Height="120"
-                                             IsVisible="{Binding HasSimpleBufferItems}" />
-                                    <TextBlock Text="{Binding L.SimpleBufferEmpty}"
-                                               Classes="caption"
-                                               IsVisible="{Binding IsSimpleBufferEmpty}"
-                                               TextWrapping="Wrap" />
-                                    <WrapPanel>
-                                        <Button Content="{Binding L.SimpleCapturePhotoButton}"
+                                    <StackPanel Spacing="10">
+                                        <Button Content="{Binding L.SimpleQuickPhotoButton}"
                                                 Command="{Binding CapturePhotoCommand}"
                                                 IsEnabled="{Binding IsCameraAvailable}"
                                                 Classes="primary"
-                                                Margin="0,0,8,8" />
-                                        <Button Content="{Binding L.SimpleCaptureVideoButton}"
-                                                Command="{Binding CaptureVideoCommand}"
-                                                IsEnabled="{Binding IsCameraAvailable}"
-                                                Margin="0,0,8,8" />
-                                        <Button Content="{Binding L.SimpleCaptureAudioButton}"
-                                                Command="{Binding CaptureAudioCommand}"
-                                                IsVisible="{Binding IsAudioCaptureAvailable}"
-                                                Margin="0,0,8,8" />
-                                    </WrapPanel>
-                                    <WrapPanel>
-                                        <Button Content="{Binding L.SimpleDeleteSelectedButton}"
-                                                Command="{Binding RequestDeleteSimpleBufferItemCommand}"
-                                                Classes="danger"
-                                                Margin="0,0,8,8" />
-                                    </WrapPanel>
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Center"
+                                                MinHeight="48"
+                                                FontSize="15" />
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                            <Button Grid.Column="0"
+                                                    Content="{Binding L.SimpleQuickVideoButton}"
+                                                    Command="{Binding CaptureVideoCommand}"
+                                                    IsEnabled="{Binding IsCameraAvailable}"
+                                                    HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Center"
+                                                    MinHeight="44" />
+                                            <Button Grid.Column="1"
+                                                    Content="{Binding L.SimpleQuickAudioButton}"
+                                                    Command="{Binding CaptureAudioCommand}"
+                                                    IsEnabled="{Binding IsAudioCaptureAvailable}"
+                                                    IsVisible="{Binding IsAudioCaptureAvailable}"
+                                                    HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Center"
+                                                    MinHeight="44" />
+                                        </Grid>
+                                    </StackPanel>
+                                    <ListBox Classes="simple-buffer-list"
+                                             ItemsSource="{Binding SimpleBufferSlots}"
+                                             SelectedIndex="{Binding SelectedSimpleBufferSlotListIndex, Mode=TwoWay}"
+                                             MaxHeight="190"
+                                             IsVisible="{Binding HasSimpleBufferItems}" />
+                                    <Border Classes="simple-empty" IsVisible="{Binding IsSimpleBufferEmpty}">
+                                        <TextBlock Text="{Binding L.SimpleBufferEmpty}"
+                                                   Classes="secondary"
+                                                   TextWrapping="Wrap"
+                                                   HorizontalAlignment="Center"
+                                                   TextAlignment="Center" />
+                                    </Border>
+                                    <Button Content="{Binding L.SimpleDeleteSelectedButton}"
+                                            Command="{Binding RequestDeleteSimpleBufferItemCommand}"
+                                            IsEnabled="{Binding HasSelectedSimpleBufferSlot}"
+                                            IsVisible="{Binding HasSimpleBufferItems}"
+                                            Classes="danger small"
+                                            HorizontalAlignment="Left" />
                                 </StackPanel>
                             </Border>
 
-                            <Border Classes="card" Padding="20" IsVisible="{Binding IsSimpleModeReady}">
-                                <StackPanel Spacing="12">
+                            <Border Classes="simple-panel" IsVisible="{Binding IsSimpleModeReady}">
+                                <StackPanel Spacing="16">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="{Binding L.SimpleAlbumsTitle}" Classes="section-title" />
+                                        <TextBlock Text="{Binding L.SimpleAlbumsSubtitle}"
+                                                   Classes="secondary"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
                                     <StackPanel Spacing="8">
-                                        <TextBlock Text="{Binding L.SimpleAlbumPasswordLabel}" Classes="section-title" />
+                                        <TextBlock Text="{Binding L.SimpleAlbumPasswordLabel}" Classes="caption" />
                                         <TextBox x:Name="SimpleSystemPasswordBox"
                                                  IsVisible="{Binding UseSystemPasswordBox}"
                                                  PlaceholderText="{Binding L.SimpleAlbumPasswordPlaceholder}"
@@ -476,23 +613,65 @@
                                                    Classes="caption"
                                                    TextWrapping="Wrap" />
                                     </StackPanel>
-                                    <WrapPanel>
-                                        <Button Content="{Binding L.SimpleOpenMainAlbumButton}"
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                        <Button Grid.Column="0"
                                                 Command="{Binding OpenSimpleMainAlbumCommand}"
-                                                Margin="0,0,8,8" />
-                                        <Button Content="{Binding L.SimpleUnlockAdditionalAlbumButton}"
+                                                Classes="primary"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Center"
+                                                MinHeight="46">
+                                            <TextBlock Text="{Binding L.SimpleOpenMainAlbumButton}"
+                                                       FontSize="13"
+                                                       TextWrapping="Wrap"
+                                                       TextAlignment="Center" />
+                                        </Button>
+                                        <Button Grid.Column="1"
                                                 Command="{Binding OpenSimpleAdditionalAlbumCommand}"
-                                                Margin="0,0,8,8" />
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Center"
+                                                MinHeight="46">
+                                            <TextBlock Text="{Binding L.SimpleOpenAdditionalAlbumShortButton}"
+                                                       FontSize="13"
+                                                       TextWrapping="Wrap"
+                                                       TextAlignment="Center" />
+                                        </Button>
+                                    </Grid>
+                                    <Border Height="1" Background="{DynamicResource DividerBrush}" />
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="{Binding L.SimpleTransferHint}"
+                                                   Classes="caption"
+                                                   TextWrapping="Wrap" />
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                            <Button Grid.Column="0"
+                                                    Command="{Binding TransferSimpleBufferToMainCommand}"
+                                                    HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Center"
+                                                    MinHeight="44">
+                                                <TextBlock Text="{Binding L.SimpleTransferMainShortButton}"
+                                                           FontSize="13"
+                                                           TextWrapping="Wrap"
+                                                           TextAlignment="Center" />
+                                            </Button>
+                                            <Button Grid.Column="1"
+                                                    Command="{Binding TransferSimpleBufferToAdditionalCommand}"
+                                                    HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Center"
+                                                    MinHeight="44">
+                                                <TextBlock Text="{Binding L.SimpleTransferAdditionalShortButton}"
+                                                           FontSize="13"
+                                                           TextWrapping="Wrap"
+                                                           TextAlignment="Center" />
+                                            </Button>
+                                        </Grid>
+                                    </StackPanel>
+                                    <WrapPanel>
                                         <Button Content="{Binding L.SimpleAddAlbumButton}"
                                                 Command="{Binding OpenSimpleAddAlbumDialogCommand}"
+                                                Classes="ghost small"
                                                 Margin="0,0,8,8" />
-                                    </WrapPanel>
-                                    <WrapPanel>
-                                        <Button Content="{Binding L.SimpleTransferMainButton}"
-                                                Command="{Binding TransferSimpleBufferToMainCommand}"
-                                                Margin="0,0,8,8" />
-                                        <Button Content="{Binding L.SimpleTransferAdditionalButton}"
-                                                Command="{Binding TransferSimpleBufferToAdditionalCommand}"
+                                        <Button Content="{Binding L.SimpleResetButton}"
+                                                Command="{Binding OpenSimpleResetAlbumDialogCommand}"
+                                                Classes="ghost small"
                                                 Margin="0,0,8,8" />
                                     </WrapPanel>
                                 </StackPanel>
@@ -1465,6 +1644,69 @@
                                 Margin="0,0,8,8" />
                     </WrapPanel>
                 </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- Simple mode reset album -->
+        <Border IsVisible="{Binding IsSimpleResetAlbumDialogVisible}" Background="{DynamicResource ScrimBrush}">
+            <Border Classes="dialog">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="14">
+                        <TextBlock Text="{Binding L.SimpleResetDialogTitle}"
+                                   Classes="dialog-title"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding L.SimpleResetDialogGuidance}"
+                                   Classes="secondary"
+                                   TextWrapping="Wrap" />
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{Binding L.SimpleResetAlbumLabel}" Classes="caption" />
+                            <ComboBox ItemsSource="{Binding SimpleResetAlbumChoices}"
+                                      SelectedIndex="{Binding SimpleResetAlbumChoiceIndex, Mode=TwoWay}"
+                                      PlaceholderText="{Binding L.SimpleResetSelectAlbum}"
+                                      HorizontalAlignment="Stretch" />
+                        </StackPanel>
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{Binding L.SimpleResetNewPasswordLabel}" Classes="caption" />
+                            <TextBox x:Name="SimpleResetPasswordBox"
+                                     PlaceholderText="{Binding L.SimpleResetNewPasswordPlaceholder}"
+                                     PasswordChar="*"
+                                     input:TextInputOptions.ContentType="Password"
+                                     input:TextInputOptions.IsSensitive="True"
+                                     input:TextInputOptions.ShowSuggestions="False"
+                                     input:TextInputOptions.AutoCapitalization="False" />
+                        </StackPanel>
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{Binding L.SimpleResetConfirmPasswordLabel}" Classes="caption" />
+                            <TextBox x:Name="SimpleResetConfirmPasswordBox"
+                                     PlaceholderText="{Binding L.SimpleResetConfirmPasswordPlaceholder}"
+                                     PasswordChar="*"
+                                     input:TextInputOptions.ContentType="Password"
+                                     input:TextInputOptions.IsSensitive="True"
+                                     input:TextInputOptions.ShowSuggestions="False"
+                                     input:TextInputOptions.AutoCapitalization="False" />
+                        </StackPanel>
+                        <Border Classes="notice-danger" Padding="12,10" CornerRadius="12">
+                            <CheckBox IsChecked="{Binding IsSimpleResetAcknowledged, Mode=TwoWay}">
+                                <TextBlock Text="{Binding L.SimpleResetAcknowledge}"
+                                           FontSize="13"
+                                           TextWrapping="Wrap" />
+                            </CheckBox>
+                        </Border>
+                        <TextBlock Text="{Binding SimpleResetAlbumMessage}"
+                                   IsVisible="{Binding HasSimpleResetAlbumMessage}"
+                                   Classes="warning"
+                                   TextWrapping="Wrap" />
+                        <WrapPanel HorizontalAlignment="Right">
+                            <Button Content="{Binding L.CancelButton}"
+                                    Command="{Binding CancelSimpleResetAlbumCommand}"
+                                    Margin="0,0,8,8" />
+                            <Button Content="{Binding L.SimpleResetConfirmButton}"
+                                    Command="{Binding ConfirmSimpleResetAlbumCommand}"
+                                    Classes="danger-solid"
+                                    Margin="0,0,8,8" />
+                        </WrapPanel>
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
         </Border>
 
