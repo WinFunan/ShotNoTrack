@@ -124,7 +124,7 @@ public sealed class SntexExchangeTests : IDisposable
                    config))
         {
             source.SaveSlot(0, 0, Encoding.UTF8.GetBytes("v2-secret"), SlotMediaType.Text);
-            source.SaveShardedMedia(0, 1, SlotMediaType.File, shardedPayload);
+            source.SaveShardedMedia(0, 1, SlotMediaType.Video, shardedPayload);
             source.ActivateBase(1, "base1-password");
             source.SaveSlot(1, 0, Encoding.UTF8.GetBytes("base1-v2"), SlotMediaType.Text);
 
@@ -141,7 +141,7 @@ public sealed class SntexExchangeTests : IDisposable
             {
                 Assert.Equal("v2-secret", Encoding.UTF8.GetString(base0.ReadSlot(0)));
                 var media = base0.ReadShardedMedia(1);
-                Assert.Equal(SlotMediaType.File, media.MediaType);
+                Assert.Equal(SlotMediaType.Video, media.MediaType);
                 Assert.Equal(shardedPayload, media.Data);
             }
 
@@ -164,7 +164,7 @@ public sealed class SntexExchangeTests : IDisposable
         using var finalBase0 = final.Vault.UnlockBase(0, "base0-password");
         Assert.Equal("v2-secret", Encoding.UTF8.GetString(finalBase0.ReadSlot(0)));
         var finalMedia = finalBase0.ReadShardedMedia(1);
-        Assert.Equal(SlotMediaType.File, finalMedia.MediaType);
+        Assert.Equal(SlotMediaType.Video, finalMedia.MediaType);
         Assert.Equal(shardedPayload, finalMedia.Data);
     }
 

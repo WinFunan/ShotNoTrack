@@ -25,7 +25,7 @@ public sealed class MlKemModeTests : IDisposable
         Assert.Equal(2400, defaultConfig.PrivateKeySize);
         Assert.Equal(1088, defaultConfig.EncapsulationSize);
         Assert.Equal(1280, defaultConfig.SlotHeaderSize);
-        Assert.Equal(192, defaultConfig.SlotHeaderPaddingLength);
+        Assert.Equal(104, defaultConfig.SlotHeaderPaddingLength);
 
         var mlKem1024Config = defaultConfig with
         {
@@ -37,7 +37,7 @@ public sealed class MlKemModeTests : IDisposable
         Assert.Equal(3168, mlKem1024Config.PrivateKeySize);
         Assert.Equal(1568, mlKem1024Config.EncapsulationSize);
         Assert.Equal(1760, mlKem1024Config.SlotHeaderSize);
-        Assert.Equal(192, mlKem1024Config.SlotHeaderPaddingLength);
+        Assert.Equal(104, mlKem1024Config.SlotHeaderPaddingLength);
         Assert.True(mlKem1024Config.TotalSize > defaultConfig.TotalSize);
     }
 
