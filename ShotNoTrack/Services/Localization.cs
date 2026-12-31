@@ -13,8 +13,9 @@ public enum AppLanguage
 
 /// <summary>
 /// Runtime UI localization for the shared Avalonia UI and the Android shell.
-/// The language follows the system locale unless the user picks one in About;
-/// the explicit choice is stored in a small file next to the vault.
+/// The language follows the system locale unless the user picks one in OOBE,
+/// Settings or About; the explicit choice is stored in a small file next to
+/// the vault.
 /// </summary>
 public sealed class Localization : INotifyPropertyChanged
 {

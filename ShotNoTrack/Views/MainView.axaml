@@ -724,6 +724,19 @@
                       RowSpacing="20">
 
                     <StackPanel Grid.Row="0" Spacing="10">
+                        <StackPanel Orientation="Horizontal"
+                                    Spacing="8"
+                                    HorizontalAlignment="Right">
+                            <TextBlock Text="{Binding L.LanguageLabel}"
+                                       Classes="caption"
+                                       VerticalAlignment="Center" />
+                            <Button Content="简体中文"
+                                    Command="{Binding UseChineseCommand}"
+                                    Classes="small" />
+                            <Button Content="English"
+                                    Command="{Binding UseEnglishCommand}"
+                                    Classes="small" />
+                        </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <Border Classes="brand-mark">
                                 <TextBlock Text="S"
