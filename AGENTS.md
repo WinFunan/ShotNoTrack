@@ -90,7 +90,9 @@
 - 相机控件：共享 `Views/ShutterButton.cs` 与 Android `CameraCaptureButtonView` 绘制“外圈 + 内圆”
   快门（照片白色、视频红色，按下变暗并回弹）；Windows/Android 相机界面使用现代圆形对焦按钮与
   圆角选择器，不再使用默认裸 Spinner/方框按钮。Android CameraActivity 的 Base/Slot 选择器、
-  抽屉与模式切换必须保持可点击、禁用和录制状态同步。
+  抽屉与模式切换必须保持可点击、禁用和录制状态同步。Android 预览支持双指缩放，通过
+  `CameraControl.SetLinearZoom` 同步作用于预览、拍照和录像，并在照片/视频模式重新绑定后保留缩放；
+  单指轻点才触发对焦，双指手势不得误触发对焦或抽屉。
 - 简易模式首版由共享 UI 上层封装（`Services/SimpleModeServices.cs` + `MainViewModel`）：仅 OOBE
   可选；固定 4 个等容量 Base、3 个总空间预设；角色随机分配，角色元数据用缓冲密码派生的
   HKDF/AES-GCM 加密保存，不写入 Vault 容器；拍摄缓冲密码使用独立 `PlatformServices.SimpleModeKeyProtector`

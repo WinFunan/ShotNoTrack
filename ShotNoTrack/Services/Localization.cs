@@ -1236,7 +1236,7 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string CameraFocusButton => Pick("对焦", "Focus");
 
-    public string CameraFocusHint => Pick("点按预览区域对焦", "Tap preview to focus");
+    public string CameraFocusHint => Pick("点按对焦，双指缩放", "Tap to focus, pinch to zoom");
 
     public string CameraModeButton(CameraCaptureMode mode) => mode == CameraCaptureMode.Video
         ? Pick("视频模式", "Video mode")

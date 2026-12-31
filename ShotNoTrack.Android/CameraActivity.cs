@@ -85,6 +85,13 @@ public class CameraActivity : AppCompatActivity
     private bool _overflowPromptVisible;
     private bool _discardRecording;
     private bool _destroyed;
+    private bool _pinchActive;
+    private bool _focusTapCandidate;
+    private float _focusDownX;
+    private float _focusDownY;
+    private float _pinchStartDistance = 1f;
+    private float _pinchStartZoom;
+    private float _linearZoom;
     private long _recordingStartedAtMs;
     private long _maxVideoBytes = MaxVideoBytesCap;
     private long _recordingFileSizeLimit = MaxVideoBytesCap;
@@ -723,6 +730,9 @@ public class CameraActivity : AppCompatActivity
             var camera = cameraProvider.BindToLifecycle(this, selector, preview, imageCapture);
             _cameraControl = camera?.CameraControl;
         }
+
+        // Preserve the user's current pinch zoom across photo/video rebinds.
+        ApplyCurrentZoom();
     }
 
     private void UpdateModeUi()
@@ -830,12 +840,141 @@ public class CameraActivity : AppCompatActivity
             return;
         }
 
-        if (motionEvent.ActionMasked == MotionEventActions.Down)
+        var action = motionEvent.ActionMasked;
+        switch (action)
         {
-            FocusAt(motionEvent.GetX(), motionEvent.GetY());
+            case MotionEventActions.Down:
+                _pinchActive = false;
+                _focusTapCandidate = !_capturing && !_finalizing;
+                _focusDownX = motionEvent.GetX();
+                _focusDownY = motionEvent.GetY();
+                break;
+            case MotionEventActions.PointerDown:
+                _focusTapCandidate = false;
+                BeginPinch(motionEvent);
+                break;
+            case MotionEventActions.Move:
+                if (motionEvent.PointerCount >= 2)
+                {
+                    _focusTapCandidate = false;
+                    if (!_pinchActive)
+                    {
+                        BeginPinch(motionEvent);
+                    }
+
+                    UpdatePinch(motionEvent);
+                }
+                else if (_focusTapCandidate)
+                {
+                    var dx = motionEvent.GetX() - _focusDownX;
+                    var dy = motionEvent.GetY() - _focusDownY;
+                    var slop = Dp(12);
+                    if (dx * dx + dy * dy > slop * slop)
+                    {
+                        _focusTapCandidate = false;
+                    }
+                }
+
+                break;
+            case MotionEventActions.PointerUp:
+                // Restart only if two fingers remain; the next Move event
+                // recomputes span from the remaining pointers.
+                EndPinch();
+                break;
+            case MotionEventActions.Up:
+                if (_focusTapCandidate && motionEvent.PointerCount == 1)
+                {
+                    FocusAt(_focusDownX, _focusDownY);
+                }
+
+                _focusTapCandidate = false;
+                EndPinch();
+                break;
+            case MotionEventActions.Cancel:
+                _focusTapCandidate = false;
+                EndPinch();
+                break;
         }
 
         e.Handled = true;
+    }
+
+    private void BeginPinch(MotionEvent motionEvent)
+    {
+        if (motionEvent.PointerCount < 2)
+        {
+            _pinchActive = false;
+            return;
+        }
+
+        var dx = motionEvent.GetX(0) - motionEvent.GetX(1);
+        var dy = motionEvent.GetY(0) - motionEvent.GetY(1);
+        var distance = MathF.Sqrt(dx * dx + dy * dy);
+        if (distance < 1f)
+        {
+            _pinchActive = false;
+            return;
+        }
+
+        _pinchActive = true;
+        _pinchStartDistance = distance;
+        _pinchStartZoom = _linearZoom;
+    }
+
+    private void UpdatePinch(MotionEvent motionEvent)
+    {
+        if (!_pinchActive || motionEvent.PointerCount < 2)
+        {
+            return;
+        }
+
+        var dx = motionEvent.GetX(0) - motionEvent.GetX(1);
+        var dy = motionEvent.GetY(0) - motionEvent.GetY(1);
+        var distance = MathF.Sqrt(dx * dx + dy * dy);
+        if (distance < 1f)
+        {
+            return;
+        }
+
+        var scale = distance / _pinchStartDistance;
+        var target = Math.Clamp(_pinchStartZoom + (scale - 1f) * 0.85f, 0f, 1f);
+        ApplyLinearZoom(target);
+    }
+
+    private void EndPinch()
+    {
+        _pinchActive = false;
+        _pinchStartDistance = 1f;
+    }
+
+    private void ApplyLinearZoom(float linearZoom)
+    {
+        var clamped = Math.Clamp(linearZoom, 0f, 1f);
+        if (MathF.Abs(clamped - _linearZoom) < 0.002f)
+        {
+            return;
+        }
+
+        _linearZoom = clamped;
+        ApplyCurrentZoom();
+    }
+
+    private void ApplyCurrentZoom()
+    {
+        var cameraControl = _cameraControl;
+        if (cameraControl is null)
+        {
+            return;
+        }
+
+        try
+        {
+            cameraControl.SetLinearZoom(_linearZoom);
+        }
+        catch
+        {
+            // Some cameras do not support zoom, or zoom calls race with rebinding.
+        }
     }
 
     private void FocusAtCenter()
