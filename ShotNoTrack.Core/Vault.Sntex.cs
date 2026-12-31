@@ -205,11 +205,14 @@ public sealed partial class Vault
                                outerHeader,
                                outer.PaddedPlaintextLength))
                     {
-                        innerHeader = new byte[SntexFormat.InnerHeaderSize];
-                        reader.ReadExactly(innerHeader);
+                        innerHeader = ReadPortableInnerHeader(reader, out var innerHeaderSize);
                         var vaultConfig = ParsePortableInnerHeader(innerHeader, out var innerLength);
                         var slotRecordSize = vaultConfig.SlotRecordSize;
-                        ValidatePortableInnerLength(vaultConfig, slotRecordSize, innerLength);
+                        ValidatePortableInnerLength(
+                            vaultConfig,
+                            slotRecordSize,
+                            innerLength,
+                            innerHeaderSize);
                         if (innerLength > outer.PaddedPlaintextLength)
                         {
                             throw new InvalidDataException("Portable vault payload length exceeds outer length.");
@@ -246,7 +249,7 @@ public sealed partial class Vault
                         targetStream = null; // Owned by stagingVault.
 
                         slotBuffer = new byte[slotRecordSize];
-                        long consumedInner = SntexFormat.InnerHeaderSize;
+                        long consumedInner = innerHeaderSize;
                         for (var baseIndex = 0; baseIndex < vaultConfig.BaseCount; baseIndex++)
                         {
                             var baseHeader = ReadPortableBaseHeader(
@@ -373,9 +376,35 @@ public sealed partial class Vault
         }
     }
 
+    private static byte[] ReadPortableInnerHeader(SntexDecryptReader reader, out int headerSize)
+    {
+        var prefix = new byte[8];
+        reader.ReadExactly(prefix);
+        var magic = prefix.AsSpan(SntexFormat.InnerMagicOffset, SntexFormat.InnerMagic.Length);
+        if (magic.SequenceEqual(SntexFormat.InnerMagic))
+        {
+            headerSize = SntexFormat.InnerHeaderSize;
+        }
+        else if (magic.SequenceEqual(SntexFormat.InnerMagicV2))
+        {
+            headerSize = SntexFormat.InnerHeaderSizeV2;
+        }
+        else
+        {
+            CryptographicOperations.ZeroMemory(prefix);
+            throw new InvalidDataException("Unsupported or invalid portable vault payload header.");
+        }
+
+        var header = new byte[headerSize];
+        prefix.CopyTo(header, 0);
+        CryptographicOperations.ZeroMemory(prefix);
+        reader.ReadExactly(header.AsSpan(8));
+        return header;
+    }
+
     private static VaultConfig ParsePortableInnerHeader(byte[] innerHeader, out long innerLength)
     {
-        if (innerHeader.Length != SntexFormat.InnerHeaderSize)
+        if (innerHeader.Length < SntexFormat.InnerHeaderSize)
         {
             throw new InvalidDataException("Unsupported or invalid portable vault payload header.");
         }
@@ -384,10 +413,18 @@ public sealed partial class Vault
         var version = BinaryPrimitives.ReadUInt16LittleEndian(
             innerHeader.AsSpan(SntexFormat.InnerVersionOffset));
         byte kemMode;
-        if (magic.SequenceEqual(SntexFormat.InnerMagic) &&
-            version == SntexFormat.InnerFormatVersion)
+        var flags = VaultFlags.AutoMtimeObfuscation;
+        var argon2 = Argon2Parameters.Standard;
+        if (magic.SequenceEqual(SntexFormat.InnerMagic))
         {
-            // Legacy inner v1 reserved bytes 10..11; ML-KEM-768 is implied.
+            if (innerHeader.Length != SntexFormat.InnerHeaderSize ||
+                version != SntexFormat.InnerFormatVersion)
+            {
+                throw new InvalidDataException("Unsupported or invalid portable v1 header.");
+            }
+
+            // Legacy inner v1 reserved bytes 10..11; ML-KEM-768 and default
+            // Argon2id are implied.
             if (innerHeader[SntexFormat.InnerKemModeOffset] != 0 ||
                 innerHeader[SntexFormat.InnerReservedOffset] != 0)
             {
@@ -396,14 +433,33 @@ public sealed partial class Vault
 
             kemMode = SntexFormat.InnerKemModeMlKem768;
         }
-        else if (magic.SequenceEqual(SntexFormat.InnerMagicV2) &&
-                 version == SntexFormat.InnerFormatVersionV2)
+        else if (magic.SequenceEqual(SntexFormat.InnerMagicV2))
         {
+            if (innerHeader.Length != SntexFormat.InnerHeaderSizeV2 ||
+                version != SntexFormat.InnerFormatVersionV2)
+            {
+                throw new InvalidDataException("Unsupported or invalid portable v2 header.");
+            }
+
             kemMode = innerHeader[SntexFormat.InnerKemModeOffset];
             if (kemMode is not (SntexFormat.InnerKemModeMlKem768 or SntexFormat.InnerKemModeMlKem1024) ||
-                innerHeader[SntexFormat.InnerReservedOffset] != 0)
+                innerHeader[SntexFormat.InnerReservedOffset] != 0 ||
+                innerHeader.AsSpan(SntexFormat.InnerV2ReservedOffset, SntexFormat.InnerV2ReservedSize)
+                    .IndexOfAnyExcept((byte)0) >= 0)
             {
                 throw new InvalidDataException("Portable v2 header has an unsupported KEM mode or reserved field.");
+            }
+
+            argon2 = new Argon2Parameters(
+                BinaryPrimitives.ReadInt32LittleEndian(
+                    innerHeader.AsSpan(SntexFormat.InnerArgonMemoryOffset)),
+                BinaryPrimitives.ReadInt32LittleEndian(
+                    innerHeader.AsSpan(SntexFormat.InnerArgonIterationsOffset)),
+                BinaryPrimitives.ReadInt32LittleEndian(
+                    innerHeader.AsSpan(SntexFormat.InnerArgonParallelismOffset)));
+            if (!argon2.IsStandard)
+            {
+                flags |= VaultFlags.Argon2Custom;
             }
         }
         else
@@ -427,7 +483,6 @@ public sealed partial class Vault
             throw new InvalidDataException("Portable vault geometry or length is invalid.");
         }
 
-        var flags = VaultFlags.AutoMtimeObfuscation;
         if (kemMode == SntexFormat.InnerKemModeMlKem1024)
         {
             flags |= VaultFlags.MlKem1024;
@@ -437,14 +492,17 @@ public sealed partial class Vault
             (int)baseCountRaw,
             (int)slotsPerBaseRaw,
             (int)slotBodySizeRaw,
-            flags);
+            flags)
+        {
+            Argon2 = argon2,
+        };
         try
         {
             config.Validate();
         }
         catch (ArgumentOutOfRangeException ex)
         {
-            throw new InvalidDataException("Portable vault geometry is invalid.", ex);
+            throw new InvalidDataException("Portable vault geometry or Argon2 parameters are invalid.", ex);
         }
 
         innerLength = (long)innerLengthRaw;
@@ -454,9 +512,10 @@ public sealed partial class Vault
     private static void ValidatePortableInnerLength(
         VaultConfig config,
         int slotRecordSize,
-        long innerLength)
+        long innerLength,
+        int innerHeaderSize)
     {
-        if (innerLength < SntexFormat.InnerHeaderSize ||
+        if (innerLength < innerHeaderSize ||
             innerLength > SntexFormat.MaxPaddedPlaintextLength)
         {
             throw new InvalidDataException("Portable vault payload length is invalid.");
@@ -480,7 +539,7 @@ public sealed partial class Vault
                 config.PublicKeySize +
                 config.PrivateKeySize);
             expectedLength = checked(
-                SntexFormat.InnerHeaderSize +
+                innerHeaderSize +
                 slotBytes +
                 (long)config.BaseCount * baseHeaderBytes);
         }
@@ -518,9 +577,9 @@ public sealed partial class Vault
             var argonMemory = ReadPortableUInt32(reader, ref consumed, innerLength);
             var argonIterations = ReadPortableUInt32(reader, ref consumed, innerLength);
             var argonParallelism = ReadPortableUInt32(reader, ref consumed, innerLength);
-            if (argonMemory is < 8 * 1024 or > 256 * 1024 ||
-                argonIterations is < 1 or > 10 ||
-                argonParallelism is < 1 or > 16)
+            if (argonMemory is < VaultLayout.MinArgonMemoryKib or > VaultLayout.MaxArgonMemoryKib ||
+                argonIterations is < VaultLayout.MinArgonIterations or > VaultLayout.MaxArgonIterations ||
+                argonParallelism is < VaultLayout.MinArgonParallelism or > VaultLayout.MaxArgonParallelism)
             {
                 throw new InvalidDataException("Portable Base Argon2 parameters are unsupported.");
             }
@@ -612,9 +671,14 @@ public sealed partial class Vault
         }
     }
 
+    private bool UsePortableInnerV2 => Config.UsesMlKem1024 || Config.UsesCustomArgon2;
+
     private long ComputePortableInnerLength(IReadOnlyList<BaseHeader> baseHeaders)
     {
-        long length = SntexFormat.InnerHeaderSize;
+        var innerHeaderSize = UsePortableInnerV2
+            ? SntexFormat.InnerHeaderSizeV2
+            : SntexFormat.InnerHeaderSize;
+        long length = innerHeaderSize;
         var slotsPerBaseBytes = checked((long)Config.SlotsPerBase * Config.SlotRecordSize);
         for (var i = 0; i < baseHeaders.Count; i++)
         {
@@ -643,13 +707,14 @@ public sealed partial class Vault
 
     private byte[] BuildPortableInnerHeader(long innerLength)
     {
-        var header = new byte[SntexFormat.InnerHeaderSize];
+        var useV2 = UsePortableInnerV2;
+        var header = new byte[useV2 ? SntexFormat.InnerHeaderSizeV2 : SntexFormat.InnerHeaderSize];
         var useMlKem1024 = Config.UsesMlKem1024;
-        var magic = useMlKem1024 ? SntexFormat.InnerMagicV2 : SntexFormat.InnerMagic;
+        var magic = useV2 ? SntexFormat.InnerMagicV2 : SntexFormat.InnerMagic;
         magic.CopyTo(header.AsSpan(SntexFormat.InnerMagicOffset));
         BinaryPrimitives.WriteUInt16LittleEndian(
             header.AsSpan(SntexFormat.InnerVersionOffset),
-            useMlKem1024 ? SntexFormat.InnerFormatVersionV2 : SntexFormat.InnerFormatVersion);
+            useV2 ? SntexFormat.InnerFormatVersionV2 : SntexFormat.InnerFormatVersion);
         header[SntexFormat.InnerKemModeOffset] = useMlKem1024
             ? SntexFormat.InnerKemModeMlKem1024
             : SntexFormat.InnerKemModeMlKem768;
@@ -666,6 +731,19 @@ public sealed partial class Vault
         BinaryPrimitives.WriteUInt64LittleEndian(
             header.AsSpan(SntexFormat.InnerLengthOffset),
             (ulong)innerLength);
+        if (useV2)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(
+                header.AsSpan(SntexFormat.InnerArgonMemoryOffset),
+                Config.Argon2.MemoryKib);
+            BinaryPrimitives.WriteInt32LittleEndian(
+                header.AsSpan(SntexFormat.InnerArgonIterationsOffset),
+                Config.Argon2.Iterations);
+            BinaryPrimitives.WriteInt32LittleEndian(
+                header.AsSpan(SntexFormat.InnerArgonParallelismOffset),
+                Config.Argon2.Parallelism);
+        }
+
         return header;
     }
 

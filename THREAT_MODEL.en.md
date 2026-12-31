@@ -75,7 +75,7 @@ Shot No Track is a local-first, **plausible-deniability** encrypted camera proto
 | Copy vault file and read structure/media | v4 random-looking HeaderEnvelope; encrypted manifest/WAL/BaseHeaders; full Slot AEAD; random unused Slots | File size, ctime/atime, write timing, snapshots, and block-level diffs still leak activity patterns; weak Base passwords can be tested offline after HK is obtained |
 | Determine which Base/Slot was written | Encrypted random logical→physical Slot permutation per Base; no used markers; random unused records | Mapping is static for a Base's lifetime today; before/after block-level imaging can still locate changed regions |
 | Power loss during write/activation | Encrypted WAL with AEAD tag commit marker; ordered `Flush(true)`; idempotent replay; vault creation via temp file + atomic rename | Multi-Slot media write is not one transaction; relies on `fsync` and storage firmware honoring flushes; WAL is not replicated |
-| Offline Base-password guessing | Argon2id (m=32 MiB, t=3, p=4) with per-Base salt/KEK; unactivated Base key encrypted with a discarded random key | Parameters are public and conservative; consider raising Argon2 memory for high-value data; weak passwords remain guessable offline, especially after HK compromise |
+| Offline Base-password guessing | Argon2id with per-Base salt/KEK; Standard default m=32 MiB, t=3, p=4, or creation-time vault-wide Hardened m=64 MiB, t=4, p=4; unactivated Base key encrypted with a discarded random key | Parameters are public and conservative; Hardened raises offline-guessing cost but increases unlock/creation CPU and memory cost; weak passwords remain guessable offline, especially after HK compromise; automatic device benchmarking is not implemented |
 | Post-quantum risk | Per-Slot ML-KEM encapsulation of the shared AES key using vault-wide ML-KEM-768 by default or optional creation-time ML-KEM-1024; AES-256-GCM record encryption | ML-KEM uses BouncyCastle's managed implementation without an independent implementation/side-channel audit; ML-KEM-1024 is creation-only and increases slot-record size and CPU cost for key generation, encapsulation, and decapsulation; HK/recovery key remain symmetric 256-bit secrets |
 | Photo metadata (device/time/GPS etc.) | `JpegSanitizer` rebuilds JPEG before the in-process bridge: drops APPn/COM (EXIF/XMP/ICC/IPTC/comments/thumbnails) and post-EOI data, keeps only a minimal orientation tag (2–8); re-sanitizes on export | Export filenames include timestamps and Slot numbers; MP4 container metadata (`moov/mvhd/udta` creation time/encoder tags) is not yet sanitized; CameraX/system camera stack may keep temporary buffers |
 | Plaintext temporary video remnants | Startup synchronous sweep of `snt-rec-*.mp4`; wait for Finalize, close Recorder, then read/overwrite/delete; `OnDestroy` still handles Finalize with a 2-second fallback; Danger exit waits for cleanup completion with only a 30-second safety valve | Safety-valve/force-kill/failed cleanup relies on next-launch sweep; flash FTL/filesystem logs may retain old blocks |
@@ -147,13 +147,14 @@ Recovery key (stored externally) or Android Keystore (per-use auth / Android 10 
                   └─ HKDF(baseIndex) ──> encrypted BaseHeader (ML-KEM public key / encrypted private key)
 
 User password
-  └─ Argon2id(salt, m=32 MiB, t=3, p=4)
+  └─ Argon2id(salt, vault-wide params: Standard default m=32 MiB/t=3/p=4, or optional Hardened m=64 MiB/t=4/p=4)
        └─ KEK ──AES-256-GCM──> Base private key (ML-KEM-768 default, or ML-KEM-1024)
                                   └─ ML-KEM encapsulation ──> Slot shared key (AES-256)
                                                                └─ AES-256-GCM ──> Slot meta + body
 ```
 
 - Every Base gets a valid ML-KEM key pair at creation using the vault-wide mode; ML-KEM-768 is the default and ML-KEM-1024 can only be selected when creating a new vault via `VaultFlags.MlKem1024` (no post-creation switch; reset/activation and WAL manifest-flag transactions preserve or reject changes to the creation-only flag). An activated Base private key is encrypted with the password-derived KEK.
+- Argon2id parameters are vault-wide and creation-only: Standard (32 MiB, 3 iterations, 4 lanes) remains the default for backward compatibility; non-default parameters require `VaultFlags.Argon2Custom` and are stored in the encrypted manifest (offsets 28–39). Each BaseHeader keeps its own actual Argon2id parameters, so existing Bases continue to unlock with their original settings, while activation/reset uses the vault-wide setting. `ManifestFlags` journal recovery and `FlipMtimeObfuscationFlag` reject changing creation-only flags/parameters. `.sntex` Inner v2 (48-byte header) carries the vault-wide KEM mode and Argon2id defaults; Inner v1 imports as ML-KEM-768 with standard Argon2id.
 - An unactivated Base private key is encrypted with a 32-byte CSPRNG key immediately discarded; no password can unlock it, but its public key is valid. Writing needs only the public key, so writing to an unactivated Base silently and permanently loses the data.
 - **Activation = re-key**: because the discarded random key cannot be recovered, activation generates a new key pair, overwrites the public key, and refills every Slot in that Base with random bytes; pre-activation content becomes permanently unrecoverable. The UI must warn clearly.
 
@@ -231,7 +232,7 @@ An unused Slot's entire record is random bytes; without the Base private key, us
 4. **Cover traffic is still basic.** Screen-off randomizes Slot header padding, the journal region, and areas outside encrypted BaseHeaders, and obfuscates mtime; it does not write fake Slot records or hide real Slot-body block changes. Full use still needs cover writes, excluding backups/indexes/snapshots, and avoiding logs/temp files.
 5. **Power-loss recovery depends on `fsync` and storage behavior.** WAL is not a replicated/checksummed filesystem and cannot defend against flash firmware ignoring flushes, media/filesystem corruption, or malicious tampering; idle journal is indistinguishable from random bytes.
 6. **ML-KEM uses BouncyCastle's managed implementation** for Android availability; implementation, constant-time properties, and performance need auditing before production.
-7. **Argon2id parameters (m=32 MiB, t=3, p=4) are public and conservative.** Treating iteration counts as secret causes timing/brute-force/forgetting risks; high-value data should raise memory parameters and benchmark; use an independent keyfile/pepper if extra factors are needed.
+7. **Argon2id parameters are public and conservative; vault-wide hardening is selectable only at creation.** Standard is m=32 MiB, t=3, p=4; Hardened is m=64 MiB, t=4, p=4 (with the same public-parameter caveats). Hardened increases unlock/create time and memory use, which can be noticeable on low-performance devices; device-specific benchmarking remains future work. Use an independent keyfile/pepper if extra factors are needed.
 8. **Application-layer threat model.** Primarily resists an adversary who has the device but no password/only file access; does not claim to resist device imaging, screen recording, keyloggers, or coercion to disclose all passwords.
 9. **v4 hides fixed structure/layout but still has side channels.** File size, write timing, mtime/ctime, filesystem logs, snapshots, and block-level changes can leak activity patterns; hashes/lengths/layout values are no longer plaintext; weak Base passwords can be guessed offline after HK (recovery key/Keystore auth) is obtained.
 10. **v4 is incompatible with old development vaults.** v1/v2/v3 and pre-mapping v4 files cannot be opened; delete and recreate them.
@@ -258,6 +259,7 @@ An unused Slot's entire record is random bytes; without the Base private key, us
 ### Completed core milestones
 
 - [x] Fully managed ML-KEM-768 (default) and creation-time vault-wide ML-KEM-1024 (BouncyCastle) replacing RSA
+- [x] Vault-wide configurable Argon2id hardening (Standard default 32 MiB/3/4; Hardened 64 MiB/4/4 optional at creation; carried in `.sntex` Inner v2)
 - [x] Android CameraX photo/silent-video capture; JPEG metadata sanitization (capture + export)
 - [x] Configurable Base count / Slots per Base / Slot capacity (v4 encrypted manifest, randomized defaults, out-of-range warning)
 - [x] v4 random-looking header envelope: recovery key + optional Android Keystore binding with auto-upgrade; encrypted manifest/WAL/BaseHeaders
@@ -278,7 +280,7 @@ An unused Slot's entire record is random bytes; without the Base private key, us
 - [ ] Screen mask, background screen clearing, further reducing system/app logs and temporary files
 - [ ] Android instrumentation tests (Keystore/BiometricPrompt, Activity/UI, multi-touch hold-to-enable, temp-file lifecycle)
 - [ ] Streaming AEAD for video (reduce plaintext temp-file lifetime) and MP4 metadata sanitization
-- [ ] Argon2id parameter benchmarking and configurable hardening
+- [ ] Device-specific Argon2id automatic parameter benchmarking (configurable Standard/Hardened presets are implemented)
 
 #### Floating-window capture (foreground service)
 

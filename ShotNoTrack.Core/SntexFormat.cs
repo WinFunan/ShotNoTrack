@@ -35,6 +35,7 @@ internal static class SntexFormat
     public const int NonceSize = 12;
     public const int TagSize = 16;
     public const int InnerHeaderSize = 32;
+    public const int InnerHeaderSizeV2 = 48;
     public const long PaddingBucketSize = 64L * 1024;
     public const long MaxPaddedPlaintextLength = VaultLayout.MaxTotalSize + (64L * 1024 * 1024);
 
@@ -51,6 +52,11 @@ internal static class SntexFormat
     public const int InnerSlotsPerBaseOffset = 16;
     public const int InnerSlotBodySizeOffset = 20;
     public const int InnerLengthOffset = 24;
+    public const int InnerArgonMemoryOffset = 32;
+    public const int InnerArgonIterationsOffset = 36;
+    public const int InnerArgonParallelismOffset = 40;
+    public const int InnerV2ReservedOffset = 44;
+    public const int InnerV2ReservedSize = 4;
 
     public static byte[] BuildOuterHeader(byte[] salt, byte[] nonce, long paddedLength)
     {

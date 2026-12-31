@@ -9,8 +9,9 @@ namespace ShotNoTrack.Core;
 /// Manifest flags at offset 24. Bits other than the ones listed here are
 /// reserved and must be zero. Bit 0 enables automatic mtime obfuscation after
 /// writes and cover traffic; new vaults enable it by default. Bit 1 selects
-/// ML-KEM-1024 for every Base and Slot in the vault; it may only be chosen when
-/// creating a new vault and cannot be changed afterwards.
+/// ML-KEM-1024 for every Base and Slot in the vault. Bit 2 marks custom
+/// vault-wide Argon2id parameters stored in the encrypted manifest. Both are
+/// creation-only and cannot be changed afterwards.
 /// </summary>
 [Flags]
 public enum VaultFlags : uint
@@ -18,6 +19,7 @@ public enum VaultFlags : uint
     None = 0,
     AutoMtimeObfuscation = 1u << 0,
     MlKem1024 = 1u << 1,
+    Argon2Custom = 1u << 2,
 }
 
 /// <summary>
@@ -34,8 +36,19 @@ public sealed record VaultConfig(
         VaultLayout.DefaultSlotsPerBase,
         VaultLayout.DefaultSlotBodySize);
 
+    /// <summary>
+    /// Vault-wide Argon2id parameters used for newly created or re-keyed Base
+    /// headers. Defaults to the original Standard parameters. Non-default
+    /// values require <see cref="VaultFlags.Argon2Custom"/> and are persisted
+    /// in the encrypted manifest.
+    /// </summary>
+    public Argon2Parameters Argon2 { get; init; } = Argon2Parameters.Standard;
+
     public bool AutoMtimeObfuscation
         => (Flags & VaultFlags.AutoMtimeObfuscation) != 0;
+
+    public bool UsesCustomArgon2
+        => (Flags & VaultFlags.Argon2Custom) != 0;
 
     /// <summary>
     /// True when this vault uses the optional global ML-KEM-1024 mode instead
@@ -124,12 +137,28 @@ public sealed record VaultConfig(
                 $"Vault would be {TotalSize} bytes; the maximum is {VaultLayout.MaxTotalSize} bytes.");
         }
 
-        const VaultFlags knownFlags = VaultFlags.AutoMtimeObfuscation | VaultFlags.MlKem1024;
+        const VaultFlags knownFlags =
+            VaultFlags.AutoMtimeObfuscation |
+            VaultFlags.MlKem1024 |
+            VaultFlags.Argon2Custom;
         if ((Flags & ~knownFlags) != 0)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(Flags),
                 $"Unknown vault flag bits: 0x{(uint)(Flags & ~knownFlags):X8}.");
+        }
+
+        if (Argon2 is null)
+        {
+            throw new ArgumentOutOfRangeException(nameof(Argon2), "Argon2 parameters are required.");
+        }
+
+        Argon2.Validate();
+        if (UsesCustomArgon2 != !Argon2.IsStandard)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(Argon2),
+                "Non-standard Argon2 parameters require VaultFlags.Argon2Custom, and that flag requires non-standard parameters.");
         }
     }
 
@@ -153,6 +182,19 @@ public sealed record VaultConfig(
         BinaryPrimitives.WriteUInt32LittleEndian(
             manifest.AsSpan(VaultLayout.ManifestFlagsOffset),
             (uint)Flags);
+        if (UsesCustomArgon2)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(
+                manifest.AsSpan(VaultLayout.ManifestArgonMemoryOffset),
+                Argon2.MemoryKib);
+            BinaryPrimitives.WriteInt32LittleEndian(
+                manifest.AsSpan(VaultLayout.ManifestArgonIterationsOffset),
+                Argon2.Iterations);
+            BinaryPrimitives.WriteInt32LittleEndian(
+                manifest.AsSpan(VaultLayout.ManifestArgonParallelismOffset),
+                Argon2.Parallelism);
+        }
+
         return manifest;
     }
 
@@ -176,12 +218,28 @@ public sealed record VaultConfig(
             throw new InvalidDataException($"Unsupported vault format version: {version}.");
         }
 
+        var flags = (VaultFlags)BinaryPrimitives.ReadUInt32LittleEndian(
+            manifest[VaultLayout.ManifestFlagsOffset..]);
+        var argon2 = Argon2Parameters.Standard;
+        if ((flags & VaultFlags.Argon2Custom) != 0)
+        {
+            argon2 = new Argon2Parameters(
+                BinaryPrimitives.ReadInt32LittleEndian(
+                    manifest[VaultLayout.ManifestArgonMemoryOffset..]),
+                BinaryPrimitives.ReadInt32LittleEndian(
+                    manifest[VaultLayout.ManifestArgonIterationsOffset..]),
+                BinaryPrimitives.ReadInt32LittleEndian(
+                    manifest[VaultLayout.ManifestArgonParallelismOffset..]));
+        }
+
         var config = new VaultConfig(
             BinaryPrimitives.ReadInt32LittleEndian(manifest[VaultLayout.ManifestBaseCountOffset..]),
             BinaryPrimitives.ReadInt32LittleEndian(manifest[VaultLayout.ManifestSlotsPerBaseOffset..]),
             BinaryPrimitives.ReadInt32LittleEndian(manifest[VaultLayout.ManifestSlotBodySizeOffset..]),
-            (VaultFlags)BinaryPrimitives.ReadUInt32LittleEndian(
-                manifest[VaultLayout.ManifestFlagsOffset..]));
+            flags)
+        {
+            Argon2 = argon2,
+        };
         config.Validate();
         return config;
     }

@@ -75,7 +75,7 @@ Shot No Track 是一个本地优先、以**合理推诿（plausible deniability�
 | 复制 Vault 文件后读取结构/媒体 | v4 随机外观 HeaderEnvelope；加密 manifest/WAL/BaseHeader；Slot 全量 AEAD；未用 Slot 随机填充 | 文件大小、ctime/atime、写入时机、快照与块级差异仍可能泄露活动模式；弱 Base 密码在获得 HK 后可被离线尝试 |
 | 判断哪个 Base/Slot 被写过 | 每 Base 加密的随机逻辑→物理 Slot 排列；无明文 used 标记；未用记录随机字节 | 当前映射在一个 Base 生命周期内静态；块级前后镜像仍可定位变化区域 |
 | 写入/激活中断电 | 加密 WAL 提交标记（AEAD tag）；`Flush(true)` 顺序；回放幂等；Vault 创建临时文件 + 原子重命名 | 多 Slot 媒体写入不是单个事务；依赖底层 `fsync` 与存储固件不忽略 flush；WAL 非多副本 |
-| Base 密码离线猜测 | Argon2id（m=32 MiB, t=3, p=4）+ 每 Base 独立盐和 KEK；未激活 Base 私钥由丢弃的随机密钥加密 | 参数公开且偏保守；高价值数据建议提升 Argon2id 内存参数；弱密码仍可被离线尝试（尤其在获得 HK 后） |
+| Base 密码离线猜测 | Argon2id + 每 Base 独立盐和 KEK；默认标准 m=32 MiB, t=3, p=4，或创建时全局可选增强 m=64 MiB, t=4, p=4；未激活 Base 私钥由丢弃的随机密钥加密 | 参数公开且偏保守；增强模式提高离线猜测成本，但也会增加解锁/创建的 CPU 与内存开销；弱密码仍可被离线尝试（尤其在获得 HK 后）；尚未实现设备自动基准测试 |
 | 后量子风险 | 每 Slot 使用 Vault 全局 ML-KEM（默认 768，新建时可选 1024）封装共享密钥，AES-256-GCM 加密记录 | ML-KEM 使用 BouncyCastle 托管实现，尚未经过独立实现/侧信道审计；ML-KEM-1024 仅创建时可选，会增大 Slot 记录并提高密钥生成、封装与解封装的 CPU 开销；HK/恢复密钥仍是对称 256 位密钥 |
 | 照片携带设备/时间/GPS 等元数据 | `JpegSanitizer` 在进入进程内桥前重建 JPEG：丢弃 APPn/COM（EXIF/XMP/ICC/IPTC/注释/缩略图等）与 EOI 后数据，仅保留最小方向标签（2–8）；导出前再次清洗 | 导出文件名含时间戳与 Slot 编号；MP4 容器元数据（`moov/mvhd/udta` 创建时间/编码器标签等）尚未清洗；CameraX/系统相机栈仍可能保留临时缓冲 |
 | 明文视频临时文件残留 | 启动时同步清扫 `snt-rec-*.mp4`；等待 Finalize 后关闭 Recorder 再读取/覆写/删除；`OnDestroy` 保留 Finalize 处理并带 2 秒兜底；Danger 退出以清理完成为条件，仅保留 30 秒安全阀 | 安全阀/强杀/清理失败依赖下次启动清扫；闪存 FTL/文件系统日志可能保留旧数据块 |
@@ -147,13 +147,14 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
                  └─ HKDF(baseIndex) ──> 加密 BaseHeader（ML-KEM 公钥/加密私钥）
 
 用户密码
-  └─ Argon2id(salt, m=32 MiB, t=3, p=4)
+  └─ Argon2id(salt, Vault 全局参数：默认标准 m=32 MiB/t=3/p=4，或创建时可选增强 m=64 MiB/t=4/p=4)
        └─ KEK ──AES-256-GCM──> Base 私钥 (ML-KEM-768 默认，或 ML-KEM-1024)
                                    └─ ML-KEM 封装 ──> Slot 共享密钥 (AES-256)
                                                         └─ AES-256-GCM ──> Slot meta + body
 ```
 
 - 每个 Base 创建时按 Vault 全局模式生成合法 ML-KEM 密钥对；默认 ML-KEM-768，新建 Vault 时可通过 `VaultFlags.MlKem1024` 选择全局 ML-KEM-1024（创建后不可切换；重置/激活与 WAL 清单 flags 事务会保留或拒绝修改该创建时标志）；已激活 Base 私钥由用户密码派生的 KEK 加密。
+- Argon2id 参数为 Vault 全局且仅创建时可配置：标准模式（32 MiB、3 次、4 路）保持为默认以兼容旧 Vault；非默认参数需要 `VaultFlags.Argon2Custom` 并写入加密清单（偏移 28–39）。每个 BaseHeader 保留自己的实际 Argon2id 参数，因此已有 Base 继续按原参数解锁，而激活/重置使用 Vault 全局设置。`ManifestFlags` 日志恢复与 `FlipMtimeObfuscationFlag` 拒绝修改创建时标志/参数。`.sntex` Inner v2（48 字节头）携带 Vault 全局 KEM 模式与 Argon2id 默认值；v1 导入为 ML-KEM-768 + 标准 Argon2id。
 - 未激活 Base 私钥由一个 CSPRNG 生成后立即丢弃的 32 字节密钥加密；没有密码能解开它，但公钥仍合法；写入只需要 Base 公钥，因此写入未激活 Base 会静默永久丢失。
 - **激活 = re-key**：因为已丢弃的随机密钥无法恢复，激活操作生成新密钥对、覆盖公钥、把该 Base 所有 Slot 重填随机；激活前写入内容永久作废，UI 必须明确警告。
 
@@ -231,7 +232,7 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 4. **封面流量仍是基础形态。** 默认息屏随机改写 Slot 元数据随机填充区、Journal 区域（以及加密 BaseHeader 之外的布局）并混淆 mtime；不写入假 Slot 记录，也无法掩盖真实 Slot body 的块级变化。完整使用仍需 cover write、排除备份/索引/快照、避免日志与临时文件。
 5. **断电恢复依赖底层 `fsync` 与存储设备行为。** WAL 非多副本/校验文件系统，无法防御闪存固件忽略 flush、存储介质/文件系统损坏或恶意篡改；空闲 Journal 与随机字节不可区分。
 6. **ML-KEM 使用 BouncyCastle 托管实现。** 为了 Android 可用；生产前需要审计实现、常量时间属性与性能。
-7. **Argon2id 参数（m=32 MiB, t=3, p=4）公开且偏保守。** 把迭代数当秘密会带来时序/参数暴力/遗忘风险；高价值数据建议提升内存参数并做基准测试；需要额外因子时用独立 keyfile/pepper。
+7. **Argon2id 参数公开且偏保守；全局增强仅创建时可选。** 标准为 m=32 MiB, t=3, p=4；增强为 m=64 MiB, t=4, p=4（同样遵循参数公开原则）。增强会提高解锁/创建时间与内存占用，低性能设备上可能明显变慢；设备级自动基准测试仍为后续工作。需要额外因子时用独立 keyfile/pepper。
 8. **应用层威胁模型。** 主要对抗“拿到设备但没有密码/只能看文件”的对手；不承诺对抗镜像存储、录屏、键盘记录或强制交出所有密码的对手。
 9. **v4 隐藏固定结构与布局，但仍存在侧信道。** 文件大小、写入时机、mtime/ctime、文件系统日志、快照与块级变化仍可能泄露活动模式；哈希/长度/布局值不再明文出现；弱 Base 密码在获得 HK（恢复密钥/Keystore 授权）后仍可离线尝试。
 10. **v4 不兼容旧开发版 Vault。** v1/v2/v3 及引入逻辑 Slot 映射前的旧 v4 开发版文件无法打开，需要删除后重建。
@@ -258,6 +259,7 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 ### 已完成的核心里程碑
 
 - [x] 全托管 ML-KEM-768（默认）与创建时全局可选 ML-KEM-1024（BouncyCastle）替换 RSA
+- [x] Vault 全局可配置 Argon2id 增强（默认标准 32 MiB/3/4；创建时可选增强 64 MiB/4/4；由 `.sntex` Inner v2 携带）
 - [x] Android CameraX 照片/无声视频采集；JPEG 元数据脱敏（拍摄 + 导出）
 - [x] 可配置 Base 数量/每 Base Slot 数/Slot 容量（v4 加密清单、随机默认范围与越界警告）
 - [x] v4 随机外观头封装：恢复密钥 + 可选 Android Keystore 绑定 + 自动升级；加密 manifest/WAL/BaseHeader
@@ -278,7 +280,7 @@ Journal payload 大小为 `max(slotRecordSize, baseHeaderRecordSize, 4)` 字节�
 - [ ] 屏幕遮罩、后台切换清屏、进一步减少系统/应用日志与临时文件
 - [ ] Android instrumentation tests（Keystore/BiometricPrompt、Activity/UI、多点触控按住使能、临时文件时序）
 - [ ] 视频流式 AEAD 落地（减少明文临时文件生命周期）与 MP4 元数据清洗
-- [ ] Argon2id 参数基准与可配置提升
+- [ ] Argon2id 设备自适应参数基准测试（标准/增强可配置预设已实现）
 
 #### 悬浮窗拍摄（前台服务）
 

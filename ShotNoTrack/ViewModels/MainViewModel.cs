@@ -49,6 +49,7 @@ public partial class MainViewModel : ViewModelBase
     private int _selectedSimplePresetIndex;
     private bool _isSimpleModeSelected;
     private bool _isMlKem1024Selected;
+    private bool _useHardenedArgon2;
     private bool _pendingSimpleModeCreate;
     private bool _isSimpleModeActive;
     private bool _isSimpleModeReady;
@@ -430,6 +431,43 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsMlKem1024Selected));
         OnPropertyChanged(nameof(IsMlKem768Selected));
         OnPropertyChanged(nameof(KemModeSummary));
+    }
+
+    public bool IsArgon2StandardSelected
+    {
+        get => !_useHardenedArgon2;
+        set
+        {
+            if (value)
+            {
+                SetArgon2Hardened(false);
+            }
+        }
+    }
+
+    public bool IsArgon2HardenedSelected
+    {
+        get => _useHardenedArgon2;
+        set => SetArgon2Hardened(value);
+    }
+
+    public string Argon2Summary => L.Argon2Summary(
+        IsArgon2HardenedSelected ? L.Argon2HardenedLabel : L.Argon2StandardLabel);
+
+    private Argon2Parameters SelectedArgon2Parameters =>
+        _useHardenedArgon2 ? Argon2Parameters.Hardened : Argon2Parameters.Standard;
+
+    private void SetArgon2Hardened(bool value)
+    {
+        if (_useHardenedArgon2 == value)
+        {
+            return;
+        }
+
+        _useHardenedArgon2 = value;
+        OnPropertyChanged(nameof(IsArgon2HardenedSelected));
+        OnPropertyChanged(nameof(IsArgon2StandardSelected));
+        OnPropertyChanged(nameof(Argon2Summary));
     }
 
     public bool IsSimplePresetLight
@@ -2170,6 +2208,7 @@ public partial class MainViewModel : ViewModelBase
         SlotsPerBaseText = config.SlotsPerBase.ToString();
         SlotSizeKibText = (config.SlotBodySize / 1024).ToString();
         SetMlKem1024Selected(config.UsesMlKem1024);
+        SetArgon2Hardened(!config.Argon2.IsStandard);
         RebuildBases(config.BaseCount);
     }
 
@@ -2193,11 +2232,19 @@ public partial class MainViewModel : ViewModelBase
                 flags |= VaultFlags.MlKem1024;
             }
 
+            if (_useHardenedArgon2)
+            {
+                flags |= VaultFlags.Argon2Custom;
+            }
+
             var parsed = new VaultConfig(
                 baseCount,
                 slotsPerBase,
                 checked(slotSizeKib * 1024),
-                flags);
+                flags)
+            {
+                Argon2 = SelectedArgon2Parameters,
+            };
             parsed.Validate();
             config = parsed;
             return true;
@@ -2687,10 +2734,22 @@ public partial class MainViewModel : ViewModelBase
             try
             {
                 config = SimpleModeConstants.CreateConfig(_selectedSimplePresetIndex);
+                var flags = config.Flags;
                 if (_isMlKem1024Selected)
                 {
-                    config = config with { Flags = config.Flags | VaultFlags.MlKem1024 };
+                    flags |= VaultFlags.MlKem1024;
                 }
+
+                if (_useHardenedArgon2)
+                {
+                    flags |= VaultFlags.Argon2Custom;
+                }
+
+                config = config with
+                {
+                    Flags = flags,
+                    Argon2 = SelectedArgon2Parameters,
+                };
             }
             catch
             {
@@ -5896,6 +5955,7 @@ public partial class MainViewModel : ViewModelBase
         _isSimpleModeSelected = false;
         _selectedSimplePresetIndex = 0;
         SetMlKem1024Selected(false);
+        SetArgon2Hardened(false);
         OnPropertyChanged(nameof(IsSimpleModeSelected));
         OnPropertyChanged(nameof(IsAdvancedModeSelected));
         OnPropertyChanged(nameof(IsSimplePresetLight));
@@ -6076,6 +6136,7 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(OobePasswordPageHint));
         OnPropertyChanged(nameof(OobePasswordFieldLabel));
         OnPropertyChanged(nameof(KemModeSummary));
+        OnPropertyChanged(nameof(Argon2Summary));
         OnPropertyChanged(nameof(IsSimpleModeAvailable));
         OnPropertyChanged(nameof(IsSimpleModeUnavailable));
         OnPropertyChanged(nameof(SimpleBufferUsageText));

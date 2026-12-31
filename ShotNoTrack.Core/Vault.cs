@@ -1287,15 +1287,16 @@ public sealed partial class Vault : IDisposable
         }
 
         var salt = RandomNumberGenerator.GetBytes(16);
+        var argon2 = Config.Argon2;
         byte[] key;
         if (hasPassword)
         {
             key = VaultCrypto.DeriveKey(
                 passwordUtf8,
                 salt,
-                VaultLayout.DefaultArgonMemoryKib,
-                VaultLayout.DefaultArgonIterations,
-                VaultLayout.DefaultArgonParallelism);
+                argon2.MemoryKib,
+                argon2.Iterations,
+                argon2.Parallelism);
         }
         else
         {
@@ -1315,9 +1316,9 @@ public sealed partial class Vault : IDisposable
             {
                 PublicKey = publicKey,
                 Salt = salt,
-                ArgonMemoryKib = VaultLayout.DefaultArgonMemoryKib,
-                ArgonIterations = VaultLayout.DefaultArgonIterations,
-                ArgonParallelism = VaultLayout.DefaultArgonParallelism,
+                ArgonMemoryKib = argon2.MemoryKib,
+                ArgonIterations = argon2.Iterations,
+                ArgonParallelism = argon2.Parallelism,
                 PrivateNonce = nonce,
                 PrivateCiphertext = ciphertext,
                 PrivateTag = tag,
@@ -1390,9 +1391,9 @@ public sealed partial class Vault : IDisposable
         var argonMemory = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_ArgonMemory));
         var argonIterations = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_ArgonIterations));
         var argonParallelism = BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(VaultLayout.B_ArgonParallelism));
-        if (argonMemory is < 8 * 1024 or > 256 * 1024 ||
-            argonIterations is < 1 or > 10 ||
-            argonParallelism is < 1 or > 16)
+        if (argonMemory is < VaultLayout.MinArgonMemoryKib or > VaultLayout.MaxArgonMemoryKib ||
+            argonIterations is < VaultLayout.MinArgonIterations or > VaultLayout.MaxArgonIterations ||
+            argonParallelism is < VaultLayout.MinArgonParallelism or > VaultLayout.MaxArgonParallelism)
         {
             throw new InvalidDataException("Unsupported Argon2 parameters.");
         }
@@ -1691,7 +1692,10 @@ public sealed partial class Vault : IDisposable
                     }
 
                     var newFlags = (VaultFlags)BinaryPrimitives.ReadUInt32LittleEndian(payload);
-                    const VaultFlags knownFlags = VaultFlags.AutoMtimeObfuscation | VaultFlags.MlKem1024;
+                    const VaultFlags knownFlags =
+                        VaultFlags.AutoMtimeObfuscation |
+                        VaultFlags.MlKem1024 |
+                        VaultFlags.Argon2Custom;
                     if ((newFlags & ~knownFlags) != 0 ||
                         (newFlags & ~VaultFlags.AutoMtimeObfuscation) !=
                             (Config.Flags & ~VaultFlags.AutoMtimeObfuscation))
@@ -1776,7 +1780,10 @@ public sealed partial class Vault : IDisposable
 
                 var newFlags = (VaultFlags)BinaryPrimitives.ReadUInt32LittleEndian(payload);
                 const VaultFlags mutableFlags = VaultFlags.AutoMtimeObfuscation;
-                const VaultFlags knownFlags = VaultFlags.AutoMtimeObfuscation | VaultFlags.MlKem1024;
+                const VaultFlags knownFlags =
+                    VaultFlags.AutoMtimeObfuscation |
+                    VaultFlags.MlKem1024 |
+                    VaultFlags.Argon2Custom;
                 if ((newFlags & ~knownFlags) != 0)
                 {
                     throw new InvalidDataException("Unknown vault flags in journal.");

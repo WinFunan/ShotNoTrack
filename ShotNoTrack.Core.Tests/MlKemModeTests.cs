@@ -42,6 +42,90 @@ public sealed class MlKemModeTests : IDisposable
     }
 
     [Fact]
+    public void VaultConfig_Argon2DefaultsToStandardAndSupportsHardenedCustomManifest()
+    {
+        Assert.True(Argon2Parameters.Standard.IsStandard);
+        Assert.Equal(32 * 1024, Argon2Parameters.Standard.MemoryKib);
+        Assert.Equal(3, Argon2Parameters.Standard.Iterations);
+        Assert.Equal(4, Argon2Parameters.Standard.Parallelism);
+        Assert.False(Argon2Parameters.Hardened.IsStandard);
+        Assert.Equal(64 * 1024, Argon2Parameters.Hardened.MemoryKib);
+        Assert.Equal(4, Argon2Parameters.Hardened.Iterations);
+        Assert.Equal(4, Argon2Parameters.Hardened.Parallelism);
+
+        var defaultConfig = new VaultConfig(2, 3, VaultLayout.MinSlotBodySize);
+        Assert.False(defaultConfig.UsesCustomArgon2);
+        Assert.Equal(Argon2Parameters.Standard, defaultConfig.Argon2);
+
+        var custom = new Argon2Parameters(8 * 1024, 1, 1);
+        var customConfig = new VaultConfig(
+            2,
+            3,
+            VaultLayout.MinSlotBodySize,
+            VaultFlags.AutoMtimeObfuscation | VaultFlags.Argon2Custom)
+        {
+            Argon2 = custom,
+        };
+        customConfig.Validate();
+        var parsed = VaultConfig.Parse(customConfig.ToManifest());
+        Assert.True(parsed.UsesCustomArgon2);
+        Assert.Equal(custom, parsed.Argon2);
+
+        var incomplete = new VaultConfig(2, 3, VaultLayout.MinSlotBodySize)
+        {
+            Argon2 = custom,
+        };
+        Assert.Throws<ArgumentOutOfRangeException>(() => incomplete.Validate());
+
+        var redundantFlag = new VaultConfig(
+            2,
+            3,
+            VaultLayout.MinSlotBodySize,
+            VaultFlags.AutoMtimeObfuscation | VaultFlags.Argon2Custom);
+        Assert.Throws<ArgumentOutOfRangeException>(() => redundantFlag.Validate());
+
+        var legacyManifest = defaultConfig.ToManifest();
+        var legacyParsed = VaultConfig.Parse(legacyManifest);
+        Assert.False(legacyParsed.UsesCustomArgon2);
+        Assert.Equal(Argon2Parameters.Standard, legacyParsed.Argon2);
+    }
+
+    [Fact]
+    public void Vault_CustomArgon2PersistsAndAppliesToActivation()
+    {
+        var path = Path.Combine(_tempDirectory, "vault-argon2.snt");
+        var custom = new Argon2Parameters(8 * 1024, 1, 1);
+        var config = new VaultConfig(
+            2,
+            2,
+            VaultLayout.MinSlotBodySize,
+            VaultFlags.AutoMtimeObfuscation | VaultFlags.Argon2Custom)
+        {
+            Argon2 = custom,
+        };
+        string recoveryCode;
+        using (var vault = Vault.Create(path, "base0-pass", 0, config))
+        {
+            recoveryCode = vault.TakeRecoveryCode();
+            Assert.True(vault.Config.UsesCustomArgon2);
+            Assert.Equal(custom, vault.Config.Argon2);
+            vault.SaveSlot(0, 0, Encoding.UTF8.GetBytes("argon-secret"), SlotMediaType.Text);
+            vault.ActivateBase(1, "base1-pass");
+            vault.SaveSlot(1, 0, Encoding.UTF8.GetBytes("base1-argon"), SlotMediaType.Text);
+        }
+
+        using (var reopened = Vault.Open(path, recoveryCode))
+        {
+            Assert.True(reopened.Config.UsesCustomArgon2);
+            Assert.Equal(custom, reopened.Config.Argon2);
+            using var base0 = reopened.UnlockBase(0, "base0-pass");
+            Assert.Equal("argon-secret", Encoding.UTF8.GetString(base0.ReadSlot(0)));
+            using var base1 = reopened.UnlockBase(1, "base1-pass");
+            Assert.Equal("base1-argon", Encoding.UTF8.GetString(base1.ReadSlot(0)));
+        }
+    }
+
+    [Fact]
     public void MlKem1024Vault_RoundTripsSlotsShardsActivationAndReopen()
     {
         var path = Path.Combine(_tempDirectory, "vault-1024.snt");
@@ -95,11 +179,15 @@ public sealed class MlKemModeTests : IDisposable
     public void MlKem1024Vault_CrashRecoveryAfterFlipMtimePreservesKemFlag()
     {
         var path = Path.Combine(_tempDirectory, "vault-1024-crash.snt");
+        var customArgon = new Argon2Parameters(8 * 1024, 1, 1);
         var config = new VaultConfig(
             1,
             2,
             VaultLayout.MinSlotBodySize,
-            VaultFlags.AutoMtimeObfuscation | VaultFlags.MlKem1024);
+            VaultFlags.AutoMtimeObfuscation | VaultFlags.MlKem1024 | VaultFlags.Argon2Custom)
+        {
+            Argon2 = customArgon,
+        };
         string recoveryCode;
         using (var vault = Vault.Create(path, "pw", 0, config))
         {
@@ -127,6 +215,8 @@ public sealed class MlKemModeTests : IDisposable
 
         using var reopened = Vault.Open(path, recoveryCode);
         Assert.True(reopened.Config.UsesMlKem1024);
+        Assert.True(reopened.Config.UsesCustomArgon2);
+        Assert.Equal(customArgon, reopened.Config.Argon2);
         Assert.False(reopened.Config.AutoMtimeObfuscation);
         using var base0 = reopened.UnlockBase(0, "pw");
         Assert.Equal("survives", Encoding.UTF8.GetString(base0.ReadSlot(0)));

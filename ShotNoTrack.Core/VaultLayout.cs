@@ -114,6 +114,11 @@ public static class VaultLayout
     public const int ManifestSlotsPerBaseOffset = 16;
     public const int ManifestSlotBodySizeOffset = 20;
     public const int ManifestFlagsOffset = 24;
+    // Present only when VaultFlags.Argon2Custom is set; otherwise these
+    // reserved manifest bytes stay random for compatibility/indistinguishability.
+    public const int ManifestArgonMemoryOffset = 28;
+    public const int ManifestArgonIterationsOffset = 32;
+    public const int ManifestArgonParallelismOffset = 36;
     public const int ManifestVersion = 4;
     public static ReadOnlySpan<byte> ManifestMagic => "SNTVAULT"u8;
 
@@ -240,6 +245,13 @@ public static class VaultLayout
     public const int AesKeySize = 32;
     public const int AesNonceSize = 12;
     public const int AesTagSize = 16;
+
+    public const int MinArgonMemoryKib = 8 * 1024;
+    public const int MaxArgonMemoryKib = 256 * 1024;
+    public const int MinArgonIterations = 1;
+    public const int MaxArgonIterations = 10;
+    public const int MinArgonParallelism = 1;
+    public const int MaxArgonParallelism = 16;
 
     public const int DefaultArgonMemoryKib = 32 * 1024;
     public const int DefaultArgonIterations = 3;

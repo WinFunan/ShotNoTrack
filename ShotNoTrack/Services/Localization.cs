@@ -1711,6 +1711,24 @@ public sealed class Localization : INotifyPropertyChanged
         "切换到 ML-KEM-1024 后，创建 Vault、解锁以及每次保存和读取都会明显变慢，低性能设备上的等待和卡顿会更明显。该选择仅对当前新建的 Vault 生效，创建后无法更改。",
         "Switching to ML-KEM-1024 makes vault creation, unlocking, and every save/read noticeably slower; waiting and lag will be more noticeable on low-performance devices. This choice applies only to the vault being created and cannot be changed later.");
 
+    public string OobeArgon2Heading => Pick("密码派生强度（Argon2id）", "Password hashing strength (Argon2id)");
+
+    public string OobeArgon2Hint => Pick(
+        "为新 Vault 选择密码派生强度；默认使用标准模式，创建后不能更改。",
+        "Choose the password hashing strength for the new vault; standard is the default and cannot be changed after creation.");
+
+    public string Argon2StandardLabel => Pick("标准（32 MiB）", "Standard (32 MiB)");
+
+    public string Argon2HardenedLabel => Pick("增强（64 MiB）", "Enhanced (64 MiB)");
+
+    public string Argon2Summary(string mode) => Pick(
+        $"密码派生：{mode}",
+        $"Password hashing: {mode}");
+
+    public string Argon2HardenedWarning => Pick(
+        "增强密码派生会增加创建 Vault、解锁、激活或重置相册时的等待时间，低性能设备上更明显。该选择仅对当前新建的 Vault 生效，创建后无法更改。",
+        "Enhanced password hashing makes vault creation, unlocking, activating, or resetting albums slower, especially on low-performance devices. This choice applies only to the vault being created and cannot be changed later.");
+
     public string SimpleModeOption => Pick("简易模式", "Simple mode");
 
     public string AdvancedModeOption => Pick("高级模式", "Advanced mode");

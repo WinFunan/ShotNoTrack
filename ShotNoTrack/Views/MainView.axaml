@@ -1127,6 +1127,27 @@
                                                    TextWrapping="Wrap" />
                                     </Border>
                                 </StackPanel>
+                                <Border Height="1" Background="{DynamicResource DividerBrush}" />
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{Binding L.OobeArgon2Heading}" Classes="section-title" />
+                                    <TextBlock Text="{Binding L.OobeArgon2Hint}"
+                                               Classes="caption"
+                                               TextWrapping="Wrap" />
+                                    <RadioButton GroupName="OobeArgon2"
+                                                 Content="{Binding L.Argon2StandardLabel}"
+                                                 IsChecked="{Binding IsArgon2StandardSelected, Mode=TwoWay}" />
+                                    <RadioButton GroupName="OobeArgon2"
+                                                 Content="{Binding L.Argon2HardenedLabel}"
+                                                 IsChecked="{Binding IsArgon2HardenedSelected, Mode=TwoWay}" />
+                                    <Border Classes="notice-warning"
+                                            Padding="12,10"
+                                            CornerRadius="12"
+                                            IsVisible="{Binding IsArgon2HardenedSelected}">
+                                        <TextBlock Text="{Binding L.Argon2HardenedWarning}"
+                                                   FontSize="13"
+                                                   TextWrapping="Wrap" />
+                                    </Border>
+                                </StackPanel>
                             </StackPanel>
 
                             <!-- Step 3: Initialize Base 00 / main album -->
@@ -1582,6 +1603,7 @@
         <!-- Create vault confirmation -->
         <Border IsVisible="{Binding IsCreateConfirmVisible}" Background="{DynamicResource ScrimBrush}">
             <Border Classes="dialog">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" MaxHeight="560">
                 <StackPanel Spacing="16">
                     <TextBlock Text="{Binding L.CreateConfirmTitle}" Classes="dialog-title" />
                     <TextBlock Text="{Binding CreateConfirmSummary}" Classes="secondary" TextWrapping="Wrap" />
@@ -1592,11 +1614,23 @@
                                Classes="secondary"
                                FontWeight="SemiBold"
                                TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Argon2Summary}"
+                               Classes="secondary"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap" />
                     <Border Classes="notice-warning"
                             Padding="12,10"
                             CornerRadius="12"
                             IsVisible="{Binding IsMlKem1024Selected}">
                         <TextBlock Text="{Binding L.Kem1024PerformanceWarning}"
+                                   FontSize="13"
+                                   TextWrapping="Wrap" />
+                    </Border>
+                    <Border Classes="notice-warning"
+                            Padding="12,10"
+                            CornerRadius="12"
+                            IsVisible="{Binding IsArgon2HardenedSelected}">
+                        <TextBlock Text="{Binding L.Argon2HardenedWarning}"
                                    FontSize="13"
                                    TextWrapping="Wrap" />
                     </Border>
@@ -1630,6 +1664,7 @@
                                 Classes="primary" />
                     </StackPanel>
                 </StackPanel>
+                </ScrollViewer>
             </Border>
         </Border>
 

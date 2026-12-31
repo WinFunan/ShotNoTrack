@@ -53,7 +53,7 @@
 - `Vault.cs`：Vault 创建/打开/解锁/关闭、Base 生命周期、Slot 读写与 WAL 恢复。
 - `VaultLayout.cs`：`VaultEnvelopeProfile`（Standard/Windows）、512 字节头封装布局、CNG 槽常量、
   `VaultFileTimestampObfuscation`。
-- `VaultCrypto.cs` / `MlKem.cs` / `SecureMemory.cs`：HKDF、Argon2id、ML-KEM-768（默认）/ ML-KEM-1024（仅创建时全局可选）、AES-256-GCM、
+- `VaultCrypto.cs` / `MlKem.cs` / `Argon2Parameters.cs` / `SecureMemory.cs`：HKDF、Argon2id 参数配置、ML-KEM-768（默认）/ ML-KEM-1024（仅创建时全局可选）、AES-256-GCM、
   固定缓冲与清零。
 - `VaultHeaderSession.cs`：头密钥 HK 的驻留、认证缓存与平台密钥保护协作。
 - `JpegSanitizer.cs` / `ShardedMediaFormat.cs` / `MediaSlotSizing.cs`：JPEG 元数据清洗与大媒体分片。
@@ -112,7 +112,7 @@
 所有命令在仓库根目录执行。
 
 ```powershell
-# Core 测试（当前基线 89 项；修改 Core 时必须通过）
+# Core 测试（当前基线 92 项；修改 Core 时必须通过）
 dotnet test ShotNoTrack.Core.Tests/ShotNoTrack.Core.Tests.csproj -c Release
 
 # 确定性模糊测试压力运行（倍率 1–100；CI 默认 1）
@@ -228,18 +228,25 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
    - `.sntex` 只能使用一次性交换密钥、整 Vault 交换与单次流式 AES-256-GCM；共享 UI 已在
      设置页和锁定页提供导入/导出入口，但仍不要擅自增加可复用密钥、口令模式或部分导出，
      除非任务明确要求并经过设计讨论。导出的一次性密钥只显示一次并要求确认已保存，导入前必须
-     确认目标位置的覆盖风险。Inner v1 固定 ML-KEM-768；Inner v2（`SNTEXPV2`）在保留字节中
-     携带全局 KEM 模式，导入时必须恢复 `VaultFlags.MlKem1024`，导出 1024 Vault 必须写 v2。
+     确认目标位置的覆盖风险。Inner v1（32 字节头）固定 ML-KEM-768 + 标准 Argon2id；Inner v2
+     （`SNTEXPV2`，48 字节头）携带全局 KEM 模式与 Vault 级 Argon2id 参数，导入时必须恢复
+     `VaultFlags.MlKem1024` / `VaultFlags.Argon2Custom` 与对应配置；导出标准 768+标准 Argon 继续写
+     v1，1024 或非标准 Argon 必须写 v2。
    - ML-KEM 模式是 Vault 全局、仅创建时可选项：默认 `ML-KEM-768`，新建时可通过
      `VaultFlags.MlKem1024` 选择 `ML-KEM-1024`；清单 flags 位于加密 manifest 中，创建后不得在
      设置/高级模式/WAL `ManifestFlags` 中切换（仅 `AutoMtimeObfuscation` 可变）。Slot 几何必须
      通过 `VaultConfig` 的 KEM 相关属性计算：768 的 SlotHeader 为 1280 字节，1024 为 1760 字节；
-     BaseHeader 固定大小已能容纳两者。OOBE 选择 1024 时必须立即显示明确的性能警告，创建确认框
-     再次提示。
+     BaseHeader 固定大小已能容纳两者。
+   - Argon2id 参数同样是 Vault 全局、仅创建时可配置：默认 `Argon2Parameters.Standard`（32 MiB、
+     3 次、4 路）兼容旧 Vault；非默认参数必须设置 `VaultFlags.Argon2Custom` 并写入加密 manifest
+     偏移 28–39（`VaultConfig.Argon2` 属性，非位置构造参数以保持二进制兼容）。每个 BaseHeader
+     继续保存自己的实际 Argon2id 参数；WAL `ManifestFlags` 恢复与 `FlipMtimeObfuscationFlag`
+     不得改变创建时 flag/参数。OOBE 选择 `ML-KEM-1024` 或 Argon2id 增强预设时都必须立即显示明确
+     性能警告，创建确认框再次提示；创建后不得在设置中切换。
    - `ShotNoTrack.Core` NuGet 包必须保持向后兼容：不要删除/重命名既有公开类型、方法、构造函数、
-     属性或改变既有 `VaultLayout` 常量数值；旧版 768 Vault（无 `ML-KEM-1024` flag）、旧 `.snt`/
-     `.sntw` 文件与 v1 `.sntex` 必须继续可读/可导入；新能力只通过新增成员与可选 flag 扩展，旧版
-     768 导出继续写 v1，1024 才写 v2。
+     属性或改变既有 `VaultLayout` 常量数值；旧版 768 Vault（无新 flag，Argon2 默认参数）、旧
+     `.snt`/`.sntw` 文件与 v1 `.sntex` 必须继续可读/可导入；新能力只通过新增成员与可选 flag 扩展，
+     标准 768+标准 Argon 导出继续写 v1，其他新配置才写 v2。
    - 导出的 JPEG 在入库前与导出前都要经过 `JpegSanitizer`；大媒体分片和清零逻辑不能绕过。
 5. **`sntex` 与容器格式**：
    - Android 使用标准 `.snt` v4；Windows 使用 `.sntw`，保持 512 字节随机外观头与相同文件几何，

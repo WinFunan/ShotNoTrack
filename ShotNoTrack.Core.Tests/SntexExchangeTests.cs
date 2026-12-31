@@ -70,6 +70,8 @@ public sealed class SntexExchangeTests : IDisposable
             Assert.Equal(config.SlotsPerBase, vault.Config.SlotsPerBase);
             Assert.Equal(config.SlotBodySize, vault.Config.SlotBodySize);
             Assert.False(vault.Config.UsesMlKem1024);
+            Assert.False(vault.Config.UsesCustomArgon2);
+            Assert.Equal(Argon2Parameters.Standard, vault.Config.Argon2);
             Assert.Equal(1280, vault.Config.SlotHeaderSize);
 
             using (var base0 = vault.UnlockBase(0, "base0-password"))
@@ -109,11 +111,15 @@ public sealed class SntexExchangeTests : IDisposable
         var importedPath = Path.Combine(_tempDirectory, "imported-1024.sntw");
         var secondExchange = Path.Combine(_tempDirectory, "second-1024.sntex");
         var finalPath = Path.Combine(_tempDirectory, "final-1024.snt");
+        var customArgon = new Argon2Parameters(8 * 1024, 1, 1);
         var config = new VaultConfig(
             2,
             5,
             VaultLayout.MinSlotBodySize,
-            VaultFlags.AutoMtimeObfuscation | VaultFlags.MlKem1024);
+            VaultFlags.AutoMtimeObfuscation | VaultFlags.MlKem1024 | VaultFlags.Argon2Custom)
+        {
+            Argon2 = customArgon,
+        };
         var shardedPayload = RandomNumberGenerator.GetBytes(config.SlotBodySize * 2 + 11);
         string secondKey;
 
@@ -135,6 +141,8 @@ public sealed class SntexExchangeTests : IDisposable
                 first.ExchangeKey,
                 VaultEnvelopeProfile.Windows);
             Assert.True(imported.Vault.Config.UsesMlKem1024);
+            Assert.True(imported.Vault.Config.UsesCustomArgon2);
+            Assert.Equal(customArgon, imported.Vault.Config.Argon2);
             Assert.Equal(1760, imported.Vault.Config.SlotHeaderSize);
             Assert.Equal(1568, imported.Vault.Config.EncapsulationSize);
             using (var base0 = imported.Vault.UnlockBase(0, "base0-password"))
@@ -160,12 +168,45 @@ public sealed class SntexExchangeTests : IDisposable
             secondKey,
             VaultEnvelopeProfile.Standard);
         Assert.True(final.Vault.Config.UsesMlKem1024);
+        Assert.True(final.Vault.Config.UsesCustomArgon2);
+        Assert.Equal(customArgon, final.Vault.Config.Argon2);
         Assert.Equal(1760, final.Vault.Config.SlotHeaderSize);
         using var finalBase0 = final.Vault.UnlockBase(0, "base0-password");
         Assert.Equal("v2-secret", Encoding.UTF8.GetString(finalBase0.ReadSlot(0)));
         var finalMedia = finalBase0.ReadShardedMedia(1);
         Assert.Equal(SlotMediaType.Video, finalMedia.MediaType);
         Assert.Equal(shardedPayload, finalMedia.Data);
+    }
+
+    [Fact]
+    public void ExportImport_MlKem768CustomArgon2_UsesV2AndPreservesSettings()
+    {
+        var sourcePath = Path.Combine(_tempDirectory, "argon-source.snt");
+        var exchangePath = Path.Combine(_tempDirectory, "argon.sntex");
+        var targetPath = Path.Combine(_tempDirectory, "argon-target.sntw");
+        var customArgon = new Argon2Parameters(8 * 1024, 1, 1);
+        var config = new VaultConfig(
+            1,
+            2,
+            VaultLayout.MinSlotBodySize,
+            VaultFlags.AutoMtimeObfuscation | VaultFlags.Argon2Custom)
+        {
+            Argon2 = customArgon,
+        };
+
+        using var source = Vault.Create(sourcePath, "argon-password", 0, config);
+        source.SaveSlot(0, 0, Encoding.UTF8.GetBytes("argon-v2"), SlotMediaType.Text);
+        var export = SntexExchange.ExportVault(source, exchangePath);
+        using var imported = SntexExchange.ImportVault(
+            exchangePath,
+            targetPath,
+            export.ExchangeKey,
+            VaultEnvelopeProfile.Windows);
+        Assert.False(imported.Vault.Config.UsesMlKem1024);
+        Assert.True(imported.Vault.Config.UsesCustomArgon2);
+        Assert.Equal(customArgon, imported.Vault.Config.Argon2);
+        using var base0 = imported.Vault.UnlockBase(0, "argon-password");
+        Assert.Equal("argon-v2", Encoding.UTF8.GetString(base0.ReadSlot(0)));
     }
 
     [Fact]
