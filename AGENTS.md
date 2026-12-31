@@ -91,8 +91,10 @@
   HKDF/AES-GCM 加密保存，不写入 Vault 容器；拍摄缓冲密码使用独立 `PlatformServices.SimpleModeKeyProtector`
   （Android 独立 Keystore 别名 / Windows 独立 TPM-only CNG 密钥名）包装，息屏维护/退出/切换相册/Danger
   Mode 释放已解锁会话。主相机在简易模式下强制写入缓冲并隐藏 Base/Slot 选择器；跨 Base 转存使用
-  Core `VaultTransfer`；附加相册仅输入密码后才能探测识别，使用统一失败提示。相关限制与剩余验证项
-  见 `THREAT_MODEL.md` 简易模式章节；不要把角色或缓冲密码写入 Vault 容器或明文偏好。
+  Core `VaultTransfer`；附加相册仅输入密码后才能探测识别，使用统一失败提示。创建后添加附加相册
+  必须先用密码查找已有相册，未匹配时才允许在未占用位置新建；占用标记保存在加密角色元数据中，
+  新建先持久化占用再 `ActivateBase`，且简易模式 Vault 禁止通过高级模式激活额外 Base，避免误覆盖。
+  相关限制与剩余验证项见 `THREAT_MODEL.md` 简易模式章节；不要把角色或缓冲密码写入 Vault 容器或明文偏好。
 
 ## 构建、运行与测试
 

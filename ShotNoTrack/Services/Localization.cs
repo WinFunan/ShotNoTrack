@@ -1777,6 +1777,66 @@ public sealed class Localization : INotifyPropertyChanged
         "目标相册空闲空间不足，请选择其他相册或先清理空间。",
         "The destination album does not have enough free space; choose another album or free some space first.");
 
+    public string SimpleAddAlbumButton => Pick(
+        "添加附加相册",
+        "Add additional album");
+
+    public string SimpleAddAlbumTitle => Pick(
+        "添加附加相册",
+        "Add additional album");
+
+    public string SimpleAddAlbumGuidance => Pick(
+        "如果已有附加相册，请先输入它的密码并查找；只有未找到匹配时，才可以用新密码新建，已有相册不会被覆盖。",
+        "If you already have an additional album, enter its password and search first; only create a new one when no match is found, so existing albums are not overwritten.");
+
+    public string SimpleAddAlbumConfirmLabel => Pick(
+        "再次输入新密码",
+        "Enter the new password again");
+
+    public string SimpleAddAlbumConfirmPlaceholder => Pick(
+        "确认新密码",
+        "Confirm new password");
+
+    public string SimpleAddAlbumProbeButton => Pick(
+        "查找已有附加相册",
+        "Find existing additional album");
+
+    public string SimpleAddAlbumCreateButton => Pick(
+        "用此密码新建附加相册",
+        "Create additional album with this password");
+
+    public string SimpleAddAlbumNotFound => Pick(
+        "没有找到匹配的附加相册。如要新建，请再次输入该密码并确认。",
+        "No matching additional album was found. To create one, enter the same password again to confirm.");
+
+    public string SimpleAddAlbumNoFreeSlot => Pick(
+        "没有可用的附加相册位置，未新建任何内容。",
+        "No additional album position is available; nothing was created.");
+
+    public string SimpleAddAlbumPasswordMismatch => Pick(
+        "两次输入的密码不一致。",
+        "The passwords do not match.");
+
+    public string SimpleAddAlbumPasswordIsMain => Pick(
+        "该密码已用于主相册，请换一个密码。",
+        "This password is already used by the main album; choose another password.");
+
+    public string SimpleAddAlbumPasswordExists => Pick(
+        "该密码对应的附加相册已存在，请直接查找并打开。",
+        "An additional album with this password already exists; search and open it instead.");
+
+    public string SimpleAddAlbumAdded => Pick(
+        "附加相册已添加；输入密码即可识别并打开。",
+        "Additional album added; enter its password to detect and open it.");
+
+    public string SimpleAddAlbumFailed => Pick(
+        "无法添加附加相册，请重试。",
+        "Could not add the additional album; please try again.");
+
+    public string SimpleManageAlbumsInSimpleMode => Pick(
+        "简易模式下的相册请在简易模式中添加或打开。",
+        "Manage simple-mode albums from simple mode.");
+
     public string SimpleBufferCapturedPhoto(int length, int freeSlots) => Pick(
         $"已存入缓冲（{FormatByteSize(length)}）；剩余 {freeSlots} 个位置。",
         $"Saved to buffer ({FormatByteSize(length)}); {freeSlots} slot(s) free.");

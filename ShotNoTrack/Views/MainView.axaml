@@ -456,6 +456,9 @@
                                         <Button Content="{Binding L.SimpleUnlockAdditionalAlbumButton}"
                                                 Command="{Binding OpenSimpleAdditionalAlbumCommand}"
                                                 Margin="0,0,8,8" />
+                                        <Button Content="{Binding L.SimpleAddAlbumButton}"
+                                                Command="{Binding OpenSimpleAddAlbumDialogCommand}"
+                                                Margin="0,0,8,8" />
                                     </WrapPanel>
                                     <WrapPanel>
                                         <Button Content="{Binding L.SimpleTransferMainButton}"
@@ -1351,6 +1354,53 @@
                                 Command="{Binding ConfirmCreateVaultCommand}"
                                 Classes="primary" />
                     </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- Simple mode add additional album -->
+        <Border IsVisible="{Binding IsSimpleAddAlbumDialogVisible}" Background="{DynamicResource ScrimBrush}">
+            <Border Classes="dialog">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="{Binding L.SimpleAddAlbumTitle}" Classes="dialog-title" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding L.SimpleAddAlbumGuidance}" Classes="secondary" TextWrapping="Wrap" />
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{Binding L.SimpleAlbumPasswordLabel}" Classes="caption" />
+                        <TextBox x:Name="SimpleAddAlbumPasswordBox"
+                                 PlaceholderText="{Binding L.SimpleAlbumPasswordPlaceholder}"
+                                 PasswordChar="*"
+                                 input:TextInputOptions.ContentType="Password"
+                                 input:TextInputOptions.IsSensitive="True"
+                                 input:TextInputOptions.ShowSuggestions="False"
+                                 input:TextInputOptions.AutoCapitalization="False" />
+                    </StackPanel>
+                    <StackPanel Spacing="8" IsVisible="{Binding IsSimpleAddAlbumNewVisible}">
+                        <TextBlock Text="{Binding L.SimpleAddAlbumConfirmLabel}" Classes="caption" />
+                        <TextBox x:Name="SimpleAddAlbumConfirmPasswordBox"
+                                 PlaceholderText="{Binding L.SimpleAddAlbumConfirmPlaceholder}"
+                                 PasswordChar="*"
+                                 input:TextInputOptions.ContentType="Password"
+                                 input:TextInputOptions.IsSensitive="True"
+                                 input:TextInputOptions.ShowSuggestions="False"
+                                 input:TextInputOptions.AutoCapitalization="False" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding SimpleAddAlbumMessage}"
+                               IsVisible="{Binding HasSimpleAddAlbumMessage}"
+                               Classes="warning"
+                               TextWrapping="Wrap" />
+                    <WrapPanel HorizontalAlignment="Right">
+                        <Button Content="{Binding L.SimpleAddAlbumProbeButton}"
+                                Command="{Binding ProbeSimpleExistingAdditionalAlbumCommand}"
+                                Classes="primary"
+                                Margin="0,0,8,8" />
+                        <Button Content="{Binding L.SimpleAddAlbumCreateButton}"
+                                Command="{Binding CreateSimpleAdditionalAlbumCommand}"
+                                IsVisible="{Binding IsSimpleAddAlbumNewVisible}"
+                                Margin="0,0,8,8" />
+                        <Button Content="{Binding L.CancelButton}"
+                                Command="{Binding CancelSimpleAddAlbumCommand}"
+                                Margin="0,0,8,8" />
+                    </WrapPanel>
                 </StackPanel>
             </Border>
         </Border>
