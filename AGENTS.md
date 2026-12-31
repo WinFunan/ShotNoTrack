@@ -82,6 +82,10 @@
   `MainView.axaml.cs` 中实现默认隐藏的左侧半屏滑动抽屉（右侧半透明遮罩，非交互区域右滑唤出），
   Android 相机页在 `CameraActivity.cs` 中使用同样左半屏抽屉与遮罩。新增顶层页面/入口时同步两侧
   导航与无障碍标签。
+- 照片手动模糊：`Views/ManualBlurEditorControl.cs` + `Services/ImageBlurServices.cs`（共享 UI 使用 SkiaSharp）
+  提供照片解密后的框选模糊，支持导出模糊照片或另存模糊加密副本；原 Slot 保持不变，模糊 JPEG 重新经过
+  `JpegSanitizer`。模糊区域为归一化矩形，必须限制在内存中处理并清零中间缓冲；不要把人工框选宣传为自动
+  人脸检测或绝对匿名。
 - 相机控件：共享 `Views/ShutterButton.cs` 与 Android `CameraCaptureButtonView` 绘制“外圈 + 内圆”
   快门（照片白色、视频红色，按下变暗并回弹）；Windows/Android 相机界面使用现代圆形对焦按钮与
   圆角选择器，不再使用默认裸 Spinner/方框按钮。Android CameraActivity 的 Base/Slot 选择器、

@@ -62,8 +62,8 @@ the exact terms and full licence texts):
 - Avalonia UI, Avalonia.Android, Avalonia.Desktop, Avalonia.Win32,
   Avalonia.Themes.Fluent2, Avalonia.Fonts.Inter - MIT
 - Inter font (bundled via Avalonia.Fonts.Inter) - SIL Open Font License 1.1
-- SkiaSharp (used directly by the Windows desktop camera JPEG encoder and
-  transitively via Avalonia), HarfBuzzSharp - MIT
+- SkiaSharp (used by the shared UI manual photo blur, the Windows desktop
+  camera JPEG encoder and transitively via Avalonia), HarfBuzzSharp - MIT
 - UsbCamera.cs (vendored in ShotNoTrack.Desktop/ThirdParty/secile) -
   Copyright (c) 2019 secile, MIT
 - AviWriter.cs and RiffFile.cs from MotionJPEGWriter (vendored in

@@ -4,6 +4,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:ShotNoTrack.ViewModels"
+             xmlns:views="using:ShotNoTrack.Views"
              mc:Ignorable="d"
              d:DesignWidth="760"
              d:DesignHeight="900"
@@ -102,6 +103,10 @@
                                     Command="{Binding OpenImageViewerCommand}"
                                     IsEnabled="{Binding HasPreviewImage}"
                                     Margin="0,0,8,8" />
+                            <Button Content="{Binding L.ManualBlurButton}"
+                                    Command="{Binding OpenBlurEditorCommand}"
+                                    IsVisible="{Binding HasPreviewImage}"
+                                    Margin="0,0,8,8" />
                             <Button Content="{Binding L.CapturePhotoButton}"
                                     Command="{Binding CapturePhotoCommand}"
                                     IsVisible="{Binding IsCaptureSupported}"
@@ -180,6 +185,61 @@
             </Grid>
         </Border>
 
+        <!-- Manual face/region blur -->
+        <Border Grid.Row="0" Grid.RowSpan="2"
+                IsVisible="{Binding IsBlurEditorVisible}"
+                Background="{DynamicResource ScrimBrush}">
+            <Border Classes="dialog-wide" Padding="18" MaxWidth="640">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="{Binding L.ManualBlurDialogTitle}"
+                               Classes="dialog-title"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding L.ManualBlurHint}"
+                               Classes="secondary"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
+                    <Border Background="#FF0B0C0E"
+                            CornerRadius="10"
+                            ClipToBounds="True"
+                            Height="300">
+                        <views:ManualBlurEditorControl x:Name="BlurEditorControl"
+                                                       Source="{Binding PreviewImage}"
+                                                       Session="{Binding BlurEditorSession}"
+                                                       HorizontalAlignment="Stretch"
+                                                       VerticalAlignment="Stretch" />
+                    </Border>
+                    <TextBlock Text="{Binding BlurEditorMessage}"
+                               IsVisible="{Binding HasBlurEditorMessage}"
+                               Foreground="{DynamicResource WarningBrush}"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
+                    <WrapPanel>
+                        <Button Content="{Binding L.ManualBlurUndoButton}"
+                                Click="OnBlurUndoClick"
+                                IsEnabled="{Binding CanUseBlurEditor}"
+                                Margin="0,0,8,8" />
+                        <Button Content="{Binding L.ManualBlurClearButton}"
+                                Click="OnBlurClearClick"
+                                IsEnabled="{Binding CanUseBlurEditor}"
+                                Margin="0,0,8,8" />
+                        <Button Content="{Binding L.ManualBlurSaveCopyButton}"
+                                Click="OnBlurSaveCopyClick"
+                                IsEnabled="{Binding CanUseBlurEditor}"
+                                Margin="0,0,8,8" />
+                        <Button Content="{Binding L.ManualBlurExportButton}"
+                                Click="OnBlurExportClick"
+                                IsEnabled="{Binding CanUseBlurEditor}"
+                                Classes="primary"
+                                Margin="0,0,8,8" />
+                        <Button Content="{Binding L.CancelButton}"
+                                Command="{Binding CancelBlurEditorCommand}"
+                                IsEnabled="{Binding CanUseBlurEditor}"
+                                Margin="0,0,8,8" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
         <!-- Export confirmation -->
         <Border Grid.Row="0" Grid.RowSpan="2"
                 IsVisible="{Binding IsExportConfirmVisible}"
@@ -187,7 +247,7 @@
             <Border Classes="dialog">
                 <StackPanel Spacing="16">
                     <TextBlock Text="{Binding L.ExportConfirmTitle}" Classes="dialog-title" />
-                    <TextBlock Text="{Binding L.ExportConfirmMessage}" Classes="secondary" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding ExportConfirmMessage}" Classes="secondary" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                         <Button Content="{Binding L.CancelButton}"
                                 Command="{Binding CancelExportCommand}" />

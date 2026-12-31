@@ -364,6 +364,42 @@ public sealed class Localization : INotifyPropertyChanged
         "请先读取一个 Slot。",
         "Read a Slot first.");
 
+    public string ManualBlurButton => Pick("手动模糊", "Manual blur");
+
+    public string ManualBlurDialogTitle => Pick("手动人脸模糊", "Manual face blur");
+
+    public string ManualBlurHint => Pick(
+        "在照片上拖动框选需要模糊的人脸或其他敏感区域，可添加多个区域。",
+        "Drag on the photo to mark faces or other sensitive areas; you can add multiple areas.");
+
+    public string ManualBlurUndoButton => Pick("撤销上一个", "Undo last");
+
+    public string ManualBlurClearButton => Pick("清除全部", "Clear all");
+
+    public string ManualBlurExportButton => Pick("导出模糊照片", "Export blurred photo");
+
+    public string ManualBlurSaveCopyButton => Pick("保存为加密副本", "Save encrypted copy");
+
+    public string ExportConfirmBlurredMessage => Pick(
+        "将导出刚生成的模糊照片，原始加密照片保持不变；导出文件将离开 Vault 加密保护。",
+        "The newly created blurred photo will be exported; the original encrypted photo stays unchanged, and the exported file is no longer protected by the vault.");
+
+    public string ManualBlurNoRegion => Pick(
+        "请先在照片上框选至少一个要模糊的区域。",
+        "Mark at least one area to blur first.");
+
+    public string ManualBlurFailed => Pick(
+        "无法生成模糊照片，请重试。",
+        "Could not create the blurred photo; please try again.");
+
+    public string ManualBlurNoFreeSlots => Pick(
+        "空闲空间不足，无法保存模糊副本；可改为导出模糊照片。",
+        "Not enough free space to save a copy; export the blurred photo instead.");
+
+    public string ManualBlurSavedCopy(int slotIndex) => Pick(
+        $"已保存模糊副本到 Slot {slotIndex:00}；原照片保持不变。",
+        $"Saved blurred copy to slot {slotIndex:00}; the original photo is unchanged.");
+
     public string ExportUnavailable => Pick(
         "当前平台不支持导出。",
         "Export is not available on this platform.");

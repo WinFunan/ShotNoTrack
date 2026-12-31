@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-WinFunan-Partial-1.1
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using ShotNoTrack.ViewModels;
 
 namespace ShotNoTrack.Views;
@@ -81,6 +82,28 @@ public partial class BaseOperationsView : UserControl
         if (_holdPointerIds.Count == 0 && DataContext is BaseOperationsViewModel viewModel)
         {
             viewModel.EndDangerHold();
+        }
+    }
+
+    private void OnBlurUndoClick(object? sender, RoutedEventArgs e)
+        => BlurEditorControl?.UndoLastRegion();
+
+    private void OnBlurClearClick(object? sender, RoutedEventArgs e)
+        => BlurEditorControl?.ClearRegions();
+
+    private async void OnBlurExportClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is BaseOperationsViewModel viewModel && BlurEditorControl is not null)
+        {
+            await viewModel.ApplyManualBlurAndExportAsync(BlurEditorControl.SnapshotRegions());
+        }
+    }
+
+    private async void OnBlurSaveCopyClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is BaseOperationsViewModel viewModel && BlurEditorControl is not null)
+        {
+            await viewModel.ApplyManualBlurAndSaveCopyAsync(BlurEditorControl.SnapshotRegions());
         }
     }
 }

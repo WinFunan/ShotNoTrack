@@ -23,6 +23,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
     private int _freeSlotCount;
     private int _pendingClearSlotIndex = -1;
     private SlotClearPlan? _pendingClearPlan;
+    private byte[]? _blurExportBytes;
     private Func<Task>? _screenOffMaintenanceHandler;
     private bool _holdStressTriggered;
 
@@ -96,6 +97,28 @@ public partial class BaseOperationsViewModel : ViewModelBase
 
     [ObservableProperty]
     private bool _isBusy;
+
+    partial void OnIsBusyChanged(bool value)
+        => OnPropertyChanged(nameof(CanUseBlurEditor));
+
+    public bool CanUseBlurEditor => !IsBusy;
+
+    [ObservableProperty]
+    private bool _isBlurEditorVisible;
+
+    [ObservableProperty]
+    private int _blurEditorSession;
+
+    [ObservableProperty]
+    private string _blurEditorMessage = string.Empty;
+
+    public bool HasBlurEditorMessage => !string.IsNullOrWhiteSpace(BlurEditorMessage);
+
+    partial void OnBlurEditorMessageChanged(string value)
+        => OnPropertyChanged(nameof(HasBlurEditorMessage));
+
+    public string ExportConfirmMessage =>
+        _blurExportBytes is not null ? L.ExportConfirmBlurredMessage : L.ExportConfirmMessage;
 
     [ObservableProperty]
     private Bitmap? _previewImage;
@@ -469,6 +492,196 @@ public partial class BaseOperationsViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private void OpenBlurEditor()
+    {
+        if (IsBusy || !EnsureSlotOperationsEnabled())
+        {
+            return;
+        }
+
+        if (!HasPreviewImage ||
+            _loadedSlotType != SlotMediaType.Photo ||
+            _loadedSlotBytes is null ||
+            _loadedSlotBytes.Length == 0)
+        {
+            return;
+        }
+
+        BlurEditorMessage = string.Empty;
+        BlurEditorSession++;
+        IsBlurEditorVisible = true;
+    }
+
+    [RelayCommand]
+    private void CancelBlurEditor()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBlurEditorVisible = false;
+        BlurEditorMessage = string.Empty;
+    }
+
+    public Task ApplyManualBlurAndExportAsync(IReadOnlyList<ImageBlurRegion> regions)
+        => ApplyManualBlurAsync(regions, saveCopy: false);
+
+    public Task ApplyManualBlurAndSaveCopyAsync(IReadOnlyList<ImageBlurRegion> regions)
+        => ApplyManualBlurAsync(regions, saveCopy: true);
+
+    private async Task ApplyManualBlurAsync(IReadOnlyList<ImageBlurRegion> regions, bool saveCopy)
+    {
+        var context = _context;
+        if (context is null)
+        {
+            Status = L.BaseOperationsNoSession;
+            return;
+        }
+
+        if (IsBusy || !EnsureSlotOperationsEnabled())
+        {
+            return;
+        }
+
+        if (_loadedSlotType != SlotMediaType.Photo ||
+            _loadedSlotBytes is null ||
+            _loadedSlotBytes.Length == 0)
+        {
+            return;
+        }
+
+        if (regions.Count == 0 || !regions.Any(region => region.IsUsable))
+        {
+            BlurEditorMessage = L.ManualBlurNoRegion;
+            return;
+        }
+
+        if (!saveCopy && PlatformServices.SlotExporter is not { IsSupported: true })
+        {
+            BlurEditorMessage = L.ExportUnavailable;
+            return;
+        }
+
+        IsBusy = true;
+        byte[]? blurred = null;
+        var snapshot = (byte[])_loadedSlotBytes.Clone();
+        try
+        {
+            try
+            {
+                blurred = await Task.Run(() => ManualImageBlur.ApplyBlur(snapshot, regions));
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(snapshot);
+            }
+
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (blurred is null || blurred.Length == 0)
+            {
+                BlurEditorMessage = L.ManualBlurFailed;
+                return;
+            }
+
+            if (!saveCopy)
+            {
+                ClearBlurExportBytes();
+                _blurExportBytes = blurred;
+                blurred = null;
+                OnPropertyChanged(nameof(ExportConfirmMessage));
+                IsBlurEditorVisible = false;
+                BlurEditorMessage = string.Empty;
+                IsExportConfirmVisible = true;
+                return;
+            }
+
+            await _gate.WaitAsync();
+            try
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                var config = context.Vault.Config;
+                var freeSlots = await Task.Run(() => context.Session.GetFreeSlots());
+                var requiredSlots = MediaSlotSizing.GetRequiredSlots(
+                    blurred.Length,
+                    config.SlotBodySize);
+                if (freeSlots.Count < requiredSlots)
+                {
+                    BlurEditorMessage = L.ManualBlurNoFreeSlots;
+                    return;
+                }
+
+                var indexSlot = freeSlots[0];
+                if (requiredSlots == 1)
+                {
+                    await Task.Run(
+                        () => context.Session.SaveSlotIfFree(indexSlot, blurred, SlotMediaType.Photo));
+                }
+                else
+                {
+                    var shards = freeSlots.Skip(1).Take(requiredSlots - 1).ToArray();
+                    await Task.Run(
+                        () => context.Vault.SaveShardedMedia(
+                            context.BaseIndex,
+                            indexSlot,
+                            SlotMediaType.Photo,
+                            blurred,
+                            shards));
+                }
+
+                var found = await Task.Run(context.Session.ScanSlots);
+                if (_disposed)
+                {
+                    return;
+                }
+
+                ApplySlots(found);
+                IsBlurEditorVisible = false;
+                BlurEditorMessage = string.Empty;
+                Status = L.ManualBlurSavedCopy(indexSlot);
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            if (!_disposed)
+            {
+                BlurEditorMessage = L.ManualBlurFailed;
+            }
+        }
+        catch
+        {
+            if (!_disposed)
+            {
+                BlurEditorMessage = L.ManualBlurFailed;
+            }
+        }
+        finally
+        {
+            if (blurred is not null)
+            {
+                CryptographicOperations.ZeroMemory(blurred);
+            }
+
+            if (!_disposed)
+            {
+                IsBusy = false;
+            }
+        }
+    }
+
+    [RelayCommand]
     private void CloseImageViewer()
     {
         IsImageViewerVisible = false;
@@ -507,6 +720,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
     private void CancelExport()
     {
         IsExportConfirmVisible = false;
+        ClearBlurExportBytes();
     }
 
     [RelayCommand]
@@ -526,7 +740,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
             return;
         }
 
-        var bytes = _loadedSlotBytes;
+        var bytes = _blurExportBytes ?? _loadedSlotBytes;
         if (bytes is null || bytes.Length == 0)
         {
             IsExportConfirmVisible = false;
@@ -571,6 +785,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
         }
         finally
         {
+            ClearBlurExportBytes();
             if (!_disposed)
             {
                 IsBusy = false;
@@ -1354,10 +1569,23 @@ public partial class BaseOperationsViewModel : ViewModelBase
         }
     }
 
+    private void ClearBlurExportBytes()
+    {
+        if (_blurExportBytes is not null)
+        {
+            CryptographicOperations.ZeroMemory(_blurExportBytes);
+            _blurExportBytes = null;
+            OnPropertyChanged(nameof(ExportConfirmMessage));
+        }
+    }
+
     private void ClearLoadedSlot()
     {
         IsExportConfirmVisible = false;
         IsClearConfirmVisible = false;
+        IsBlurEditorVisible = false;
+        BlurEditorMessage = string.Empty;
+        ClearBlurExportBytes();
         _pendingClearPlan = null;
         _pendingClearSlotIndex = -1;
         IsImageViewerVisible = false;
@@ -1449,6 +1677,7 @@ public partial class BaseOperationsViewModel : ViewModelBase
         OnPropertyChanged(nameof(SlotIndexLabel));
         OnPropertyChanged(nameof(HoldBarText));
         OnPropertyChanged(nameof(FreeSlotsSummary));
+        OnPropertyChanged(nameof(ExportConfirmMessage));
 
         if (_context is null)
         {
