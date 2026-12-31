@@ -1220,16 +1220,18 @@
                             <StackPanel Spacing="8">
                                 <TextBlock Text="{Binding L.SntexSectionHeading}" Classes="section-title" TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding L.SntexSectionHint}" Classes="caption" TextWrapping="Wrap" />
-                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                <WrapPanel>
                                     <Button Content="{Binding L.SntexExportButton}"
                                             Command="{Binding ExportSntexCommand}"
                                             IsEnabled="{Binding CanExportSntex}"
-                                            Classes="small" />
+                                            Classes="small"
+                                            Margin="0,0,8,8" />
                                     <Button Content="{Binding L.SntexImportButton}"
                                             Command="{Binding ImportSntexCommand}"
                                             IsEnabled="{Binding CanImportSntex}"
-                                            Classes="small" />
-                                </StackPanel>
+                                            Classes="small"
+                                            Margin="0,0,8,8" />
+                                </WrapPanel>
                                 <TextBlock Text="{Binding SntexError}"
                                            IsVisible="{Binding HasSntexError}"
                                            Foreground="{DynamicResource WarningBrush}"
