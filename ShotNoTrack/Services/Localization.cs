@@ -1242,6 +1242,8 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string CameraBlackoutDisable => Pick("显示预览", "Show preview");
 
+    public string CameraHideControls => Pick("隐藏控件", "Hide controls");
+
     public string CameraModeButton(CameraCaptureMode mode) => mode == CameraCaptureMode.Video
         ? Pick("视频模式", "Video mode")
         : Pick("照片模式", "Photo mode");

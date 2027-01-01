@@ -49,11 +49,15 @@ public class CameraActivity : AppCompatActivity
     private FrameLayout? _root;
     private PreviewView? _previewView;
     private View? _blackoutView;
+    private LinearLayout? _topPanel;
+    private LinearLayout? _bottomPanel;
+    private GradientDrawable? _bottomScrim;
     private Spinner? _baseSpinner;
     private Spinner? _slotSpinner;
     private ImageButton? _focusButton;
     private Button? _modeButton;
     private Button? _blackoutButton;
+    private Button? _controlsButton;
     private CameraCaptureButtonView? _captureButton;
     private TextView? _statusText;
     private ImageCapture? _imageCapture;
@@ -91,6 +95,7 @@ public class CameraActivity : AppCompatActivity
     private bool _destroyed;
     private bool _pinchActive;
     private bool _blackoutPreview;
+    private bool _controlsHidden;
     private bool _focusTapCandidate;
     private float _focusDownX;
     private float _focusDownY;
@@ -226,6 +231,7 @@ public class CameraActivity : AppCompatActivity
         root.AddView(_edgeSwipeView, edgeParams);
 
         var topPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        _topPanel = topPanel;
         topPanel.Background = CreateRoundedDrawable("#CC141415", 18, "#24FFFFFF", 1);
         topPanel.SetPadding(Dp(12), Dp(12), Dp(12), Dp(10));
 
@@ -284,6 +290,22 @@ public class CameraActivity : AppCompatActivity
         var blackoutParams = new LinearLayout.LayoutParams(Dp(100), Dp(40));
         blackoutParams.TopMargin = Dp(4);
         hintRow.AddView(_blackoutButton, blackoutParams);
+
+        var controlsLabel = Localization.Current.CameraHideControls;
+        _controlsButton = new Button(this);
+        _controlsButton.SetAllCaps(false);
+        _controlsButton.TextSize = 11;
+        _controlsButton.SetTextColor(Color.White);
+        _controlsButton.SetPadding(Dp(8), 0, Dp(8), 0);
+        _controlsButton.SetBackgroundDrawable(CreateRoundedDrawable("#CC171719", 16, "#2EFFFFFF", 1));
+        _controlsButton.Text = controlsLabel;
+        _controlsButton.ContentDescription = controlsLabel;
+        _controlsButton.Visibility = ViewStates.Gone;
+        _controlsButton.Click += (_, _) => SetControlsHidden(true);
+        var controlsParams = new LinearLayout.LayoutParams(Dp(100), Dp(40));
+        controlsParams.TopMargin = Dp(4);
+        controlsParams.LeftMargin = Dp(6);
+        hintRow.AddView(_controlsButton, controlsParams);
         topPanel.AddView(
             hintRow,
             new LinearLayout.LayoutParams(
@@ -300,6 +322,7 @@ public class CameraActivity : AppCompatActivity
         root.AddView(topPanel, topParams);
 
         var bottomPanel = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        _bottomPanel = bottomPanel;
         bottomPanel.SetGravity(GravityFlags.CenterHorizontal);
         var scrim = new GradientDrawable(
             GradientDrawable.Orientation.TopBottom,
@@ -308,6 +331,7 @@ public class CameraActivity : AppCompatActivity
                 Color.ParseColor("#000F0F10").ToArgb(),
                 Color.ParseColor("#E60F0F10").ToArgb(),
             });
+        _bottomScrim = scrim;
         bottomPanel.Background = scrim;
         bottomPanel.SetPadding(Dp(16), Dp(36), Dp(16), Dp(32));
 
@@ -790,10 +814,12 @@ public class CameraActivity : AppCompatActivity
     private void UpdateModeUi()
     {
         var localization = Localization.Current;
+        var controlsHidden = _blackoutPreview && _controlsHidden;
         var mode = _videoMode ? CameraCaptureMode.Video : CameraCaptureMode.Photo;
         if (_modeButton is not null)
         {
             _modeButton.Text = localization.CameraModeButton(mode);
+            _modeButton.Visibility = controlsHidden ? ViewStates.Invisible : ViewStates.Visible;
             _modeButton.Enabled = !_capturing && !_finalizing;
             _modeButton.Alpha = _modeButton.Enabled ? 1f : 0.45f;
         }
@@ -805,7 +831,9 @@ public class CameraActivity : AppCompatActivity
             var captureEnabled = !_finalizing &&
                 (!_capturing || (_recordingInProgress && !_stoppingRecording));
             _captureButton.Enabled = captureEnabled;
-            _captureButton.Alpha = captureEnabled ? 1f : 0.45f;
+            // Keep the shutter above the black overlay and clickable even when
+            // controls are hidden; alpha only hides its drawing, not hit-testing.
+            _captureButton.Alpha = controlsHidden ? 0f : (captureEnabled ? 1f : 0.45f);
             _captureButton.ContentDescription = _videoMode
                 ? (_recordingInProgress
                     ? (_nearLimitWarning ? localization.CameraStopNowButton : localization.CameraStopButton)
@@ -815,8 +843,14 @@ public class CameraActivity : AppCompatActivity
 
         if (_focusButton is not null)
         {
+            _focusButton.Visibility = controlsHidden ? ViewStates.Invisible : ViewStates.Visible;
             _focusButton.Enabled = !_capturing && !_finalizing;
             _focusButton.Alpha = _focusButton.Enabled ? 1f : 0.45f;
+        }
+
+        if (_statusText is not null)
+        {
+            _statusText.Alpha = controlsHidden ? 0f : 1f;
         }
 
         if (_baseSpinner is not null)
@@ -1035,6 +1069,11 @@ public class CameraActivity : AppCompatActivity
 
     private void UpdateBlackoutUi()
     {
+        if (!_blackoutPreview)
+        {
+            _controlsHidden = false;
+        }
+
         if (_blackoutView is not null)
         {
             _blackoutView.Visibility = _blackoutPreview ? ViewStates.Visible : ViewStates.Gone;
@@ -1050,6 +1089,56 @@ public class CameraActivity : AppCompatActivity
         }
 
         ApplyWindowBrightness(_blackoutPreview);
+        UpdateControlsUi();
+    }
+
+    private void SetControlsHidden(bool hidden)
+    {
+        if (!_blackoutPreview)
+        {
+            hidden = false;
+        }
+
+        if (_controlsHidden == hidden)
+        {
+            return;
+        }
+
+        _controlsHidden = hidden;
+        UpdateControlsUi();
+    }
+
+    private void ToggleControlsVisibility()
+    {
+        if (!_blackoutPreview)
+        {
+            return;
+        }
+
+        SetControlsHidden(!_controlsHidden);
+    }
+
+    private void UpdateControlsUi()
+    {
+        var controlsVisible = !_controlsHidden;
+        if (_topPanel is not null)
+        {
+            _topPanel.Visibility = controlsVisible ? ViewStates.Visible : ViewStates.Invisible;
+        }
+
+        if (_bottomPanel is not null)
+        {
+            _bottomPanel.Background = controlsVisible ? _bottomScrim : null;
+        }
+
+        if (_controlsButton is not null)
+        {
+            _controlsButton.Visibility = _blackoutPreview && controlsVisible
+                ? ViewStates.Visible
+                : ViewStates.Gone;
+        }
+
+        UpdateModeUi();
     }
 
     private void ApplyWindowBrightness(bool blackout)
@@ -2400,6 +2489,23 @@ public class CameraActivity : AppCompatActivity
     private int Dp(int value)
         => (int)(value * (Resources?.DisplayMetrics?.Density ?? 1f));
 
+    public override bool DispatchKeyEvent(KeyEvent? e)
+    {
+        if (e is not null &&
+            _blackoutPreview &&
+            (e.KeyCode == Keycode.VolumeDown || e.KeyCode == Keycode.VolumeUp))
+        {
+            if (e.Action == KeyEventActions.Down && e.RepeatCount == 0)
+            {
+                ToggleControlsVisibility();
+            }
+
+            return true;
+        }
+
+        return base.DispatchKeyEvent(e);
+    }
+
     public override void OnBackPressed()
     {
         if (_blackoutPreview)
@@ -2497,6 +2603,10 @@ public class CameraActivity : AppCompatActivity
         }
 
         _blackoutButton = null;
+        _controlsButton = null;
+        _topPanel = null;
+        _bottomPanel = null;
+        _bottomScrim = null;
 
         if (_edgeSwipeView is not null)
         {
