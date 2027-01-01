@@ -22,7 +22,6 @@ public partial class MainView : UserControl
     private MainViewModel? _viewModel;
     private bool _syncingSystemPassword;
     private bool _syncingSimpleAdditionalPassword;
-    private bool _syncingSimpleAddAlbumPassword;
     private bool _syncingSimpleResetPassword;
     private bool _syncingRecoveryCode;
 
@@ -47,8 +46,6 @@ public partial class MainView : UserControl
         SimpleSystemPasswordBox.TextChanged += OnSystemPasswordTextChanged;
         OobeSimpleAdditionalPasswordBox1.TextChanged += OnSimpleAdditionalPasswordTextChanged;
         OobeSimpleAdditionalPasswordBox2.TextChanged += OnSimpleAdditionalPasswordTextChanged;
-        SimpleAddAlbumPasswordBox.TextChanged += OnSimpleAddAlbumPasswordTextChanged;
-        SimpleAddAlbumConfirmPasswordBox.TextChanged += OnSimpleAddAlbumPasswordTextChanged;
         SimpleResetPasswordBox.TextChanged += OnSimpleResetPasswordTextChanged;
         SimpleResetConfirmPasswordBox.TextChanged += OnSimpleResetPasswordTextChanged;
         RecoveryCodeBox.TextChanged += OnRecoveryCodeTextChanged;
@@ -93,7 +90,6 @@ public partial class MainView : UserControl
         {
             _viewModel.PasswordFieldCleared -= OnPasswordFieldCleared;
             _viewModel.SimpleAdditionalPasswordCleared -= OnSimpleAdditionalPasswordCleared;
-            _viewModel.SimpleAddAlbumFieldsCleared -= OnSimpleAddAlbumFieldsCleared;
             _viewModel.SimpleResetFieldsCleared -= OnSimpleResetFieldsCleared;
             _viewModel.RecoveryCodeFieldCleared -= OnRecoveryCodeFieldCleared;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
@@ -106,7 +102,6 @@ public partial class MainView : UserControl
         {
             _viewModel.PasswordFieldCleared += OnPasswordFieldCleared;
             _viewModel.SimpleAdditionalPasswordCleared += OnSimpleAdditionalPasswordCleared;
-            _viewModel.SimpleAddAlbumFieldsCleared += OnSimpleAddAlbumFieldsCleared;
             _viewModel.SimpleResetFieldsCleared += OnSimpleResetFieldsCleared;
             _viewModel.RecoveryCodeFieldCleared += OnRecoveryCodeFieldCleared;
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -175,45 +170,6 @@ public partial class MainView : UserControl
         finally
         {
             _syncingSimpleAdditionalPassword = false;
-        }
-    }
-
-    private void OnSimpleAddAlbumPasswordTextChanged(object? sender, TextChangedEventArgs e)
-    {
-        if (_syncingSimpleAddAlbumPassword || DataContext is not MainViewModel viewModel)
-        {
-            return;
-        }
-
-        var text = sender is TextBox box ? box.Text ?? string.Empty : string.Empty;
-        if (ReferenceEquals(sender, SimpleAddAlbumPasswordBox))
-        {
-            viewModel.ReplaceSimpleAddAlbumPassword(text.AsSpan());
-        }
-        else if (ReferenceEquals(sender, SimpleAddAlbumConfirmPasswordBox))
-        {
-            viewModel.ReplaceSimpleAddAlbumConfirmPassword(text.AsSpan());
-        }
-    }
-
-    private void OnSimpleAddAlbumFieldsCleared()
-    {
-        _syncingSimpleAddAlbumPassword = true;
-        try
-        {
-            if (!string.IsNullOrEmpty(SimpleAddAlbumPasswordBox.Text))
-            {
-                SimpleAddAlbumPasswordBox.Text = string.Empty;
-            }
-
-            if (!string.IsNullOrEmpty(SimpleAddAlbumConfirmPasswordBox.Text))
-            {
-                SimpleAddAlbumConfirmPasswordBox.Text = string.Empty;
-            }
-        }
-        finally
-        {
-            _syncingSimpleAddAlbumPassword = false;
         }
     }
 
@@ -497,7 +453,6 @@ public partial class MainView : UserControl
         viewModel.IsAboutVisible ||
         viewModel.IsSecureKeyboardVisible ||
         viewModel.IsScreenshotProtectionChallengeVisible ||
-        viewModel.IsSimpleAddAlbumDialogVisible ||
         viewModel.IsSimpleDeleteConfirmVisible ||
         viewModel.IsSimpleResetAlbumDialogVisible ||
         viewModel.IsCreateConfirmVisible ||

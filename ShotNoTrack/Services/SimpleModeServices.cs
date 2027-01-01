@@ -21,7 +21,7 @@ public sealed record SimpleModePreset(int Index, int SlotsPerBase, int SlotBodyS
 public static class SimpleModeConstants
 {
     public const int BaseCount = 4;
-    public const int SchemaVersion = 2;
+    public const int SchemaVersion = 3;
 
     public static IReadOnlyList<SimpleModePreset> Presets { get; } = new[]
     {
@@ -63,29 +63,20 @@ public sealed class SimpleModeState
     public int AdditionalBaseIndex2 { get; init; }
 
     /// <summary>
-    /// Whether the corresponding additional Base has already been activated.
-    /// Stored only inside the encrypted role metadata (schema v2) so the
-    /// post-creation add flow never re-activates an occupied Base by mistake
-    /// (ActivateBase re-keys and destroys existing content). Schema v1 state
-    /// conservatively treats both positions as occupied.
+    /// Encrypted role metadata records only the randomized role-to-Base
+    /// mapping. It deliberately has no activation or occupancy flags: whether
+    /// an additional Base is active cannot be learned from the app without
+    /// knowing its password, and fixed-position reset/create always re-keys the
+    /// selected Base identically whether it was active or not.
     /// </summary>
-    public bool AdditionalBaseActivated1 { get; init; }
-
-    public bool AdditionalBaseActivated2 { get; init; }
-
     public required byte[] VaultPathHash { get; init; }
 
     public IReadOnlyList<int> AdditionalBaseIndices =>
         new[] { AdditionalBaseIndex1, AdditionalBaseIndex2 };
 
-    public bool HasFreeAdditionalBase =>
-        !AdditionalBaseActivated1 || !AdditionalBaseActivated2;
-
     public static SimpleModeState CreateRandom(
         int presetIndex,
-        string vaultPath,
-        bool additional1Activated = false,
-        bool additional2Activated = false)
+        string vaultPath)
     {
         if (presetIndex < 0 || presetIndex >= SimpleModeConstants.Presets.Count)
         {
@@ -101,36 +92,10 @@ public sealed class SimpleModeState
             MainAlbumBaseIndex = indices[1],
             AdditionalBaseIndex1 = indices[2],
             AdditionalBaseIndex2 = indices[3],
-            AdditionalBaseActivated1 = additional1Activated,
-            AdditionalBaseActivated2 = additional2Activated,
             VaultPathHash = ComputeVaultPathHash(vaultPath),
         };
         state.Validate();
         return state;
-    }
-
-    public SimpleModeState WithAdditionalActivated(int baseIndex)
-    {
-        if (baseIndex != AdditionalBaseIndex1 && baseIndex != AdditionalBaseIndex2)
-        {
-            throw new ArgumentException(
-                "Base index is not one of the simple-mode additional positions.",
-                nameof(baseIndex));
-        }
-
-        var next = new SimpleModeState
-        {
-            PresetIndex = PresetIndex,
-            BufferBaseIndex = BufferBaseIndex,
-            MainAlbumBaseIndex = MainAlbumBaseIndex,
-            AdditionalBaseIndex1 = AdditionalBaseIndex1,
-            AdditionalBaseIndex2 = AdditionalBaseIndex2,
-            AdditionalBaseActivated1 = AdditionalBaseActivated1 || baseIndex == AdditionalBaseIndex1,
-            AdditionalBaseActivated2 = AdditionalBaseActivated2 || baseIndex == AdditionalBaseIndex2,
-            VaultPathHash = (byte[])VaultPathHash.Clone(),
-        };
-        next.Validate();
-        return next;
     }
 
     public void Validate()
@@ -192,6 +157,7 @@ public static class SimpleModeStore
     private const int SaltSize = 16;
     private const int NonceSize = 12;
     private const int TagSize = 16;
+    private const int CiphertextOffset = 1 + SaltSize + NonceSize + TagSize;
 
     public static bool HasStateFiles()
     {
@@ -304,6 +270,40 @@ public static class SimpleModeStore
 
             wrapped = bytes;
             return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Returns true when the encrypted metadata on disk still uses an older
+    /// schema (including schema v2 occupancy bytes). The caller can rewrite it
+    /// via <see cref="Save"/> after a successful unlock to migrate it to the
+    /// flag-free current schema.
+    /// </summary>
+    public static bool NeedsMetadataSchemaUpgrade()
+    {
+        try
+        {
+            var directory = VaultPaths.DefaultVaultDirectory;
+            if (string.IsNullOrWhiteSpace(directory))
+            {
+                return false;
+            }
+
+            var path = Path.Combine(directory, MetadataFileName);
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (stream.Length <= CiphertextOffset)
+            {
+                return false;
+            }
+
+            var prefix = new byte[CiphertextOffset + 1];
+            stream.ReadExactly(prefix);
+            return prefix[0] == MetadataFileVersion &&
+                prefix[CiphertextOffset] != SimpleModeState.Version;
         }
         catch
         {
@@ -453,16 +453,14 @@ public static class SimpleModeStore
 
     private static byte[] SerializeState(SimpleModeState state)
     {
-        var bytes = new byte[8 + 32];
+        var bytes = new byte[6 + 32];
         bytes[0] = (byte)SimpleModeState.Version;
         bytes[1] = checked((byte)state.PresetIndex);
         bytes[2] = checked((byte)state.BufferBaseIndex);
         bytes[3] = checked((byte)state.MainAlbumBaseIndex);
         bytes[4] = checked((byte)state.AdditionalBaseIndex1);
         bytes[5] = checked((byte)state.AdditionalBaseIndex2);
-        bytes[6] = state.AdditionalBaseActivated1 ? (byte)1 : (byte)0;
-        bytes[7] = state.AdditionalBaseActivated2 ? (byte)1 : (byte)0;
-        state.VaultPathHash.CopyTo(bytes.AsSpan(8, 32));
+        state.VaultPathHash.CopyTo(bytes.AsSpan(6, 32));
         return bytes;
     }
 
@@ -474,46 +472,38 @@ public static class SimpleModeStore
         }
 
         var version = bytes[0];
-        if (version == 1)
+        int hashOffset;
+        switch (version)
         {
-            if (bytes.Length != 6 + 32)
-            {
+            case 1:
+                if (bytes.Length != 6 + 32)
+                {
+                    return null;
+                }
+
+                hashOffset = 6;
+                break;
+            case 2:
+                // Schema v2 also carried two occupancy bytes. They are ignored
+                // on read (and never written in schema v3) so legacy metadata
+                // cannot become an existence oracle.
+                if (bytes.Length != 8 + 32 || bytes[6] > 1 || bytes[7] > 1)
+                {
+                    return null;
+                }
+
+                hashOffset = 8;
+                break;
+            case SimpleModeState.Version:
+                if (bytes.Length != 6 + 32)
+                {
+                    return null;
+                }
+
+                hashOffset = 6;
+                break;
+            default:
                 return null;
-            }
-
-            // Older metadata did not record activation flags. Treat both
-            // additional positions as occupied so post-creation add can never
-            // re-key an existing album with a different password.
-            var legacy = new SimpleModeState
-            {
-                PresetIndex = bytes[1],
-                BufferBaseIndex = bytes[2],
-                MainAlbumBaseIndex = bytes[3],
-                AdditionalBaseIndex1 = bytes[4],
-                AdditionalBaseIndex2 = bytes[5],
-                AdditionalBaseActivated1 = true,
-                AdditionalBaseActivated2 = true,
-                VaultPathHash = bytes.Slice(6, 32).ToArray(),
-            };
-            try
-            {
-                legacy.Validate();
-                return legacy;
-            }
-            catch (InvalidDataException)
-            {
-                return null;
-            }
-        }
-
-        if (version != SimpleModeState.Version || bytes.Length != 8 + 32)
-        {
-            return null;
-        }
-
-        if (bytes[6] > 1 || bytes[7] > 1)
-        {
-            return null;
         }
 
         var state = new SimpleModeState
@@ -523,9 +513,7 @@ public static class SimpleModeStore
             MainAlbumBaseIndex = bytes[3],
             AdditionalBaseIndex1 = bytes[4],
             AdditionalBaseIndex2 = bytes[5],
-            AdditionalBaseActivated1 = bytes[6] == 1,
-            AdditionalBaseActivated2 = bytes[7] == 1,
-            VaultPathHash = bytes.Slice(8, 32).ToArray(),
+            VaultPathHash = bytes.Slice(hashOffset, 32).ToArray(),
         };
         try
         {
