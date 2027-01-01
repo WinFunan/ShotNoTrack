@@ -1238,6 +1238,10 @@ public sealed class Localization : INotifyPropertyChanged
 
     public string CameraFocusHint => Pick("点按对焦，双指缩放", "Tap to focus, pinch to zoom");
 
+    public string CameraBlackoutEnable => Pick("隐藏预览", "Hide preview");
+
+    public string CameraBlackoutDisable => Pick("显示预览", "Show preview");
+
     public string CameraModeButton(CameraCaptureMode mode) => mode == CameraCaptureMode.Video
         ? Pick("视频模式", "Video mode")
         : Pick("照片模式", "Photo mode");

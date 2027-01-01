@@ -43,13 +43,17 @@ public class CameraActivity : AppCompatActivity
     private const long MaxVideoDurationMillis = 10 * 60 * 1000;
     private const double NearLimitBytesFraction = 0.85;
     private const long NearLimitTimeRemainingMillis = 30_000;
+    private const float BlackoutScreenBrightness = 0.0f;
+    private const float SystemScreenBrightnessOverride = -1.0f;
 
     private FrameLayout? _root;
     private PreviewView? _previewView;
+    private View? _blackoutView;
     private Spinner? _baseSpinner;
     private Spinner? _slotSpinner;
     private ImageButton? _focusButton;
     private Button? _modeButton;
+    private Button? _blackoutButton;
     private CameraCaptureButtonView? _captureButton;
     private TextView? _statusText;
     private ImageCapture? _imageCapture;
@@ -86,6 +90,7 @@ public class CameraActivity : AppCompatActivity
     private bool _discardRecording;
     private bool _destroyed;
     private bool _pinchActive;
+    private bool _blackoutPreview;
     private bool _focusTapCandidate;
     private float _focusDownX;
     private float _focusDownY;
@@ -113,6 +118,13 @@ public class CameraActivity : AppCompatActivity
         AndroidScreenshotProtection.ApplyCurrentPreference(this);
         AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToNonOobeActivity(this);
         AndroidTapjackingProtection.ApplyCurrentPreferenceToActivity(this);
+        ApplyWindowBrightness(_blackoutPreview);
+    }
+
+    protected override void OnPause()
+    {
+        ApplyWindowBrightness(false);
+        base.OnPause();
     }
 
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -189,6 +201,18 @@ public class CameraActivity : AppCompatActivity
                 ViewGroup.LayoutParams.MatchParent,
                 ViewGroup.LayoutParams.MatchParent));
 
+        _blackoutView = new View(this);
+        _blackoutView.SetBackgroundColor(Color.Black);
+        _blackoutView.Clickable = true;
+        _blackoutView.Focusable = false;
+        _blackoutView.Touch += OnPreviewTouch;
+        _blackoutView.Visibility = ViewStates.Gone;
+        root.AddView(
+            _blackoutView,
+            new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent,
+                ViewGroup.LayoutParams.MatchParent));
+
         // Edge-swipe target for the navigation drawer. It stays transparent
         // and below the top/bottom controls so it never blocks them.
         _edgeSwipeView = new View(this);
@@ -230,6 +254,9 @@ public class CameraActivity : AppCompatActivity
             topPanel.AddView(selectors);
         }
 
+        var hintRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        hintRow.SetGravity(GravityFlags.CenterVertical);
+
         var focusHint = new TextView(this)
         {
             Text = Localization.Current.CameraFocusHint,
@@ -237,7 +264,31 @@ public class CameraActivity : AppCompatActivity
         focusHint.SetTextColor(Color.ParseColor("#FFA1A1AA"));
         focusHint.TextSize = 11;
         focusHint.SetPadding(Dp(4), Dp(8), 0, 0);
-        topPanel.AddView(focusHint);
+        hintRow.AddView(
+            focusHint,
+            new LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WrapContent,
+                1f));
+
+        var blackoutLabel = Localization.Current.CameraBlackoutEnable;
+        _blackoutButton = new Button(this);
+        _blackoutButton.SetAllCaps(false);
+        _blackoutButton.TextSize = 11;
+        _blackoutButton.SetTextColor(Color.White);
+        _blackoutButton.SetPadding(Dp(8), 0, Dp(8), 0);
+        _blackoutButton.SetBackgroundDrawable(CreateRoundedDrawable("#CC171719", 16, "#2EFFFFFF", 1));
+        _blackoutButton.Text = blackoutLabel;
+        _blackoutButton.ContentDescription = blackoutLabel;
+        _blackoutButton.Click += (_, _) => ToggleBlackoutPreview();
+        var blackoutParams = new LinearLayout.LayoutParams(Dp(100), Dp(40));
+        blackoutParams.TopMargin = Dp(4);
+        hintRow.AddView(_blackoutButton, blackoutParams);
+        topPanel.AddView(
+            hintRow,
+            new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent,
+                ViewGroup.LayoutParams.WrapContent));
 
         var topParams = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent,
@@ -325,6 +376,7 @@ public class CameraActivity : AppCompatActivity
         AndroidAccessibilityPrivacy.ApplyCurrentPreferenceToNonOobeActivity(this);
         AndroidTapjackingProtection.ApplyCurrentPreferenceToActivity(this);
         UpdateModeUi();
+        UpdateBlackoutUi();
 
         if (ContextCompat.CheckSelfPermission(this, global::Android.Manifest.Permission.Camera) != Permission.Granted)
         {
@@ -957,6 +1009,81 @@ public class CameraActivity : AppCompatActivity
 
         _linearZoom = clamped;
         ApplyCurrentZoom();
+    }
+
+    private void ToggleBlackoutPreview()
+    {
+        if (_destroyed)
+        {
+            return;
+        }
+
+        _blackoutPreview = !_blackoutPreview;
+        UpdateBlackoutUi();
+    }
+
+    private void SetBlackoutPreview(bool enabled)
+    {
+        if (_blackoutPreview == enabled)
+        {
+            return;
+        }
+
+        _blackoutPreview = enabled;
+        UpdateBlackoutUi();
+    }
+
+    private void UpdateBlackoutUi()
+    {
+        if (_blackoutView is not null)
+        {
+            _blackoutView.Visibility = _blackoutPreview ? ViewStates.Visible : ViewStates.Gone;
+        }
+
+        if (_blackoutButton is not null)
+        {
+            var label = _blackoutPreview
+                ? Localization.Current.CameraBlackoutDisable
+                : Localization.Current.CameraBlackoutEnable;
+            _blackoutButton.Text = label;
+            _blackoutButton.ContentDescription = label;
+        }
+
+        ApplyWindowBrightness(_blackoutPreview);
+    }
+
+    private void ApplyWindowBrightness(bool blackout)
+    {
+        var window = Window;
+        if (window is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var attributes = window.Attributes;
+            if (attributes is null)
+            {
+                return;
+            }
+
+            var target = blackout
+                ? BlackoutScreenBrightness
+                : SystemScreenBrightnessOverride;
+            if (MathF.Abs(attributes.ScreenBrightness - target) < 0.0001f)
+            {
+                return;
+            }
+
+            attributes.ScreenBrightness = target;
+            window.Attributes = attributes;
+        }
+        catch
+        {
+            // Some vendor builds reject window attribute changes; the black
+            // overlay still hides the preview without changing system brightness.
+        }
     }
 
     private void ApplyCurrentZoom()
@@ -2275,6 +2402,12 @@ public class CameraActivity : AppCompatActivity
 
     public override void OnBackPressed()
     {
+        if (_blackoutPreview)
+        {
+            SetBlackoutPreview(false);
+            return;
+        }
+
         if (_navOpen || _navOverlay?.Visibility == ViewStates.Visible)
         {
             CloseNavigationDrawer();
@@ -2287,6 +2420,7 @@ public class CameraActivity : AppCompatActivity
     protected override void OnDestroy()
     {
         _destroyed = true;
+        ApplyWindowBrightness(false);
         StopRecordingTimer();
 
         var recording = _recording;
@@ -2355,6 +2489,14 @@ public class CameraActivity : AppCompatActivity
         {
             _previewView.Touch -= OnPreviewTouch;
         }
+
+        if (_blackoutView is not null)
+        {
+            _blackoutView.Touch -= OnPreviewTouch;
+            _blackoutView = null;
+        }
+
+        _blackoutButton = null;
 
         if (_edgeSwipeView is not null)
         {
