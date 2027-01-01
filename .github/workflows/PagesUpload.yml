@@ -8,6 +8,8 @@ on:
       - "docs/**"
       - "PRIVACY.md"
       - "PRIVACY.en.md"
+      - "THREAT_MODEL.md"
+      - "THREAT_MODEL.en.md"
       - "ShotNoTrack.Core/**"
       - ".github/scripts/CoreApiDocs/**"
       - ".github/workflows/PagesUpload.yml"
@@ -41,7 +43,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Regenerate Core API and privacy policy pages
+      - name: Regenerate Core API, privacy policy and threat model pages
         run: dotnet run --project .github/scripts/CoreApiDocs/CoreApiDocs.csproj -c Release -- docs
 
       - name: Setup Pages

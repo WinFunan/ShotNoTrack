@@ -169,26 +169,28 @@ dotnet build ShotNoTrack.Android/ShotNoTrack.Android.csproj -c Debug -f net10.0-
 GitHub Pages 站点（输出/托管目录 `docs/`）：
 
 ```powershell
-# 重新生成 Core API 与隐私政策页面；不会覆盖产品首页 docs/index.html
+# 重新生成 Core API、隐私政策与威胁模型页面；不会覆盖产品首页 docs/index.html
 dotnet run --project .github/scripts/CoreApiDocs/CoreApiDocs.csproj -- docs
 ```
 
 - 生成器通过反射读取 `ShotNoTrack.Core` 的公开类型/成员，并合并 XML 文档注释，输出
   `docs/core-api/*.html`、更新 `docs/assets/site.css` / `docs/assets/icon.png` 与 `docs/.nojekyll`
   （清理旧的 `docs/core-api/`）；同时从 `PRIVACY.md`、`PRIVACY.en.md` 生成 `docs/privacy.html` 与
-  `docs/privacy.en.html`，不写入 `docs/index.html`。
+  `docs/privacy.en.html`，从 `THREAT_MODEL.md`、`THREAT_MODEL.en.md` 生成 `docs/threat-model.html` 与
+  `docs/threat-model.en.html`，不写入 `docs/index.html`。
 - `docs/index.html` 是静态产品首页，`docs/assets/product.css` 与 `docs/assets/screenshots/` 是产品
-  页面资产，按需手工维护；`docs/core-api/*.html`、`docs/privacy*.html`、`docs/assets/site.css`、
-  `docs/assets/icon.png` 与 `.nojekyll` 是生成物，不要手工编辑。改 Core 公开 API/XML 注释或
-  PRIVACY 文档后重新运行生成器并提交。
+  页面资产，按需手工维护；`docs/core-api/*.html`、`docs/privacy*.html`、`docs/threat-model*.html`、
+  `docs/assets/site.css`、`docs/assets/icon.png` 与 `.nojekyll` 是生成物，不要手工编辑。改 Core 公开
+  API/XML 注释、PRIVACY 或 THREAT_MODEL 文档后重新运行生成器并提交。
 - 页面结构必须保持：根 `/` 为 Shot No Track 产品首页，`/privacy.html` / `/privacy.en.html` 为双语
-  隐私政策，`/core-api/` 为 Core API；`docs/assets/screenshots/` 与根 `assets/screenshots/` 由 README
-  和产品页分别引用。自定义域名固定在 `docs/CNAME`（当前 `shotnotrack.yeyixiao.com`），Pages workflow
-  通过 artifact 上传 `docs/` 时会一并发布；不要删除或让生成器覆盖。应用内隐私政策按钮（`AppInfo.PrivacyPolicyUrlZh/En`）指向 GitHub Pages 的
-  `privacy.html` / `privacy.en.html`，不要改回 GitHub blob 链接。
-- Pages workflow（`.github/workflows/PagesUpload.yml`）在 `docs/**`、`PRIVACY*.md`、`ShotNoTrack.Core/**`、
-  CoreApiDocs 生成器或 workflow 变更时自动运行生成器并上传 `docs/`，也支持手动 `workflow_dispatch`；
-  Action 固定到完整 commit SHA。修改文档结构调整生成器、产品页资产和 workflow 的路径配置。
+  隐私政策，`/threat-model.html` / `/threat-model.en.html` 为双语威胁模型，`/core-api/` 为 Core API；
+  `docs/assets/screenshots/` 与根 `assets/screenshots/` 由 README 和产品页分别引用。自定义域名固定在
+  `docs/CNAME`（当前 `shotnotrack.yeyixiao.com`），Pages workflow 通过 artifact 上传 `docs/` 时会一并
+  发布；不要删除或让生成器覆盖。应用内隐私政策按钮（`AppInfo.PrivacyPolicyUrlZh/En`）指向 GitHub
+  Pages 的 `privacy.html` / `privacy.en.html`，不要改回 GitHub blob 链接。
+- Pages workflow（`.github/workflows/PagesUpload.yml`）在 `docs/**`、`PRIVACY*.md`、`THREAT_MODEL*.md`、
+  `ShotNoTrack.Core/**`、CoreApiDocs 生成器或 workflow 变更时自动运行生成器并上传 `docs/`，也支持手动
+  `workflow_dispatch`；Action 固定到完整 commit SHA。修改文档结构调整生成器、产品页资产和 workflow 的路径配置。
 
 NuGet 只发布 `ShotNoTrack.Core`：
 

@@ -14,7 +14,7 @@
 <header class="site-header">
 <div class="header-inner">
 <a class="brand" href="index.html"><img src="assets/icon.png" alt="" width="30" height="30"><span>Shot No Track</span></a>
-<nav class="top-nav" aria-label="Primary"><a href="index.html">首页</a><a href="index.html#features">功能</a><a href="index.html#screenshots">截图</a><a href="index.html#download">下载</a><a href="privacy.html" aria-current="page">隐私政策</a><a href="core-api/index.html">Core API</a><a href="https://github.com/WinFunan/ShotNoTrack">GitHub</a><a class="lang-switch" href="privacy.en.html" lang="en">English</a></nav>
+<nav class="top-nav" aria-label="Primary"><a href="index.html">首页</a><a href="index.html#features">功能</a><a href="index.html#screenshots">截图</a><a href="index.html#download">下载</a><a href="privacy.html" aria-current="page">隐私政策</a><a href="threat-model.html">威胁模型</a><a href="core-api/index.html">Core API</a><a href="https://github.com/WinFunan/ShotNoTrack">GitHub</a><a class="lang-switch" href="privacy.en.html" lang="en">English</a></nav>
 </div>
 </header>
 <main id="main" class="policy-page">
@@ -33,13 +33,13 @@
 <p>当前版本的业务代码不包含上传照片、密钥或使用数据的功能。Android 构建已显式移除由第三方框架合并的 <code>INTERNET</code> / <code>ACCESS_NETWORK_STATE</code> 权限，安装包不声明网络权限；Windows MSIX 清单通过 XML allowlist 仅声明 <code>runFullTrust</code>，不声明网络能力。Windows 桌面应用以当前用户权限运行，无网络能力声明不等价于操作系统级网络防火墙或沙箱。</p>
 <p>当您点击“隐私政策”并确认后，本应用会在系统浏览器中打开 GitHub Pages 上与当前界面语言对应的本政策版本；页面由 GitHub Pages 托管，访问时仍受 GitHub 自身隐私政策约束。若未来版本加入网络功能，我们会更新本政策。</p>
 <h2>5. 权限</h2>
-<ul>
-<li>相机（Android <code>CAMERA</code>）：仅用于您主动发起的拍摄；Windows 桌面版仅在您打开相机窗口时通过系统 DirectShow/UVC 摄像头接口访问摄像头，实际设备访问还受 Windows“允许桌面应用访问相机”隐私设置约束。</li>
-<li>麦克风（Android <code>RECORD_AUDIO</code>）：仅当您在 Android 版主动点击录音并授予权限时，用于采集并加密保存录音；不采集、不上传环境声音。Windows 桌面版当前不提供录音功能，不请求麦克风权限。</li>
-<li>生物识别（Android <code>USE_BIOMETRIC</code>）：仅当您在设置中主动开启 Keystore 头保护解锁时，用于调用系统生物识别/锁屏认证；不采集或上传生物特征数据。Windows 桌面端不声明生物识别权限；如启用 CNG 头密钥保护，Windows Hello 验证由系统处理。</li>
-<li>加速度计（Android）：仅当危险模式及其增强子选项开启时在本地内存中读取加速度以检测强烈晃动；不存储、不共享、不上传传感器数据，Windows 桌面版不读取传感器。</li>
-<li>网络相关权限：Android 已移除网络权限；Windows MSIX 不声明网络能力，见第 4 节。</li>
-<li>文件选择/保存对话框：仅在您主动点击“导入文件”或“导出”时由系统界面选择文件或保存位置；本应用不会将文件上传。</li>
+<ul class="policy-list">
+<li class="list-item"><span class="list-text">相机（Android <code>CAMERA</code>）：仅用于您主动发起的拍摄；Windows 桌面版仅在您打开相机窗口时通过系统 DirectShow/UVC 摄像头接口访问摄像头，实际设备访问还受 Windows“允许桌面应用访问相机”隐私设置约束。</span></li>
+<li class="list-item"><span class="list-text">麦克风（Android <code>RECORD_AUDIO</code>）：仅当您在 Android 版主动点击录音并授予权限时，用于采集并加密保存录音；不采集、不上传环境声音。Windows 桌面版当前不提供录音功能，不请求麦克风权限。</span></li>
+<li class="list-item"><span class="list-text">生物识别（Android <code>USE_BIOMETRIC</code>）：仅当您在设置中主动开启 Keystore 头保护解锁时，用于调用系统生物识别/锁屏认证；不采集或上传生物特征数据。Windows 桌面端不声明生物识别权限；如启用 CNG 头密钥保护，Windows Hello 验证由系统处理。</span></li>
+<li class="list-item"><span class="list-text">加速度计（Android）：仅当危险模式及其增强子选项开启时在本地内存中读取加速度以检测强烈晃动；不存储、不共享、不上传传感器数据，Windows 桌面版不读取传感器。</span></li>
+<li class="list-item"><span class="list-text">网络相关权限：Android 已移除网络权限；Windows MSIX 不声明网络能力，见第 4 节。</span></li>
+<li class="list-item"><span class="list-text">文件选择/保存对话框：仅在您主动点击“导入文件”或“导出”时由系统界面选择文件或保存位置；本应用不会将文件上传。</span></li>
 </ul>
 <p>除相机、麦克风（仅 Android 录音）与生物识别权限外，当前版本不请求位置、通讯录、短信等其他权限。</p>
 <h2>6. 第三方组件</h2>

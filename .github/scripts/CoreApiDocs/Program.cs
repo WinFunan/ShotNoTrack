@@ -117,17 +117,27 @@ internal static class Program
 
         var privacyZhPath = Path.Combine(repoRoot, "PRIVACY.md");
         var privacyEnPath = Path.Combine(repoRoot, "PRIVACY.en.md");
+        var threatModelZhPath = Path.Combine(repoRoot, "THREAT_MODEL.md");
+        var threatModelEnPath = Path.Combine(repoRoot, "THREAT_MODEL.en.md");
         if (!File.Exists(privacyZhPath) || !File.Exists(privacyEnPath))
         {
             Console.Error.WriteLine("Privacy policy sources (PRIVACY.md / PRIVACY.en.md) were not found.");
             return 1;
         }
 
-        File.WriteAllText(Path.Combine(outputDir, "privacy.html"), RenderPrivacyPage(File.ReadAllText(privacyZhPath), chinese: true), new UTF8Encoding(false));
-        File.WriteAllText(Path.Combine(outputDir, "privacy.en.html"), RenderPrivacyPage(File.ReadAllText(privacyEnPath), chinese: false), new UTF8Encoding(false));
+        if (!File.Exists(threatModelZhPath) || !File.Exists(threatModelEnPath))
+        {
+            Console.Error.WriteLine("Threat model sources (THREAT_MODEL.md / THREAT_MODEL.en.md) were not found.");
+            return 1;
+        }
+
+        File.WriteAllText(Path.Combine(outputDir, "privacy.html"), RenderPolicyPage(File.ReadAllText(privacyZhPath), chinese: true, PolicyPageKind.Privacy), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(outputDir, "privacy.en.html"), RenderPolicyPage(File.ReadAllText(privacyEnPath), chinese: false, PolicyPageKind.Privacy), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(outputDir, "threat-model.html"), RenderPolicyPage(File.ReadAllText(threatModelZhPath), chinese: true, PolicyPageKind.ThreatModel), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(outputDir, "threat-model.en.html"), RenderPolicyPage(File.ReadAllText(threatModelEnPath), chinese: false, PolicyPageKind.ThreatModel), new UTF8Encoding(false));
 
         var memberCount = types.Sum(t => t.Members.Count);
-        Console.WriteLine($"Generated Core API documentation ({version}): {types.Count} types, {memberCount} members -> {apiDir}; privacy policy pages -> {outputDir}");
+        Console.WriteLine($"Generated Core API documentation ({version}): {types.Count} types, {memberCount} members -> {apiDir}; privacy and threat-model pages -> {outputDir}");
         return 0;
     }
 
@@ -1195,6 +1205,7 @@ internal static class Program
         sb.Append("<nav class=\"top-nav\" aria-label=\"Primary\">");
         sb.Append($"<a href=\"{rootPrefix}index.html?lang=en\">Home</a>");
         sb.Append($"<a href=\"{rootPrefix}privacy.en.html\">Privacy</a>");
+        sb.Append($"<a href=\"{rootPrefix}threat-model.en.html\">Threat Model</a>");
         sb.Append($"<a href=\"{rootPrefix}core-api/index.html\">Core API</a>");
         sb.Append($"<a href=\"{GithubUrl}\">GitHub</a>");
         sb.Append($"<a href=\"{GithubUrl}/blob/main/LICENSE\">License</a>");
@@ -1222,13 +1233,31 @@ internal static class Program
         return sb.ToString();
     }
 
-    private static string RenderPrivacyPage(string markdown, bool chinese)
+    private enum PolicyPageKind
+    {
+        Privacy,
+        ThreatModel,
+    }
+
+    private static string RenderPolicyPage(string markdown, bool chinese, PolicyPageKind kind)
     {
         var language = chinese ? "zh-CN" : "en";
-        var title = chinese ? "隐私政策 — Shot No Track" : "Privacy Policy — Shot No Track";
-        var description = chinese
-            ? "Shot No Track 隐私政策：本地优先的隐私相机与加密存储。"
-            : "Shot No Track privacy policy for the local-first privacy camera and encrypted vault.";
+        var isThreatModel = kind == PolicyPageKind.ThreatModel;
+        var title = isThreatModel
+            ? (chinese ? "威胁模型 — Shot No Track" : "Threat Model — Shot No Track")
+            : (chinese ? "隐私政策 — Shot No Track" : "Privacy Policy — Shot No Track");
+        var description = isThreatModel
+            ? (chinese
+                ? "Shot No Track 威胁模型与缓解措施：安全目标、威胁边界、残余风险和后续技术设计。"
+                : "Shot No Track threat model and mitigations: security goals, threat boundaries, residual risks, and future technical design.")
+            : (chinese
+                ? "Shot No Track 隐私政策：本地优先的隐私相机与加密存储。"
+                : "Shot No Track privacy policy for the local-first privacy camera and encrypted vault.");
+        var privacyCurrent = !isThreatModel ? " aria-current=\"page\"" : string.Empty;
+        var threatCurrent = isThreatModel ? " aria-current=\"page\"" : string.Empty;
+        var languageSwitchHref = isThreatModel
+            ? (chinese ? "threat-model.en.html" : "threat-model.html")
+            : (chinese ? "privacy.en.html" : "privacy.html");
         var sb = new StringBuilder();
         sb.Append("<!doctype html>\n<html lang=\"").Append(language).Append("\">\n<head>\n");
         sb.Append("<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
@@ -1242,12 +1271,25 @@ internal static class Program
         sb.Append("<header class=\"site-header\">\n<div class=\"header-inner\">\n");
         sb.Append($"<a class=\"brand\" href=\"index.html\"><img src=\"assets/icon.png\" alt=\"\" width=\"30\" height=\"30\"><span>Shot No Track</span></a>\n");
         sb.Append("<nav class=\"top-nav\" aria-label=\"Primary\">");
-        sb.Append(chinese
-            ? "<a href=\"index.html\">首页</a><a href=\"index.html#features\">功能</a><a href=\"index.html#screenshots\">截图</a><a href=\"index.html#download\">下载</a><a href=\"privacy.html\" aria-current=\"page\">隐私政策</a><a href=\"core-api/index.html\">Core API</a><a href=\"" + GithubUrl + "\">GitHub</a><a class=\"lang-switch\" href=\"privacy.en.html\" lang=\"en\">English</a>"
-            : "<a href=\"index.html?lang=en\">Home</a><a href=\"index.html?lang=en#features-en\">Features</a><a href=\"index.html?lang=en#screenshots-en\">Screenshots</a><a href=\"index.html?lang=en#download-en\">Download</a><a href=\"privacy.en.html\" aria-current=\"page\">Privacy</a><a href=\"core-api/index.html\">Core API</a><a href=\"" + GithubUrl + "\">GitHub</a><a class=\"lang-switch\" href=\"privacy.html\" lang=\"zh-CN\">简体中文</a>");
+        if (chinese)
+        {
+            sb.Append("<a href=\"index.html\">首页</a><a href=\"index.html#features\">功能</a><a href=\"index.html#screenshots\">截图</a><a href=\"index.html#download\">下载</a>");
+            sb.Append($"<a href=\"privacy.html\"{privacyCurrent}>隐私政策</a>");
+            sb.Append($"<a href=\"threat-model.html\"{threatCurrent}>威胁模型</a>");
+            sb.Append($"<a href=\"core-api/index.html\">Core API</a><a href=\"{GithubUrl}\">GitHub</a>");
+            sb.Append($"<a class=\"lang-switch\" href=\"{languageSwitchHref}\" lang=\"en\">English</a>");
+        }
+        else
+        {
+            sb.Append("<a href=\"index.html?lang=en\">Home</a><a href=\"index.html?lang=en#features-en\">Features</a><a href=\"index.html?lang=en#screenshots-en\">Screenshots</a><a href=\"index.html?lang=en#download-en\">Download</a>");
+            sb.Append($"<a href=\"privacy.en.html\"{privacyCurrent}>Privacy</a>");
+            sb.Append($"<a href=\"threat-model.en.html\"{threatCurrent}>Threat Model</a>");
+            sb.Append($"<a href=\"core-api/index.html\">Core API</a><a href=\"{GithubUrl}\">GitHub</a>");
+            sb.Append($"<a class=\"lang-switch\" href=\"{languageSwitchHref}\" lang=\"zh-CN\">简体中文</a>");
+        }
         sb.Append("</nav>\n</div>\n</header>\n");
         sb.Append("<main id=\"main\" class=\"policy-page\">\n<article class=\"policy panel\">\n");
-        sb.Append(RenderPrivacyMarkdown(markdown));
+        sb.Append(RenderPolicyMarkdown(markdown));
         sb.Append("</article>\n</main>\n");
         sb.Append(chinese
             ? "<footer class=\"site-footer\"><div class=\"footer-inner\"><span>Shot No Track · 早期预览，尚未经过独立安全审计。</span><span><a href=\"https://github.com/WinFunan/ShotNoTrack\">GitHub</a> · <a href=\"index.html\">返回首页</a></span></div></footer>\n"
@@ -1256,81 +1298,430 @@ internal static class Program
         return sb.ToString();
     }
 
-    private static string RenderPrivacyMarkdown(string markdown)
+    private static string RenderPolicyMarkdown(string markdown)
     {
         var lines = markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
         var sb = new StringBuilder();
-        var paragraph = new List<string>();
-        var listItems = new List<string>();
-
-        void FlushParagraph()
+        var i = 0;
+        while (i < lines.Length)
         {
-            if (paragraph.Count == 0)
-            {
-                return;
-            }
-            sb.Append("<p>").Append(RenderInlineMarkdown(string.Join(" ", paragraph))).Append("</p>\n");
-            paragraph.Clear();
-        }
-
-        void FlushList()
-        {
-            if (listItems.Count == 0)
-            {
-                return;
-            }
-            sb.Append("<ul>\n");
-            foreach (var item in listItems)
-            {
-                sb.Append("<li>").Append(RenderInlineMarkdown(item)).Append("</li>\n");
-            }
-            sb.Append("</ul>\n");
-            listItems.Clear();
-        }
-
-        foreach (var rawLine in lines)
-        {
+            var rawLine = lines[i];
             var line = rawLine.Trim();
             if (line.Length == 0)
             {
-                FlushParagraph();
-                FlushList();
+                i++;
                 continue;
             }
 
-            if (line.StartsWith("### ", StringComparison.Ordinal))
+            if (line.StartsWith("```", StringComparison.Ordinal))
             {
-                FlushParagraph();
-                FlushList();
-                sb.Append("<h3>").Append(RenderInlineMarkdown(line[4..].Trim())).Append("</h3>\n");
+                i++;
+                var codeLines = new List<string>();
+                while (i < lines.Length &&
+                       !lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal))
+                {
+                    codeLines.Add(lines[i]);
+                    i++;
+                }
+
+                if (i < lines.Length)
+                {
+                    i++;
+                }
+
+                sb.Append("<pre class=\"code-block\"><code>")
+                    .Append(HtmlEncode(string.Join("\n", codeLines)))
+                    .Append("</code></pre>\n");
+                continue;
             }
-            else if (line.StartsWith("## ", StringComparison.Ordinal))
+
+            if (line is "---" or "***" or "___")
             {
-                FlushParagraph();
-                FlushList();
-                sb.Append("<h2>").Append(RenderInlineMarkdown(line[3..].Trim())).Append("</h2>\n");
+                sb.Append("<hr>\n");
+                i++;
+                continue;
             }
-            else if (line.StartsWith("# ", StringComparison.Ordinal))
+
+            if (IsTableStart(lines, i))
             {
-                FlushParagraph();
-                FlushList();
-                sb.Append("<h1 class=\"page-title\">").Append(RenderInlineMarkdown(line[2..].Trim())).Append("</h1>\n");
+                var headerCells = SplitTableRow(lines[i]);
+                i += 2;
+                var rows = new List<List<string>>();
+                while (i < lines.Length && lines[i].TrimStart().StartsWith("|", StringComparison.Ordinal))
+                {
+                    rows.Add(SplitTableRow(lines[i]));
+                    i++;
+                }
+
+                RenderPolicyTable(sb, headerCells, rows);
+                continue;
             }
-            else if (line.StartsWith("- ", StringComparison.Ordinal))
+
+            if (line.StartsWith(">", StringComparison.Ordinal))
             {
-                FlushParagraph();
-                listItems.Add(line[2..].Trim());
+                var quoteLines = new List<string>();
+                while (i < lines.Length && lines[i].TrimStart().StartsWith(">", StringComparison.Ordinal))
+                {
+                    var quote = lines[i].TrimStart()[1..];
+                    if (quote.StartsWith(' '))
+                    {
+                        quote = quote[1..];
+                    }
+
+                    quoteLines.Add(quote.Trim());
+                    i++;
+                }
+
+                sb.Append("<blockquote><p>")
+                    .Append(RenderInlineMarkdown(string.Join(" ", quoteLines)))
+                    .Append("</p></blockquote>\n");
+                continue;
             }
-            else
+
+            if (TryParseHeading(line, out var level, out var heading))
             {
-                FlushList();
-                paragraph.Add(line);
+                var tag = level == 1 ? "h1" : $"h{level}";
+                var cssClass = level == 1 ? " class=\"page-title\"" : string.Empty;
+                sb.Append('<').Append(tag).Append(cssClass).Append('>')
+                    .Append(RenderInlineMarkdown(heading))
+                    .Append("</").Append(tag).Append(">\n");
+                i++;
+                continue;
+            }
+
+            if (IsListLine(rawLine))
+            {
+                var items = new List<PolicyListItem>();
+                while (i < lines.Length && IsListLine(lines[i]))
+                {
+                    var itemRaw = lines[i];
+                    var indent = CountLeadingSpaces(itemRaw);
+                    var content = itemRaw.TrimStart();
+                    PolicyListItem item;
+                    if (content.StartsWith("- ", StringComparison.Ordinal) ||
+                        content.StartsWith("* ", StringComparison.Ordinal))
+                    {
+                        var body = content[2..].TrimStart();
+                        var isTask = false;
+                        var isChecked = false;
+                        if (body.Length >= 4 &&
+                            body[0] == '[' &&
+                            body[2] == ']' &&
+                            char.IsWhiteSpace(body[3]) &&
+                            (body[1] == ' ' || body[1] == 'x' || body[1] == 'X'))
+                        {
+                            isTask = true;
+                            isChecked = body[1] is 'x' or 'X';
+                            body = body[4..].TrimStart();
+                        }
+
+                        item = new PolicyListItem
+                        {
+                            Marker = null,
+                            Task = isTask,
+                            Checked = isChecked,
+                            Body = body,
+                        };
+                    }
+                    else if (TryParseOrderedMarker(content, out var marker, out var body))
+                    {
+                        item = new PolicyListItem
+                        {
+                            Marker = marker,
+                            Body = body,
+                        };
+                    }
+                    else
+                    {
+                        break;
+                    }
+
+                    if (indent > 0 && items.Count > 0)
+                    {
+                        var parent = items.LastOrDefault(x => x.Indent == 0) ?? items[^1];
+                        parent.Children.Add(item);
+                    }
+                    else
+                    {
+                        items.Add(item);
+                    }
+
+                    i++;
+                }
+
+                RenderPolicyList(sb, items);
+                continue;
+            }
+
+            var paragraph = new List<string>();
+            while (i < lines.Length)
+            {
+                var current = lines[i].Trim();
+                if (current.Length == 0)
+                {
+                    break;
+                }
+
+                if (paragraph.Count > 0 && IsBlockStart(lines, i))
+                {
+                    break;
+                }
+
+                paragraph.Add(current);
+                i++;
+            }
+
+            sb.Append("<p>")
+                .Append(RenderInlineMarkdown(string.Join(" ", paragraph)))
+                .Append("</p>\n");
+        }
+
+        return sb.ToString();
+    }
+
+    private sealed class PolicyListItem
+    {
+        public int Indent { get; init; }
+
+        public string? Marker { get; init; }
+
+        public bool Task { get; init; }
+
+        public bool Checked { get; init; }
+
+        public required string Body { get; init; }
+
+        public List<PolicyListItem> Children { get; } = [];
+    }
+
+    private static int CountLeadingSpaces(string line)
+    {
+        var count = 0;
+        while (count < line.Length && line[count] == ' ')
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    private static bool TryParseHeading(string line, out int level, out string heading)
+    {
+        level = 0;
+        while (level < line.Length && line[level] == '#')
+        {
+            level++;
+        }
+
+        if (level is < 1 or > 6 || line.Length <= level || line[level] != ' ')
+        {
+            heading = string.Empty;
+            return false;
+        }
+
+        heading = line[(level + 1)..].Trim();
+        return heading.Length > 0;
+    }
+
+    private static bool TryParseOrderedMarker(string line, out string marker, out string body)
+    {
+        marker = string.Empty;
+        body = string.Empty;
+        var i = 0;
+        while (i < line.Length && char.IsDigit(line[i]))
+        {
+            i++;
+        }
+
+        if (i == 0)
+        {
+            return false;
+        }
+
+        if (i < line.Length && char.IsLetter(line[i]))
+        {
+            i++;
+        }
+
+        if (i >= line.Length || (line[i] != '.' && line[i] != ')') ||
+            i + 1 >= line.Length || !char.IsWhiteSpace(line[i + 1]))
+        {
+            return false;
+        }
+
+        marker = line[..(i + 1)];
+        body = line[(i + 1)..].TrimStart();
+        return true;
+    }
+
+    private static bool IsListLine(string rawLine)
+    {
+        var content = rawLine.TrimStart();
+        if (content.StartsWith("- ", StringComparison.Ordinal) ||
+            content.StartsWith("* ", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return TryParseOrderedMarker(content, out _, out _);
+    }
+
+    private static bool IsBlockStart(string[] lines, int index)
+    {
+        var rawLine = lines[index];
+        var line = rawLine.Trim();
+        if (line.Length == 0 ||
+            line.StartsWith("```", StringComparison.Ordinal) ||
+            line.StartsWith(">", StringComparison.Ordinal) ||
+            line is "---" or "***" or "___" ||
+            IsListLine(rawLine) ||
+            TryParseHeading(line, out _, out _) ||
+            IsTableStart(lines, index))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsTableStart(string[] lines, int index)
+    {
+        if (!lines[index].TrimStart().StartsWith("|", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return index + 1 < lines.Length && IsTableSeparator(lines[index + 1].Trim());
+    }
+
+    private static bool IsTableSeparator(string line)
+    {
+        if (!line.StartsWith("|", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var cells = SplitTableRow(line);
+        if (cells.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var cell in cells)
+        {
+            var trimmed = cell.Trim();
+            if (trimmed.StartsWith(':'))
+            {
+                trimmed = trimmed[1..];
+            }
+
+            if (trimmed.EndsWith(':'))
+            {
+                trimmed = trimmed[..^1];
+            }
+
+            if (trimmed.Length < 3 || trimmed.Any(ch => ch != '-'))
+            {
+                return false;
             }
         }
 
-        FlushParagraph();
-        FlushList();
-        return sb.ToString();
+        return true;
+    }
+
+    private static List<string> SplitTableRow(string line)
+    {
+        var trimmed = line.Trim();
+        if (trimmed.StartsWith('|'))
+        {
+            trimmed = trimmed[1..];
+        }
+
+        if (trimmed.EndsWith('|'))
+        {
+            trimmed = trimmed[..^1];
+        }
+
+        return trimmed.Split('|').Select(cell => cell.Trim()).ToList();
+    }
+
+    private static void RenderPolicyTable(
+        StringBuilder sb,
+        IReadOnlyList<string> headerCells,
+        IReadOnlyList<List<string>> rows)
+    {
+        sb.Append("<div class=\"table-wrap\"><table class=\"api-table policy-table\">\n<thead><tr>");
+        foreach (var cell in headerCells)
+        {
+            sb.Append("<th>").Append(RenderInlineMarkdown(cell)).Append("</th>");
+        }
+
+        sb.Append("</tr></thead>\n<tbody>\n");
+        foreach (var row in rows)
+        {
+            sb.Append("<tr>");
+            var columns = Math.Max(headerCells.Count, row.Count);
+            for (var column = 0; column < columns; column++)
+            {
+                var cell = column < row.Count ? row[column] : string.Empty;
+                sb.Append("<td>").Append(RenderInlineMarkdown(cell)).Append("</td>");
+            }
+
+            sb.Append("</tr>\n");
+        }
+
+        sb.Append("</tbody></table></div>\n");
+    }
+
+    private static void RenderPolicyList(StringBuilder sb, IReadOnlyList<PolicyListItem> items)
+    {
+        sb.Append("<ul class=\"policy-list\">\n");
+        RenderPolicyListItems(sb, items);
+        sb.Append("</ul>\n");
+    }
+
+    private static void RenderPolicyListItems(StringBuilder sb, IReadOnlyList<PolicyListItem> items)
+    {
+        foreach (var item in items)
+        {
+            var cssClass = "list-item";
+            if (item.Marker is not null)
+            {
+                cssClass += " ordered";
+            }
+
+            if (item.Task)
+            {
+                cssClass += " task";
+            }
+
+            sb.Append("<li class=\"").Append(cssClass).Append("\">");
+            if (item.Marker is not null)
+            {
+                sb.Append("<span class=\"list-marker\">")
+                    .Append(HtmlEncode(item.Marker))
+                    .Append("</span>");
+            }
+
+            if (item.Task)
+            {
+                sb.Append("<input class=\"task-check\" type=\"checkbox\" disabled")
+                    .Append(item.Checked ? " checked" : string.Empty)
+                    .Append("> ");
+            }
+
+            sb.Append("<span class=\"list-text\">")
+                .Append(RenderInlineMarkdown(item.Body))
+                .Append("</span>");
+            if (item.Children.Count > 0)
+            {
+                sb.Append("\n<ul class=\"policy-sub-list\">\n");
+                RenderPolicyListItems(sb, item.Children);
+                sb.Append("</ul>\n");
+            }
+
+            sb.Append("</li>\n");
+        }
     }
 
     private static string RenderInlineMarkdown(string text)
@@ -1369,7 +1760,7 @@ internal static class Program
                     if (closeParen > closeBracket + 1)
                     {
                         var label = text[(i + 1)..closeBracket];
-                        var url = ResolvePrivacyLink(text[(closeBracket + 2)..closeParen]);
+                        var url = ResolvePolicyLink(text[(closeBracket + 2)..closeParen]);
                         sb.Append("<a href=\"").Append(HtmlEncode(url)).Append("\">").Append(RenderInlineMarkdown(label)).Append("</a>");
                         i = closeParen + 1;
                         continue;
@@ -1407,7 +1798,7 @@ internal static class Program
         return sb.ToString();
     }
 
-    private static string ResolvePrivacyLink(string rawUrl)
+    private static string ResolvePolicyLink(string rawUrl)
     {
         var url = rawUrl.Trim();
         if (url.Equals("PRIVACY.md", StringComparison.OrdinalIgnoreCase))
@@ -1417,6 +1808,14 @@ internal static class Program
         if (url.Equals("PRIVACY.en.md", StringComparison.OrdinalIgnoreCase))
         {
             return "privacy.en.html";
+        }
+        if (url.Equals("THREAT_MODEL.md", StringComparison.OrdinalIgnoreCase))
+        {
+            return "threat-model.html";
+        }
+        if (url.Equals("THREAT_MODEL.en.md", StringComparison.OrdinalIgnoreCase))
+        {
+            return "threat-model.en.html";
         }
         if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
             url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
@@ -1443,7 +1842,7 @@ internal static class Program
         sb.Append("<p>Install the preview package from NuGet, then create an encrypted vault with an external recovery code and Base passwords:</p>");
         sb.Append("<pre class=\"code-block\"><code>dotnet add package ShotNoTrack.Core --prerelease</code></pre>");
         sb.Append("<pre class=\"code-block\"><code>using ShotNoTrack.Core;\n\nvar vaultPath = Path.Combine(Path.GetTempPath(), \"shotnotrack-demo.snt\");\nusing var vault = Vault.Create(\n    vaultPath,\n    activatedPassword: \"replace-with-a-strong-password\",\n    activatedBaseIndex: 0);\nvar recoveryCode = vault.TakeRecoveryCode(); // show once; store offline\nusing var session = vault.UnlockBase(0, \"replace-with-a-strong-password\");\nsession.SaveSlot(0, Encoding.UTF8.GetBytes(\"hello\"), SlotMediaType.Text);</code></pre>");
-        sb.Append("<p>See the <a href=\"" + GithubUrl + "/blob/main/ShotNoTrack.Core/README.md\">Core README</a>, <a href=\"" + GithubUrl + "/blob/main/SNTEX.md\">SNTEX.md</a> and the <a href=\"" + GithubUrl + "/blob/main/THREAT_MODEL.en.md\">threat model</a> for security boundaries and limitations.</p>");
+        sb.Append("<p>See the <a href=\"" + GithubUrl + "/blob/main/ShotNoTrack.Core/README.md\">Core README</a>, <a href=\"" + GithubUrl + "/blob/main/SNTEX.md\">SNTEX.md</a> and the <a href=\"../threat-model.en.html\">threat model</a> for security boundaries and limitations.</p>");
         sb.Append("</section>\n");
         sb.Append("<section id=\"types\"><h2>Public types</h2>");
         sb.Append("<div class=\"table-wrap\"><table class=\"api-table\"><thead><tr><th>Type</th><th>Kind</th><th>Summary</th></tr></thead><tbody>");

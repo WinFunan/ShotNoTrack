@@ -20,6 +20,7 @@
 <a href="#screenshots" data-hash="screenshots" data-zh="截图" data-en="Screenshots">截图</a>
 <a href="#download" data-hash="download" data-zh="下载" data-en="Download">下载</a>
 <a id="nav-privacy" href="privacy.html" data-zh="隐私政策" data-en="Privacy">隐私政策</a>
+<a id="nav-threat" href="threat-model.html" data-zh="威胁模型" data-en="Threat Model">威胁模型</a>
 <a href="core-api/index.html">Core API</a>
 <a href="https://github.com/WinFunan/ShotNoTrack">GitHub</a>
 <button type="button" class="lang-switch" id="lang-toggle" aria-label="Switch language">English</button>
@@ -147,7 +148,7 @@
 <ul>
 <li>NuGet：<code>ShotNoTrack.Core 0.2.0</code></li>
 <li>核心 API 文档：<a href="core-api/index.html">GitHub Pages Core API</a></li>
-<li>源码、许可证与威胁模型见 GitHub 仓库</li>
+<li>源码与许可证见 GitHub 仓库；<a href="threat-model.html">阅读威胁模型</a></li>
 </ul>
 <div class="hero-actions"><a class="button primary" href="https://www.nuget.org/packages/ShotNoTrack.Core">NuGet 包</a><a class="button" href="core-api/index.html">Core API</a><a class="button" href="https://github.com/WinFunan/ShotNoTrack/blob/main/LICENSING.md">许可说明</a></div>
 </article>
@@ -160,7 +161,7 @@
 <h2>隐私政策</h2>
 <p>Shot No Track 不收集、不上传、不出售或共享个人信息；照片、文件和密钥保存在你的设备上。完整说明（包括权限、平台密钥保护与第三方组件）请阅读隐私政策。</p>
 </div>
-<div class="hero-actions" style="margin:0"><a class="button primary" href="privacy.html">阅读隐私政策</a><a class="button" href="https://github.com/WinFunan/ShotNoTrack/issues">反馈问题</a></div>
+<div class="hero-actions" style="margin:0"><a class="button primary" href="privacy.html">阅读隐私政策</a><a class="button" href="threat-model.html">阅读威胁模型</a><a class="button" href="https://github.com/WinFunan/ShotNoTrack/issues">反馈问题</a></div>
 </div>
 </section>
 </div>
@@ -283,7 +284,7 @@
 <ul>
 <li>NuGet: <code>ShotNoTrack.Core 0.2.0</code></li>
 <li>Core API docs: <a href="core-api/index.html">GitHub Pages Core API</a></li>
-<li>Source, licensing, and threat model on GitHub</li>
+<li>Source and licensing on GitHub; <a href="threat-model.en.html">read the threat model</a></li>
 </ul>
 <div class="hero-actions"><a class="button primary" href="https://www.nuget.org/packages/ShotNoTrack.Core">NuGet package</a><a class="button" href="core-api/index.html">Core API</a><a class="button" href="https://github.com/WinFunan/ShotNoTrack/blob/main/LICENSING.md">Licensing</a></div>
 </article>
@@ -296,7 +297,7 @@
 <h2>Privacy policy</h2>
 <p>Shot No Track does not collect, upload, sell, or share personal information; photos, files, and keys stay on your device. Read the full policy for permissions, platform key protection, and third-party components.</p>
 </div>
-<div class="hero-actions" style="margin:0"><a class="button primary" href="privacy.en.html">Read privacy policy</a><a class="button" href="https://github.com/WinFunan/ShotNoTrack/issues">Report an issue</a></div>
+<div class="hero-actions" style="margin:0"><a class="button primary" href="privacy.en.html">Read privacy policy</a><a class="button" href="threat-model.en.html">Read threat model</a><a class="button" href="https://github.com/WinFunan/ShotNoTrack/issues">Report an issue</a></div>
 </div>
 </section>
 </div>
@@ -307,7 +308,7 @@
 <div class="footer-inner">
 <span data-lang="zh">Shot No Track · 核心 LGPL-3.0-or-later · 界面/外壳 WinFunan Partial Licence v1.1 · 早期预览，尚未经过独立安全审计。</span>
 <span data-lang="en" hidden>Shot No Track · Core LGPL-3.0-or-later · UI/shell WinFunan Partial Licence v1.1 · Early preview, not independently security-audited.</span>
-<span><a href="privacy.html" data-zh="隐私政策" data-en="Privacy" id="footer-privacy">隐私政策</a> · <a href="core-api/index.html">Core API</a> · <a href="https://github.com/WinFunan/ShotNoTrack">GitHub</a></span>
+<span><a href="privacy.html" data-zh="隐私政策" data-en="Privacy" id="footer-privacy">隐私政策</a> · <a href="threat-model.html" data-zh="威胁模型" data-en="Threat Model" id="footer-threat">威胁模型</a> · <a href="core-api/index.html">Core API</a> · <a href="https://github.com/WinFunan/ShotNoTrack">GitHub</a></span>
 </div>
 </footer>
 
@@ -333,6 +334,11 @@
     ['nav-privacy', 'footer-privacy'].forEach(function (id) {
       var link = document.getElementById(id);
       if (link) link.setAttribute('href', privacyHref);
+    });
+    var threatHref = en ? 'threat-model.en.html' : 'threat-model.html';
+    ['nav-threat', 'footer-threat'].forEach(function (id) {
+      var link = document.getElementById(id);
+      if (link) link.setAttribute('href', threatHref);
     });
     document.querySelectorAll('.top-nav a[data-hash]').forEach(function (link) {
       var base = link.getAttribute('data-hash');

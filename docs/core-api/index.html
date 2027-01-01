@@ -13,7 +13,7 @@
 <header class="site-header">
 <div class="header-inner">
 <a class="brand" href="../index.html"><img src="../assets/icon.png" alt="" width="30" height="30"><span>Shot No Track</span></a>
-<nav class="top-nav" aria-label="Primary"><a href="../index.html?lang=en">Home</a><a href="../privacy.en.html">Privacy</a><a href="../core-api/index.html">Core API</a><a href="https://github.com/WinFunan/ShotNoTrack">GitHub</a><a href="https://github.com/WinFunan/ShotNoTrack/blob/main/LICENSE">License</a></nav>
+<nav class="top-nav" aria-label="Primary"><a href="../index.html?lang=en">Home</a><a href="../privacy.en.html">Privacy</a><a href="../threat-model.en.html">Threat Model</a><a href="../core-api/index.html">Core API</a><a href="https://github.com/WinFunan/ShotNoTrack">GitHub</a><a href="https://github.com/WinFunan/ShotNoTrack/blob/main/LICENSE">License</a></nav>
 </div>
 </header>
 <div class="layout">
@@ -31,7 +31,7 @@ using var vault = Vault.Create(
     activatedBaseIndex: 0);
 var recoveryCode = vault.TakeRecoveryCode(); // show once; store offline
 using var session = vault.UnlockBase(0, "replace-with-a-strong-password");
-session.SaveSlot(0, Encoding.UTF8.GetBytes("hello"), SlotMediaType.Text);</code></pre><p>See the <a href="https://github.com/WinFunan/ShotNoTrack/blob/main/ShotNoTrack.Core/README.md">Core README</a>, <a href="https://github.com/WinFunan/ShotNoTrack/blob/main/SNTEX.md">SNTEX.md</a> and the <a href="https://github.com/WinFunan/ShotNoTrack/blob/main/THREAT_MODEL.en.md">threat model</a> for security boundaries and limitations.</p></section>
+session.SaveSlot(0, Encoding.UTF8.GetBytes("hello"), SlotMediaType.Text);</code></pre><p>See the <a href="https://github.com/WinFunan/ShotNoTrack/blob/main/ShotNoTrack.Core/README.md">Core README</a>, <a href="https://github.com/WinFunan/ShotNoTrack/blob/main/SNTEX.md">SNTEX.md</a> and the <a href="../threat-model.en.html">threat model</a> for security boundaries and limitations.</p></section>
 <section id="types"><h2>Public types</h2><div class="table-wrap"><table class="api-table"><thead><tr><th>Type</th><th>Kind</th><th>Summary</th></tr></thead><tbody><tr><td><a href="Argon2Parameters.html"><code>Argon2Parameters</code></a></td><td><span class="kind-badge">Record</span></td><td><div class="doc doc-compact"><p>
             Vault-wide Argon2id parameters used when a Base password derives its KEK.
             Standard preserves the original defaults. Hardened raises memory and passes
