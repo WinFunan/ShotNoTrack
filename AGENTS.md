@@ -183,7 +183,8 @@ dotnet run --project .github/scripts/CoreApiDocs/CoreApiDocs.csproj -- docs
   PRIVACY 文档后重新运行生成器并提交。
 - 页面结构必须保持：根 `/` 为 Shot No Track 产品首页，`/privacy.html` / `/privacy.en.html` 为双语
   隐私政策，`/core-api/` 为 Core API；`docs/assets/screenshots/` 与根 `assets/screenshots/` 由 README
-  和产品页分别引用。应用内隐私政策按钮（`AppInfo.PrivacyPolicyUrlZh/En`）指向 GitHub Pages 的
+  和产品页分别引用。自定义域名固定在 `docs/CNAME`（当前 `shotnotrack.yeyixiao.com`），Pages workflow
+  通过 artifact 上传 `docs/` 时会一并发布；不要删除或让生成器覆盖。应用内隐私政策按钮（`AppInfo.PrivacyPolicyUrlZh/En`）指向 GitHub Pages 的
   `privacy.html` / `privacy.en.html`，不要改回 GitHub blob 链接。
 - Pages workflow（`.github/workflows/PagesUpload.yml`）在 `docs/**`、`PRIVACY*.md`、`ShotNoTrack.Core/**`、
   CoreApiDocs 生成器或 workflow 变更时自动运行生成器并上传 `docs/`，也支持手动 `workflow_dispatch`；
