@@ -4,10 +4,10 @@
 ; publish layout, license/notice files, version, architecture and output path.
 
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "0.2.1"
 #endif
 #ifndef VersionInfoVersion
-  #define VersionInfoVersion "0.1.0.0"
+  #define VersionInfoVersion "0.2.1.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\..\..\artifacts\windows\layout-inno-win-x64"

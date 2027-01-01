@@ -8,7 +8,7 @@ public static class AppInfo
     private const string VersionMetadataKey = "ShotNoTrackDisplayVersion";
 
     public const string DisplayName = "Shot No Track";
-    public const string DefaultVersion = "0.1.0";
+    public const string DefaultVersion = "0.2.1";
 
     /// <summary>
     /// Version shown in the app UI. CI may override it at build time via

@@ -1974,12 +1974,16 @@ public sealed class Localization : INotifyPropertyChanged
         "Could not unlock the album; check the password.");
 
     public string SimpleBufferUnavailableTitle => Pick(
-        "无法解锁拍摄缓冲",
-        "Could not unlock capture buffer");
+        "无法打开简易模式",
+        "Could not open simple mode");
 
     public string SimpleBufferUnavailableHint => Pick(
-        "无法打开拍摄缓冲。可以重试，或切换到高级模式手动选择相册。",
-        "Could not open the capture buffer. Retry, or switch to advanced mode to choose an album manually.");
+        "简易模式暂时无法打开。可以重试，或切换到高级模式手动选择相册。",
+        "Simple mode could not be opened. Retry, or switch to advanced mode to choose an album manually.");
+
+    public string SimpleModeOpenFailed => Pick(
+        "无法打开简易模式，请重试。",
+        "Could not open simple mode; please try again.");
 
     public string SimpleRetryBufferUnlockButton => Pick("重试", "Retry");
 

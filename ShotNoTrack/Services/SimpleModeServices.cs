@@ -285,30 +285,26 @@ public static class SimpleModeStore
     /// </summary>
     public static bool NeedsMetadataSchemaUpgrade()
     {
-        try
+        var directory = VaultPaths.DefaultVaultDirectory;
+        if (string.IsNullOrWhiteSpace(directory))
         {
-            var directory = VaultPaths.DefaultVaultDirectory;
-            if (string.IsNullOrWhiteSpace(directory))
-            {
-                return false;
-            }
-
-            var path = Path.Combine(directory, MetadataFileName);
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (stream.Length <= CiphertextOffset)
-            {
-                return false;
-            }
-
-            var prefix = new byte[CiphertextOffset + 1];
-            stream.ReadExactly(prefix);
-            return prefix[0] == MetadataFileVersion &&
-                prefix[CiphertextOffset] != SimpleModeState.Version;
+            throw new IOException("Simple mode metadata directory is unavailable.");
         }
-        catch
+
+        var path = Path.Combine(directory, MetadataFileName);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length <= CiphertextOffset)
         {
-            return false;
+            // A readable metadata file was already decrypted by the caller; an
+            // unexpectedly short file is treated as needing migration/repair so
+            // the caller fails closed instead of skipping verification.
+            return true;
         }
+
+        var prefix = new byte[CiphertextOffset + 1];
+        stream.ReadExactly(prefix);
+        return prefix[0] != MetadataFileVersion ||
+            prefix[CiphertextOffset] != SimpleModeState.Version;
     }
 
     public static bool TryDecryptState(

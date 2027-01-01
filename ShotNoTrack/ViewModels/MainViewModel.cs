@@ -1407,6 +1407,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         byte[]? bufferPassword = null;
+        VaultSession? session = null;
         try
         {
             var protector = PlatformServices.SimpleModeKeyProtector;
@@ -1432,29 +1433,40 @@ public partial class MainViewModel : ViewModelBase
                 return;
             }
 
-            var session = await Task.Run(() => vault.UnlockBase(state.BufferBaseIndex, bufferPassword));
+            session = await Task.Run(() => vault.UnlockBase(state.BufferBaseIndex, bufferPassword));
             if (_disposed || generation != _vaultGeneration || !ReferenceEquals(_vault, vault))
             {
-                session.Dispose();
                 return;
             }
 
-            if (SimpleModeStore.NeedsMetadataSchemaUpgrade())
+            try
             {
-                try
+                if (SimpleModeStore.NeedsMetadataSchemaUpgrade())
                 {
-                    // Drop legacy occupancy bytes from disk; current operations
-                    // never use them, and schema v3 stores only role indices.
+                    // Forced migration before simple mode becomes usable: rewrite
+                    // legacy metadata (including v2 occupancy bytes) to the
+                    // flag-free schema, then verify the on-disk schema. Any check,
+                    // write or verification failure is fail-closed; legacy
+                    // metadata is never used to enter simple mode, and the user
+                    // can retry without losing role mapping.
                     SimpleModeStore.Save(state, bufferPassword, wrapped);
+                    if (SimpleModeStore.NeedsMetadataSchemaUpgrade())
+                    {
+                        throw new InvalidDataException("Simple mode metadata migration did not produce the current schema.");
+                    }
                 }
-                catch
-                {
-                    // Best-effort migration; the current schema is still read.
-                }
+            }
+            catch
+            {
+                IsSimpleModeInitializing = false;
+                IsSimpleModeReady = false;
+                Status = L.SimpleModeOpenFailed;
+                return;
             }
 
             _simpleModeState = state;
             _simpleBufferSession = session;
+            session = null;
             IsSimpleModeInitializing = false;
             IsSimpleModeReady = true;
             RefreshSimpleBufferState();
@@ -1482,6 +1494,7 @@ public partial class MainViewModel : ViewModelBase
         }
         finally
         {
+            session?.Dispose();
             if (bufferPassword is not null)
             {
                 CryptographicOperations.ZeroMemory(bufferPassword);

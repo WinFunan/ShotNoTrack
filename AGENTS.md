@@ -99,8 +99,9 @@
   （Android 独立 Keystore 别名 / Windows 独立 TPM-only CNG 密钥名）包装，息屏维护/退出/切换相册/Danger
   Mode 释放已解锁会话。主相机在简易模式下强制写入缓冲并隐藏 Base/Slot 选择器；跨 Base 转存使用
   Core `VaultTransfer`；附加相册仅输入密码后才能探测识别，使用统一失败提示。角色元数据只保存随机角色映射
-  与路径哈希（当前 schema v3），不得记录附加相册的启用/占用状态；读取旧 v1/v2 元数据时忽略旧占用字节并在
-  成功解锁后迁移为 v3。不得提供“按密码查找空闲位置后新建”或任何依赖占用状态增删选项、显示状态、分支行为或
+  与路径哈希（当前 schema v3），不得记录附加相册的启用/占用状态；读取旧 v1/v2 元数据时忽略旧占用字节，
+  并在简易模式可用前强制迁移重写并校验为 v3；迁移或校验失败必须 fail-closed、不进入简易模式且允许重试。
+  不得提供“按密码查找空闲位置后新建”或任何依赖占用状态增删选项、显示状态、分支行为或
   成功/失败提示的流程，否则会泄露附加相册存在性。简易模式主页的“重置或设置相册密码”弹窗始终固定列出主相册、
   附加相册 1、附加相册 2，绝不按元数据增删选项或显示启用状态；必须显式选择目标、两次输入新密码并确认
   原有内容会被清空，且新密码不得解锁其他相册；对所选目标只调用 `ActivateBase`，无论该位置此前是否启用都走
@@ -350,7 +351,7 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
   debug APK artifact 与 Artifact Attestation；不再发布 Release 或读取签名 Secrets。
   `workflow_dispatch` 提供 `override_display_version` / `display_version`，通过
   `-p:ShotNoTrackDisplayVersion=...` 仅覆盖本次构建 UI 显示的版本号（`AppInfo.Version` 从共享程序集
-  `AssemblyMetadata("ShotNoTrackDisplayVersion")` 读取，默认 `0.1.0`），不修改仓库文件；不要把它用于
+  `AssemblyMetadata("ShotNoTrackDisplayVersion")` 读取，默认 `0.2.1`），不修改仓库文件；不要把它用于
   Core NuGet 版本、MSIX/Inno 数字版本或资产命名。
 - `.github/workflows/windows.yml`：普通 CI；Core 测试、Desktop Release 构建、`--self-test-cng` 与
   `--self-test-camera`、未签名 MSIX 打包/manifest allowlist 校验、附带 `SelfSignAndInstallMsix.bat`；
@@ -363,7 +364,7 @@ dotnet pack ShotNoTrack.Core/ShotNoTrack.Core.csproj -c Release
   `workflow_dispatch` 并提供唯一 `release_tag`（须为不存在的 `v...` tag）；`validate` 先拒绝重复
   tag/release。Release 的 `validate` 同时支持 `override_display_version` + `display_version`：
   勾选覆盖时优先使用 `display_version`（去掉前导 `v`），留空则使用 `release_tag` 去掉前导 `v`，
-  并传给 Android/publication 与 Windows Inno 构建；不勾选则沿用仓库默认 `0.1.0`。`android` 构建并校验签名 APK（读取 Android 签名 Secrets），`android-attest` 生成
+  并传给 Android/publication 与 Windows Inno 构建；不勾选则沿用仓库默认 `0.2.1`。`android` 构建并校验签名 APK（读取 Android 签名 Secrets），`android-attest` 生成
   APK Artifact Attestation，`windows` 构建并验证 InnoSetup 安装包；最终 `release` job 经过受保护的
   `release` GitHub Environment 审批后下载全部 artifact，并在一次 `gh release create <tag> <所有资产> --draft --target <SHA>`
   中创建**唯一** Draft Release，资产包含 Android APK、Windows InnoSetup 安装包与 `SHA256SUMS`；
